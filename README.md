@@ -9,7 +9,7 @@ My personal site. Each job, project and post is a building in a small 3D town. T
 **Stack:** Vite and three.js, with no framework.
 
 - The page interface and a complete text version are pre-rendered into `index.html` at build time. The site paints instantly, works without JavaScript and WebGL, and is readable by search engines.
-- The 3D town is a separately loaded chunk. Every landmark is built from instanced primitives, so the whole town takes about 20 draw calls.
+- The 3D town is a separately loaded chunk. Every landmark is built from primitives batched into instanced meshes, so the whole town of thousands of pieces takes about 170 draw calls.
 
 ## Editing the content
 
@@ -28,6 +28,8 @@ npm install
 npm run dev          # http://127.0.0.1:5173
 ```
 
+The scripts in `tools/` drive a headless browser with Playwright, which is not a project dependency. To use them, run `npm i -D playwright && npx playwright install chromium` once.
+
 Preview a single model at `/preview.html?m=<id>&season=winter&tod=night`. You can also render it to a PNG:
 
 ```bash
@@ -39,6 +41,15 @@ To screenshot the whole app against a running dev or preview server:
 ```bash
 node tools/app-shot.mjs /tmp/app.png --skip --size 1440x900
 ```
+
+To run the end-to-end interaction checks against a production build:
+
+```bash
+npm run build && npm run preview    # serves http://127.0.0.1:4173
+npm run test:e2e                    # in a second terminal
+```
+
+The checks drive the site with real mouse, keyboard and touch input on desktop and phone sizes. They cover the timeline, selection, deep links, the intro, the mobile sheet, focus handling and the text version.
 
 ## Deploy
 

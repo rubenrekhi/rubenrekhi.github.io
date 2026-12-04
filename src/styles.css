@@ -754,7 +754,7 @@ html[data-tod='day'] #osd {
   position: absolute;
   left: 0;
   bottom: 13px;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--dx, 0px)));
   display: inline-flex;
   white-space: nowrap;
   padding: 5px 9px;
@@ -783,7 +783,7 @@ html[data-tod='day'] #osd {
 .lbl.hot .lbl-t {
   background: var(--accent);
   color: #fff;
-  transform: translateX(-50%) translateY(-2px);
+  transform: translateX(calc(-50% + var(--dx, 0px))) translateY(-2px);
 }
 :root[data-theme='dark'] .lbl.hot .lbl-t {
   color: #0d1220;

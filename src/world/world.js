@@ -361,7 +361,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     cand.sort((a, b) => a.prio - b.prio || a.pz - b.pz);
     for (const l of labels) l.next = false;
     for (const l of cand) {
-      const x0 = l.px - l.w / 2;
+      // keep the pill on screen near the edges (its stem stays on the building)
+      l.dx = l.px >= 0 && l.px <= W ? MathUtils.clamp(l.px, l.w / 2 + 6, W - l.w / 2 - 6) - l.px : 0;
+      const x0 = l.px + l.dx - l.w / 2;
       const y1 = l.py - 13;
       const y0 = y1 - l.h;
       if (l.prio === 0 || free(x0, y0, x0 + l.w, y1)) {
@@ -379,7 +381,11 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
         l.el.classList.toggle('hot', hot);
         l.hot = hot;
       }
-      if (l.vis) l.el.style.transform = `translate3d(${l.px.toFixed(1)}px, ${l.py.toFixed(1)}px, 0)`;
+      if (l.vis) {
+        l.el.style.transform = `translate3d(${l.px.toFixed(1)}px, ${l.py.toFixed(1)}px, 0)`;
+        const dx = l.dx ? `${l.dx.toFixed(0)}px` : '';
+        if (dx !== l.dxs) l.el.style.setProperty('--dx', (l.dxs = dx) || null);
+      }
     }
     for (const l of yearLabels) {
       const o = prims.objects.get(l.id);
