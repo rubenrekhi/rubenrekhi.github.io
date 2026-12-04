@@ -19,6 +19,8 @@ Everything the site says lives in [`src/content.js`](src/content.js): profile, l
 2. Optionally give it a building. Add `src/world/models/<id>.js` (see [the model guide](src/world/models/README.md)), set `model: '<id>'` on the entry, and add a slot for it in `SLOTS` in [`src/world/layout.js`](src/world/layout.js).
 3. Update `asOf` when the content changes. "Now" on the timeline is derived from it.
 
+New blog posts appear on their own. At runtime the site reads the blog's Atom feed (`/blog/feed.xml`) and adds any post that isn't in `writing` yet to the index, the Blog building and the timeline.
+
 ## Develop
 
 ```bash

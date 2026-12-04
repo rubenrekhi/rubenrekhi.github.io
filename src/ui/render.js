@@ -68,20 +68,33 @@ function row(id, title, sub, meta, extra = '') {
   </button></li>`;
 }
 
+/** Rows for blog posts (index and the Blog landmark). */
+export function renderPostRows(list = writing) {
+  return list
+    .map(
+      (w) => `<li><a class="row" href="${esc(w.href)}"><span class="row-t">${esc(w.title)}</span><span class="row-meta">${esc(fmtMonth(w.date.slice(0, 7)))}</span>${
+        w.description ? `<span class="row-s">${esc(w.description)}</span>` : ''
+      }</a></li>`,
+    )
+    .join('');
+}
+
+/** A diamond on the timeline for a blog post. */
+export function renderPostMarker(w) {
+  const t = toYear(w.date);
+  return `<a class="dot dot-post" href="${esc(w.href)}" style="left:${pct(t)}%" title="${esc(`Blog: ${w.title}`)}"><span class="sr">${esc(w.title)}</span></a>`;
+}
+
 export function renderIndex() {
   const work = experience
     .map((e) => row(e.id, e.org, e.role, e.fuzzy ? '2027' : `${fmtMonth(e.start).replace(' 20', ' ’')} – ${e.end ? fmtMonth(e.end).replace(' 20', ' ’') : 'now'}`))
     .join('');
   const proj = projects.map((p) => row(p.id, p.name, p.tagline, p.date.slice(0, 4))).join('');
-  const posts = writing
-    .map(
-      (w) => `<li><a class="row" href="${esc(w.href)}"><span class="row-t">${esc(w.title)}</span><span class="row-meta">${esc(fmtMonth(w.date.slice(0, 7)))}</span><span class="row-s">${esc(w.description)}</span></a></li>`,
-    )
-    .join('');
+  const posts = renderPostRows();
   return `<div class="pane pane-index" data-pane="index">
     <section aria-labelledby="h-exp"><h2 id="h-exp" class="sec">Experience</h2><ul class="rows">${work}</ul></section>
     <section aria-labelledby="h-proj"><h2 id="h-proj" class="sec">Projects</h2><ul class="rows">${proj}</ul></section>
-    <section aria-labelledby="h-wri"><h2 id="h-wri" class="sec">Writing <a class="sec-link" href="/blog/">All posts${''}</a></h2><ul class="rows">${posts}</ul></section>
+    <section aria-labelledby="h-wri"><h2 id="h-wri" class="sec">Writing <a class="sec-link" href="/blog/">All posts${''}</a></h2><ul class="rows" id="post-rows">${posts}</ul></section>
     <section aria-labelledby="h-edu"><h2 id="h-edu" class="sec">Education</h2><ul class="rows">${row(education.id, education.org, education.role, 'Dec ’27')}</ul></section>
     <section aria-labelledby="h-con"><h2 id="h-con" class="sec">Contact</h2>${renderLinks('links links-col')}</section>
   </div>`;
@@ -136,9 +149,7 @@ export function renderDetail(id) {
   let links = it.links || [];
   let extra = '';
   if (it.id === 'blog') {
-    extra = `<ul class="rows rows-tight">${writing
-      .map((w) => `<li><a class="row" href="${esc(w.href)}"><span class="row-t">${esc(w.title)}</span><span class="row-meta">${esc(fmtMonth(w.date.slice(0, 7)))}</span><span class="row-s">${esc(w.description)}</span></a></li>`)
-      .join('')}</ul>`;
+    extra = `<ul class="rows rows-tight">${renderPostRows()}</ul>`;
   }
   const btns = links.length
     ? `<div class="btns">${links.map((l) => `<a class="btn" href="${esc(l.href)}"${linkAttrs(l.href)}>${esc(l.label)}${ext(l.href) ? arrow : ''}</a>`).join('')}</div>`
@@ -186,12 +197,7 @@ export function renderTimeline() {
       return `<button class="dot" type="button" data-select="${p.id}" data-travel-to="${t}" style="left:${pct(t)}%;--j:${j}" title="${esc(`${p.name} · ${fmtMonth(p.date)}`)}"><span class="sr">${esc(p.name)}</span></button>`;
     })
     .join('');
-  const post = writing
-    .map((w) => {
-      const t = toYear(w.date);
-      return `<a class="dot dot-post" href="${esc(w.href)}" style="left:${pct(t)}%" title="${esc(`Blog: ${w.title}`)}"><span class="sr">${esc(w.title)}</span></a>`;
-    })
-    .join('');
+  const post = writing.map(renderPostMarker).join('');
   return `<footer id="timeline" class="card" aria-label="Timeline">
   <button class="play" type="button" aria-label="Play the time-lapse"><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z" fill="currentColor"/></svg></button>
   <div class="track" role="slider" tabindex="0" aria-label="Timeline date" aria-valuemin="${T0}" aria-valuemax="${T1}" aria-valuenow="${NOW}" aria-valuetext="December 2026">

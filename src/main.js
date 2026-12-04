@@ -1,7 +1,7 @@
 // Hydrates the pre-rendered interface and wires it to the 3D city (loaded as a separate chunk).
 import './styles.css';
-import { renderDetail, findItem } from './ui/render.js';
-import { landmarks, captions, toYear, yearToLabel, NOW, T0, T1 } from './content.js';
+import { renderDetail, findItem, renderPostRows, renderPostMarker } from './ui/render.js';
+import { landmarks, captions, writing, toYear, yearToLabel, NOW, T0, T1 } from './content.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -575,6 +575,41 @@ function boot() {
     }
     requestAnimationFrame(() => root.classList.add('ready'));
   };
+
+  // Pick up posts published on the blog after this site was last built (same-origin Atom feed).
+  const loadFeed = async () => {
+    try {
+      const res = await fetch('/blog/feed.xml');
+      if (!res.ok) return;
+      const xml = new DOMParser().parseFromString(await res.text(), 'application/xml');
+      const html = (s) => new DOMParser().parseFromString(s || '', 'text/html').documentElement.textContent.trim();
+      const slash = (p) => p.replace(/\/?$/, '/');
+      const known = new Set(writing.map((w) => slash(w.href)));
+      let added = 0;
+      for (const e of xml.querySelectorAll('entry')) {
+        const link = e.querySelector('link[rel="alternate"]') || e.querySelector('link');
+        const href = link && slash(new URL(link.getAttribute('href'), location.href).pathname);
+        const date = (e.querySelector('published') || e.querySelector('updated'))?.textContent.slice(0, 10);
+        if (!href || !href.startsWith('/blog/') || !date || known.has(href)) continue;
+        let description = html(e.querySelector('summary')?.textContent);
+        if (description.length > 180) description = description.slice(0, 177).replace(/\s+\S*$/, '') + '…';
+        writing.push({ id: `post-${href}`, title: html(e.querySelector('title')?.textContent) || 'Untitled', date, href, description });
+        known.add(href);
+        added++;
+      }
+      if (!added) return;
+      writing.sort((a, b) => (a.date < b.date ? 1 : -1));
+      $('#post-rows').innerHTML = renderPostRows();
+      const lane = $('.lane-proj');
+      const markers = writing.filter((w) => toYear(w.date) <= T1).map(renderPostMarker).join('');
+      for (const m of $$('.dot-post', lane)) lane.removeChild(m);
+      lane.insertAdjacentHTML('beforeend', markers);
+      if (selected === 'blog') el.detail.innerHTML = renderDetail('blog');
+    } catch {
+      /* the blog feed is optional */
+    }
+  };
+  setTimeout(loadFeed, 1200);
 
   start().catch((err) => {
     console.error(err);

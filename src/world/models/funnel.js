@@ -8,7 +8,7 @@ import { P } from './palette.js';
 export const meta = { footprint: [7, 7], height: 9, title: 'Requirement Funnel' };
 
 const STEEL = '#c8d0d8';
-const BODY = '#f1ede4';
+const BODY = '#f6f2ea';
 const DARK = P.charcoal;
 const DOCS = [P.paper, '#f6e7a8', '#cfe3f5', '#f5d3d8', P.paper, '#dfeccb'];
 const RINGS = ['#d9604f', '#e98a3c', '#e9bd3f', '#93c060', '#4db3a0', '#4f93d6', '#6670c9', '#9466bf'];
@@ -37,20 +37,20 @@ export function build(b) {
 
   // ---- the funnel ------------------------------------------------------------------------------------
   const FX = 0, FZ = -0.3;
-  const Y0 = 3.75; // tip of the cone
-  const H = 3.3; // cone height
-  const R = 2.5; // mouth radius
+  const Y0 = 3.45; // tip of the cone
+  const H = 3.6; // cone height
+  const R = 2.08; // mouth radius
   const YT = Y0 + H;
   const rAt = (y) => (R * (y - Y0)) / H;
-  b.cone([FX, YT - H / 2, FZ], [2 * R, H, 2 * R], BODY, { rot: [Math.PI, 0, 0], center: true, seg: 28 });
+  b.cone([FX, YT - H / 2, FZ], [2 * R, H, 2 * R], BODY, { rot: [Math.PI, 0, 0], center: true, seg: 28, mat: 'shiny' });
   b.cyl([FX, YT - 0.3, FZ], [2 * R + 0.16, 0.24, 2 * R + 0.16], DARK, { seg: 28 }); // rolled lip (below the rim)
   b.cyl([FX, YT, FZ], [2 * R - 0.22, 0.04, 2 * R - 0.22], DARK, { seg: 28 }); // the dark mouth
-  b.dome([FX + 0.1, YT + 0.02, FZ - 0.1], [2 * R - 1.1, 0.5, 2 * R - 1.2], P.paper); // heap of paper inside
+  b.dome([FX + 0.05, YT + 0.02, FZ - 0.05], [2 * R - 0.75, 0.55, 2 * R - 0.8], P.paper); // heap of paper inside
   b.cyl([FX, Y0 + 0.35, FZ], [2 * rAt(Y0 + 0.6) + 0.1, 0.25, 2 * rAt(Y0 + 0.6) + 0.1], DARK, { seg: 20 }); // collar
 
   // the spout: a column of eight coloured filter stages
-  const FY0 = 1.62, FH = 0.2, FG = 0.055;
-  b.cyl([FX, FY0 - 0.1, FZ], [0.62, Y0 + 0.5 - FY0, 0.62], STEEL, { seg: 16, mat: 'shiny' }); // core pipe
+  const FY0 = 1.42, FH = 0.185, FG = 0.07;
+  b.cyl([FX, FY0 - 0.1, FZ], [0.66, Y0 + 0.4 - FY0, 0.66], '#fff1c2', { seg: 16, mat: 'lit' }); // glowing core between the stages
   RINGS.forEach((c, i) => b.cyl([FX, FY0 + i * (FH + FG), FZ], [1.02, FH, 1.02], c, { seg: 20 }));
   b.cyl([FX, FY0 - 0.2, FZ], [0.78, 0.12, 0.78], DARK, { seg: 16 }); // nozzle
 
@@ -86,26 +86,26 @@ export function build(b) {
   b.box([-0.45, M + 0.52, FZ + 0.35], [0.78, 0.2, 0.58], '#c8463c', { rot: [-0.25, -0.3, 0.12], center: true });
   // sheets in the air, tumbling towards the mouth
   const air = [
-    [[-1.35, M + 1.0, FZ + 0.6], [0.9, 0.6, 0.5], 0],
-    [[1.2, M + 1.3, FZ - 0.1], [-0.5, 1.2, 0.8], 1],
-    [[0.15, M + 1.75, FZ + 0.9], [0.3, -0.8, -1.0], 2],
-    [[-0.5, M + 1.55, FZ - 0.8], [1.2, 0.2, -0.3], 3],
+    [[-1.35, M + 0.95, FZ + 0.6], [0.9, 0.6, 0.5], 0],
+    [[1.2, M + 1.2, FZ - 0.1], [-0.5, 1.2, 0.8], 1],
+    [[0.15, M + 1.5, FZ + 0.9], [0.3, -0.8, -1.0], 2],
+    [[-0.5, M + 1.35, FZ - 0.8], [1.2, 0.2, -0.3], 3],
     [[0.95, M + 0.85, FZ + 1.45], [0.6, 0.4, 0.3], 5],
   ];
   for (const [c, r, k] of air) sheet(b, c, r, DOCS[k], 1.15);
 
   // ---- the neat output -------------------------------------------------------------------------------------
   // a tidy stack under the spout, with a sheet dropping onto it
-  b.box([FX, G, FZ], [1.3, 0.45, 1.15], P.white);
-  b.box([FX, G + 0.45, FZ], [1.4, 0.06, 1.25], DARK);
-  const SY = G + 0.51;
+  b.box([FX, G, FZ], [1.3, 0.1, 1.15], P.wood); // pallet
+  for (const dx of [-0.45, 0.45]) b.box([FX + dx, G + 0.1, FZ], [0.2, 0.06, 1.15], P.woodDark);
+  const SY = G + 0.16;
   for (let i = 0; i < 7; i++) b.box([FX + (i % 2 ? 0.015 : -0.01), SY + i * 0.075, FZ], [0.78, 0.07, 1.0], P.paper);
   [['#f2c12e', -0.25], ['#3fb39a', 0.0], ['#e0574a', 0.25]].forEach(([c, dz], i) =>
     b.box([FX + 0.42, SY + 0.1 + i * 0.15, FZ + dz], [0.1, 0.05, 0.14], c)); // citation tabs
-  sheet(b, [FX, SY + 0.85, FZ + 0.05], [0.18, 0.2, -0.12], P.paper, 1.15);
+  sheet(b, [FX + 0.05, SY + 0.8, FZ + 0.05], [0.18, 0.2, -0.12], P.paper, 1.1);
 
   // the checklist on an easel, angled to the road
-  b.group({ at: [1.75, G, 2.05], ry: -0.35 }, (g) => {
+  b.group({ at: [1.15, G, 2.5], ry: -0.18 }, (g) => {
     const t = 0.22; // lean back
     const ey = [0, Math.cos(t), -Math.sin(t)];
     const ez = [0, Math.sin(t), Math.cos(t)];
@@ -130,10 +130,13 @@ export function build(b) {
   });
 
   // ---- input waiting: a crate of mixed binders and spilled sheets ----------------------------------------------
-  b.box([-2.35, G, 2.3], [1.3, 0.6, 0.95], P.wood);
-  ['#c8463c', '#3f8fd8', '#f2c12e', '#5a63c9', '#8cc152'].forEach((c, i) =>
-    b.box([-2.85 + i * 0.25, G + 0.4, 2.3], [0.2, 0.62, 0.75], c, { rot: [0, 0, (i - 2) * 0.08] }));
-  sheet(b, [-1.2, G + 0.02, 2.75], [0, 0.5, 0], DOCS[1]);
-  sheet(b, [-0.55, G + 0.02, 3.0], [0, -0.3, 0], DOCS[2]);
-  sheet(b, [-1.0, G + 0.06, 2.95], [0, 0.9, 0], DOCS[0]);
+  b.group({ at: [-2.45, G, 0.55], ry: Math.PI / 2 - 0.2 }, (g) => {
+    g.box([0, 0, 0], [1.3, 0.6, 0.95], P.wood);
+    g.box([0, 0.2, 0.48], [1.3, 0.08, 0.04], P.woodDark);
+    ['#c8463c', '#3f8fd8', '#f2c12e', '#5a63c9', '#8cc152'].forEach((c, i) =>
+      g.box([-0.5 + i * 0.25, 0.4, 0], [0.2, 0.62, 0.75], c, { rot: [0, 0, (i - 2) * 0.08] }));
+  });
+  sheet(b, [-1.5, G + 0.02, 1.55], [0, 0.5, 0], DOCS[1]);
+  sheet(b, [-1.85, G + 0.02, 2.45], [0, -0.3, 0], DOCS[2]);
+  sheet(b, [-1.25, G + 0.06, 2.2], [0, 0.9, 0], DOCS[0]);
 }
