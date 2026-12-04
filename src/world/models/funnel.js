@@ -7,7 +7,7 @@ import { P } from './palette.js';
 
 export const meta = { footprint: [7, 7], height: 9, title: 'Requirement Funnel' };
 
-const BODY = '#e9b949'; // warm gold, matte (std, no metalness) so it stays clean in its own shadow
+const BODY = '#f6d36e'; // warm gold, matte (std, no metalness) so it stays clean in its own shadow
 const METAL = P.steel; // lip, collar, nozzle, stand
 const DARK = P.charcoal; // only the open mouth
 const DOCS = [P.paper, '#f6e7a8', '#cfe3f5', '#f5d3d8', P.paper, '#dfeccb'];
@@ -89,7 +89,7 @@ export function build(b) {
   for (let i = 0; i < 7; i++) {
     const a = 0.5 + i * 0.9;
     const rr = R - 0.02;
-    sheet(b, [FX + Math.sin(a) * rr, M + 0.06, FZ + Math.cos(a) * rr], [0.28, a + 0.25 * ((i % 3) - 1), 0], DOCS[i % DOCS.length]);
+    sheet(b, [FX + Math.sin(a) * rr, M + 0.03, FZ + Math.cos(a) * rr], [0.28, a + 0.25 * ((i % 3) - 1), 0], DOCS[i % DOCS.length]);
   }
   // sheets lying on the heap
   const onHeap = [
@@ -128,9 +128,14 @@ export function build(b) {
     const C = [0, 1.055, 0]; // board centre (bottom edge ~0.25 m up, top edge ~1.85 m)
     const at = (u, v, w) => [C[0] + u, C[1] + v * ey[1] + w * ez[1], C[2] + v * ey[2] + w * ez[2]];
     const R_ = { rot: [-t, 0, 0], center: true };
-    // two triangular cheeks carry the board (their slope sits 0.03 under its back face)
-    for (const x of [-0.62, 0.62]) g.wedge([x, 0, 0.15], [0.09, 1.397, 1.5], P.woodDark);
-    g.box(at(0, -1.15, 0.035), [1.7, 0.08, 0.31], P.woodDark, R_); // ledge
+    // two triangular cheeks carry the board: their slope runs parallel to the board, 0.01 inside
+    // its back face, so the board rests on them (no gap, no coplanar faces)
+    const w0 = -0.02;
+    const v0 = -(C[1] + w0 * ez[1]) / ey[1]; // where that plane meets the ground
+    const zf = v0 * ey[2] + w0 * ez[2];
+    const CD = 1.5, CH = (CD * Math.cos(t)) / Math.sin(t);
+    for (const x of [-0.62, 0.62]) g.wedge([x, 0, zf - CD / 2], [0.09, CH, CD], P.woodDark);
+    g.box(at(0, -1.14, 0.035), [1.7, 0.08, 0.31], P.woodDark, R_); // ledge (touches the board's bottom edge)
     // clipboard + sheet + clip
     g.box(at(0, 0, 0), [1.6, 2.2, 0.06], P.wood, R_);
     g.box(at(0, -0.06, 0.05), [1.4, 1.94, 0.03], P.paper, R_);
@@ -153,5 +158,5 @@ export function build(b) {
   });
   sheet(b, [-1.75, G + 0.02, 1.75], [0, 0.5, 0], DOCS[1]);
   sheet(b, [-2.35, G + 0.02, 2.55], [0, -0.3, 0], DOCS[2]);
-  sheet(b, [-1.6, G + 0.06, 2.75], [0, 0.9, 0], DOCS[0]);
+  sheet(b, [-1.6, G + 0.037, 2.75], [0.045, 0.9, 0], DOCS[0]); // drapes from the sheet below onto the plaza
 }

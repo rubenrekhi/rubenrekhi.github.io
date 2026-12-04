@@ -91,8 +91,8 @@ export function build(b) {
   const BDX = X0 + 2.5 * TWb;
   b.box([BDX, G, Z0 - 0.03], [1.4, 2.6, 0.06], TRIM); // door frame
   b.box([BDX, G, Z0 - 0.07], [1.05, 2.4, 0.06], P.slate); // door
-  b.box([BDX, G + 2.75, Z0 - 0.08], [0.3, 0.14, 0.12], P.warmLight, { mat: 'lit' }); // lamp
-  for (const x of [X0 + TWb, X0 + 2 * TWb]) b.box([x, G, Z0 - 0.08], [0.13, WH - G, 0.12], P.slate);
+  b.box([BDX, G + 2.75, Z0 - 0.06], [0.3, 0.14, 0.12], P.warmLight, { mat: 'lit' }); // lamp (on the wall)
+  for (const x of [X0 + TWb, X0 + 2 * TWb]) b.box([x, G, Z0 - 0.06], [0.13, WH - G, 0.12], P.slate);
 
   // sawtooth roof: three teeth, ridges running front-to-back, glazing facing +x (north light)
   const N = 3, TW = W / N, TH = 2.4;

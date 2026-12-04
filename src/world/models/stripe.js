@@ -134,7 +134,7 @@ export function build(b) {
   b.box([5.05, G2 + 2.15, 0.6], [1.05, 0.14, 1.05], P.paper);
   b.box([4.55, G2 + 0.15, 0.6], [0.06, 1.8, 0.7], '#2f6db5'); // door, facing the site
   // cones at the gate
-  for (const [x, z] of [[0.9, 3.6], [2.95, 3.4], [1.9, 2.5]]) {
+  for (const [x, z] of [[0.9, 3.6], [2.3, 4.3], [1.9, 2.5]]) {
     b.cone([x, G2 + 0.03, z], [0.34, 0.55, 0.34], CONE, { seg: 8 });
   }
 
@@ -147,12 +147,12 @@ export function build(b) {
 
   b.rig({ pivot: [MX, MT, MZ], spin: 'y', speed: 0.15, ry: -0.5 }, (r) => {
     r.box([0, 0, 0], [1.5, 0.45, 1.5], YEL); // slewing unit
-    r.box([0.5, -0.1, 1.05], [1.0, 1.4, 0.7], P.paper); // operator cab
-    r.box([1.02, 0.45, 1.05], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
+    r.box([0.5, 0, 1.05], [1.0, 1.4, 0.7], P.paper); // operator cab (clear of the mast top as it slews)
+    r.box([1.02, 0.55, 1.05], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
     r.pyramid([0, 0.45, 0], [0.95, 2.6, 0.95], YEL); // cathead
     r.sphere([0, 2.94, 0], [0.26, 0.26, 0.26], P.red, { mat: 'blink' });
     // jib: triangular lattice
-    const J0 = 0.75, J1 = 5.0, JB = 0.55, JT = 1.2, JW = 0.32;
+    const J0 = 0.75, J1 = 4.92, JB = 0.55, JT = 1.2, JW = 0.32; // tip sweep stays within the lot (pivot z -1, edge z -6)
     for (const z of [-JW, JW]) r.box([(J0 + J1) / 2, JB - 0.07, z], [J1 - J0, 0.14, 0.14], YEL);
     r.box([(J0 + J1 - 0.3) / 2, JT - 0.07, 0], [J1 - 0.3 - J0, 0.14, 0.14], YEL);
     const n = 4;
@@ -162,7 +162,7 @@ export function build(b) {
       for (const z of [-JW, JW]) beam(r, [xa, JB, z], [xb, JT, 0], 0.09, YEL);
     }
     beam(r, [J1 - 0.3, JT, 0], [J1, JB, 0], 0.08, YEL); // tip
-    r.box([2.0, JB - 0.25, 0], [0.4, 0.2, 0.8], P.warmLight, { mat: 'lit' }); // work light slung under the jib
+    r.box([2.1, JB - 0.25, 0], [1.0, 0.2, 0.62], P.warmLight, { mat: 'lit' }); // work-light bar slung under the jib
     r.sphere([J1 - 0.05, JB + 0.02, 0], [0.24, 0.24, 0.24], P.red, { mat: 'blink' }); // obstruction lights at the tips
     // counter-jib + counterweights + winch
     r.box([-1.95, JB - 0.12, 0], [2.6, 0.22, 0.8], YEL);
@@ -200,23 +200,21 @@ export function build(b) {
       for (let i = 1; i < nl; i++) b.box([x0 - 0.03, y0, z0 + (d * i) / nl], [0.05, h - 0.14, 0.05], P.white);
       for (let i = 1; i < nb; i++) b.box([x0 + (w * i) / nb, y0, z0 - 0.03], [0.05, h - 0.14, 0.05], P.white);
     }
-    // the bold diagonal band slashing corner to corner across all three volumes, standing well
-    // proud of the glass and drawn as three parallel slats so it reads as a hatched stripe, with a
-    // return wrapping round the +x corner of the top volume so the slash still reads from the side
-    const BZ0 = FZ + 0.07; // back face of the band, clear of the mullions and slab edges
+    // the bold diagonal band slashing corner to corner across all three volumes: one 1.5 m wide,
+    // 0.6 m deep band proud of the glass, with nested inner bands narrowing to a core pinstripe so
+    // the blueprint fill stacks up and the slash glows brighter than the glass around it. A return
+    // wraps round the +x corner of the top volume so the slash still reads from the side.
+    const BZ0 = FZ + 0.07, BD = 0.6; // back face + depth of the band, clear of mullions / slab edges
     const B0 = [-4.4, SL + 0.6], B1 = [4.3, SL + 9.4];
-    const bandAt = (p0, p1, t, d) => {
-      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-      const a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
-      b.box([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, BZ0 + d / 2], [L, t, d], P.white, { rot: [0, 0, a], center: true });
-    };
     {
       const L = Math.hypot(B1[0] - B0[0], B1[1] - B0[1]);
-      const u = [(B1[0] - B0[0]) / L, (B1[1] - B0[1]) / L], n = [-u[1], u[0]];
-      const at = (s, o) => [B0[0] + u[0] * s + n[0] * o, B0[1] + u[1] * s + n[1] * o];
-      for (const [o, d] of [[-0.54, 0.8], [0, 1.1], [0.54, 0.8]]) bandAt(at(0, o), at(L, o), 0.42, d); // 1.5 m overall
+      const a = Math.atan2(B1[1] - B0[1], B1[0] - B0[0]);
+      const c = [(B0[0] + B1[0]) / 2, (B0[1] + B1[1]) / 2];
+      for (const [dl, t, d] of [[0, 1.5, BD], [0.2, 1.1, BD - 0.1], [0.4, 0.7, BD - 0.2], [0.6, 0.3, BD - 0.3]]) {
+        b.box([c[0], c[1], BZ0 + BD / 2], [L - dl, t, d], P.white, { rot: [0, 0, a], center: true });
+      }
     }
-    b.box([4.3 + 0.52, SL + 8.45, (BZ0 + 0.8 + FZ - 2.0) / 2], [0.9, 1.5, BZ0 + 0.8 - FZ + 2.0], P.white); // return on the +x face
+    { const zf = BZ0 + BD, zb = FZ - 1.8; b.box([4.3 + 0.07 + BD / 2, SL + 8.35, (zf + zb) / 2], [BD, 1.5, zf - zb], P.white); } // return on the +x face
     // roof parapet on the top volume
     b.box([1.4, SL + 10.0, -0.95], [5.9, 0.3, 5.4], P.white);
   });

@@ -81,25 +81,33 @@ export function build(b) {
   b.frustum([TX, SH0, TZ], [2 * r0, SHH, 2 * r0], WH, { seg: 16 });
   // a stack of slit windows up the front of the shaft
   for (const y of [4.0, 5.4, 6.8]) b.box([TX, y, TZ + rAt(y + 0.35) + 0.01], [0.3, 0.7, 0.1], P.warmLight, { mat: 'win' });
+  // ...and a few round the back, so the shaft isn't blank from behind
+  for (const y of [4.7, 6.1]) b.box([TX, y, TZ - rAt(y + 0.35) - 0.01], [0.3, 0.7, 0.1], P.warmLight, { mat: 'win' });
+  b.box([TX - rAt(5.75) - 0.01, 5.4, TZ], [0.1, 0.7, 0.3], P.warmLight, { mat: 'win' });
   // the head: flared neck, gallery deck, glass cab, roof
   const NK = SH0 + SHH - 0.4;
   b.frustum([TX, NK + 0.65, TZ], [2.7, 1.3, 2.7], WH, { seg: 16, rot: [Math.PI, 0, 0], center: true });
   const CF = NK + 1.3; // cab floor top
   b.cyl([TX, CF - 0.3, TZ], [4.1, 0.3, 4.1], P.cream, { seg: 8 }); // gallery deck
-  const CD = 3.6, CH = 1.5;
-  b.cyl([TX, CF, TZ], [CD, CH, CD], '#cfeaff', { seg: 8, mat: 'win' });
+  const CD = 3.6, CH = 2.1; // tall enough for a 1.8 m controller to stand at the consoles
+  b.cyl([TX, CF, TZ], [CD, CH, CD], '#2d3a4b', { seg: 8, mat: 'shiny' }); // dark glass drum
+  const apo = (CD / 2) * Math.cos(Math.PI / 8);
+  const F8 = Math.PI / 8;
+  // one pane per facet, so most of the ring glows at night even if a few stay dark
+  for (let k = 0; k < 8; k++) {
+    const a = F8 + (k * Math.PI) / 4;
+    b.box([TX + Math.sin(a) * (apo + 0.03), CF + 0.125, TZ + Math.cos(a) * (apo + 0.03)], [1.25, CH - 0.25, 0.05], P.coolLight, { mat: 'win', rot: [0, a, 0] });
+  }
   // mullions on the corners of the octagon (corners sit on the axes and diagonals)
   for (let k = 0; k < 8; k++) {
     const a = (k * Math.PI) / 4;
     const R = CD / 2;
     b.box([TX + Math.sin(a) * R, CF, TZ + Math.cos(a) * R], [0.1, CH, 0.1], WH, { rot: [0, a, 0] });
   }
-  // consoles glowing through the glass, one on each facet that faces the road and sides
-  const apo = (CD / 2) * Math.cos(Math.PI / 8);
-  const F8 = Math.PI / 8;
+  // console screens glowing on the glass, one per facet, at a standing controller's eye level
   const scr = [[F8, CHART], [-F8, OK], [3 * F8, WARN], [-3 * F8, CHART], [5 * F8, OK], [-5 * F8, OK], [7 * F8, CHART], [-7 * F8, WARN]];
   for (const [a, col] of scr) {
-    b.box([TX + Math.sin(a) * (apo + 0.02), CF + 0.3, TZ + Math.cos(a) * (apo + 0.02)], [0.7, 0.38, 0.06], col, { mat: 'lit', rot: [0, a, 0] });
+    b.box([TX + Math.sin(a) * (apo + 0.09), CF + 0.8, TZ + Math.cos(a) * (apo + 0.09)], [0.7, 0.38, 0.06], col, { mat: 'lit', rot: [0, a, 0] });
   }
   const RF = CF + CH;
   b.cyl([TX, RF, TZ], [4.3, 0.28, 4.3], WH, { seg: 8 }); // roof, overhanging
@@ -133,16 +141,22 @@ export function build(b) {
     g.frustum([ax[0] * 0.42, ax[1] * 0.42, 0], [0.5, 0.8, 0.5], '#f07a2a', { rot: [0, 0, sock], center: true, seg: 10 });
     g.frustum([ax[0] * 0.95, ax[1] * 0.95, 0], [0.27, 0.26, 0.27], WH, { rot: [0, 0, sock], center: true, seg: 10 });
   });
-  b.box([3.35, G, 3.2], [1.0, 0.5, 1.0], WH);
-  b.cyl([3.35, G + 0.5, 3.2], [0.16, 1.0, 0.16], P.trunk, { seg: 6 });
-  b.sphere([3.35, G + 1.3, 3.2], [1.3, 1.5, 1.3], P.leaf, { mat: 'leaf' });
+  // planter tree in the +x side yard, behind the side window and clear of the entrance
+  b.box([3.5, G, 0.0], [0.8, 0.45, 0.8], WH);
+  b.cyl([3.5, G + 0.45, 0.0], [0.14, 0.9, 0.14], P.trunk, { seg: 6 });
+  b.sphere([3.5, G + 1.15, 0.0], [1.0, 1.3, 1.0], P.leaf, { mat: 'leaf' });
+  // bench with a backrest, facing the road
   b.box([-1.7, G, 3.6], [1.8, 0.42, 0.55], P.wood);
+  b.box([-1.7, G + 0.42, 3.35], [1.8, 0.45, 0.1], P.wood);
   // blue taxiway lights along the front edge of the forecourt
   for (const x of [-2.9, -0.6, 1.5, 2.5]) {
     b.cyl([x, G + 0.04, 3.9], [0.14, 0.12, 0.14], P.steel, { seg: 8 });
     b.cyl([x, G + 0.16, 3.9], [0.12, 0.08, 0.12], '#7fb2ff', { mat: 'lit', seg: 8 });
   }
-  for (const x of [0.2, 1.1]) b.cyl([x, G, 3.75], [0.2, 0.7, 0.2], BEZEL, { seg: 8 });
+  for (const x of [0.2, 1.1]) {
+    b.cyl([x, G, 3.75], [0.2, 0.6, 0.2], P.slate, { seg: 8 });
+    b.cyl([x, G + 0.6, 3.75], [0.24, 0.12, 0.24], WH, { seg: 8 });
+  }
   for (const [x, z, h] of [[-3.2, -3.1, 2.6], [-1.9, -3.2, 2.0]]) {
     b.cyl([x, G, z], [0.2, 0.5, 0.2], P.trunk, { seg: 6 });
     b.cone([x, G + 0.4, z], [1.3, h, 1.3], P.pine, { mat: 'conifer', seg: 8 });

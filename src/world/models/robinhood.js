@@ -117,6 +117,7 @@ export function build(b) {
   b.windows({ at: [KX - 0.45, G2 + 1.05, KZ + KD / 2], face: '+z', cols: 2, rows: 1, w: 0.7, h: 0.75, gapX: 0.3, color: P.warmLight });
   b.box([KX + 0.85, G2 + 0.38, KZ + KD / 2 + 0.03], [0.7, 1.85, 0.08], LIME); // door
   b.windows({ at: [KX - KW / 2, G2 + 1.05, KZ], face: '-x', cols: 1, rows: 1, w: 0.9, h: 0.75, color: P.warmLight });
+  b.windows({ at: [KX + 0.6, G2 + 1.05, KZ - KD / 2], face: '-z', cols: 1, rows: 1, w: 0.9, h: 0.75, color: P.warmLight }); // back, so it isn't a blank slab from behind
   b.box([KX + 0.85, G2, KZ + KD / 2 + 0.3], [0.8, 0.18, 0.5], P.steel); // step
 
   // ---- luffing-jib tower crane in the back-right corner --------------------------------------
@@ -137,8 +138,8 @@ export function build(b) {
     r.box([-1.35, 0.15, 0], [2.0, 0.45, 1.1], P.warmGray); // machinery deck (counter-jib)
     r.box([-2.05, -0.75, 0], [0.7, 1.5, 1.15], P.concrete); // counterweight
     r.box([-2.05, -0.2, 0], [0.74, 0.3, 1.19], LIME); // its lime band
-    r.box([0.35, -0.3, 0.95], [0.95, 1.4, 0.7], CRANE); // cab
-    r.box([0.84, 0.2, 0.95], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
+    r.box([0.35, 0, 0.95], [0.95, 1.4, 0.7], CRANE); // cab (sits clear of the mast top as it slews)
+    r.box([0.84, 0.5, 0.95], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
     r.pyramid([-0.35, 0.4, 0], [0.8, 2.3, 0.9], CRANE); // A-frame
     // the luffing jib, raised steeply so its sweep stays inside the lot
     const a = 1.25, L = 6.3;

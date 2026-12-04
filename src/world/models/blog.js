@@ -43,6 +43,16 @@ export function build(b) {
   const SZ = Z1 + 0.02;
   b.box([0, TOP + 0.24, SZ], [3.0, 0.92, 0.16], BLUE);
   b.box([0, TOP + 0.38, SZ + 0.1], [2.7, 0.64, 0.06], SIGN, { mat: 'lit' });
+  b.box([0, TOP + 0.38, SZ - 0.1], [2.7, 0.64, 0.06], SIGN, { mat: 'lit' }); // glows on the back too
+  // a small blue quill at the left end of the (otherwise blank) board: no text, just an emblem
+  {
+    const qa = -0.62; // tilt: top leans right
+    const up = [-Math.sin(qa), Math.cos(qa)];
+    const qc = [-0.95, TOP + 0.72];
+    b.box([qc[0], qc[1], SZ + 0.14], [0.1, 0.46, 0.04], BLUE, { rot: [0, 0, qa], center: true });
+    const nb = [qc[0] - up[0] * (0.23 + 0.08), qc[1] - up[1] * (0.23 + 0.08)];
+    b.cone([nb[0], nb[1], SZ + 0.14], [0.1, 0.16, 0.04], BLUE_D, { rot: [0, 0, qa + Math.PI], center: true });
+  }
   for (const x of [-1.3, 1.3]) {
     b.cyl([x, TOP + 1.14, SZ], [0.08, 0.12, 0.08], P.gold, { seg: 8, mat: 'shiny' });
     b.sphere([x, TOP + 1.24, SZ], [0.24, 0.24, 0.24], P.warmLight, { mat: 'lit' }); // globe lamps
@@ -67,7 +77,7 @@ export function build(b) {
   }
 
   // little warm bulbs hanging from the awning's edge
-  for (let i = 0; i < 4; i++) b.sphere([-1.35 + i * 0.9, fy - 0.36, fz - 0.05], [0.13, 0.13, 0.13], P.warmLight, { mat: 'lit' });
+  for (let i = 0; i < 4; i++) b.sphere([-1.35 + i * 0.9, fy - 0.24 - 0.19, fz + 0.01], [0.2, 0.2, 0.2], P.warmLight, { mat: 'lit' });
 
   // ---- inside the hatch: vendor, magazines on the back wall, a bulb ---------------------------
   // magazines on the back wall
@@ -88,10 +98,16 @@ export function build(b) {
   b.sphere([-0.7, FA - 0.46, -0.4], [0.2, 0.22, 0.2], P.warmLight, { mat: 'lit' });
 
   // newspapers stacked on the counter
-  for (const [x, c] of [[-1.15, '#d9d4c8'], [-0.5, P.paper], [1.15, '#e9e3d6']]) {
-    b.box([x, CT + 0.1, Z1 + 0.12], [0.55, 0.2, 0.42], c);
-    b.box([x + 0.02, CT + 0.3, Z1 + 0.13], [0.42, 0.03, 0.3], x < 0 ? '#9fb6c9' : '#e0473c'); // front-page photo
+  for (const [x, h, ry, photo] of [[-1.3, 0.2, 0.1, '#9fb6c9'], [-0.6, 0.16, -0.1, '#e0473c'], [1.3, 0.22, -0.08, '#5e8e3e']]) {
+    b.group({ at: [x, CT + 0.1, Z1 + 0.12], ry }, (g) => {
+      g.box([0, 0, 0], [0.55, h, 0.42], P.paper);
+      g.box([0, h, -0.15], [0.4, 0.03, 0.05], P.ink); // masthead bar (abstract, no text)
+      g.box([0.12, h, 0.06], [0.16, 0.03, 0.12], photo); // a small front-page photo
+    });
   }
+  // a little brass counter lamp, below the awning's edge so the road can see it glow
+  b.cyl([0.8, CT + 0.1, Z1 + 0.26], [0.16, 0.05, 0.16], P.gold, { seg: 10, mat: 'shiny' });
+  b.sphere([0.8, CT + 0.13, Z1 + 0.26], [0.25, 0.25, 0.25], P.warmLight, { mat: 'lit' });
 
   // ---- magazines clipped around the outside ------------------------------------------------
   // under the counter, on the front
@@ -114,10 +130,10 @@ export function build(b) {
 
   // ---- out front -------------------------------------------------------------------------------
   // a tiered paper rack, angled towards the street
-  b.group({ at: [1.95, G, 1.55], ry: -0.35 }, (g) => {
+  b.group({ at: [1.7, G, 1.8], ry: -0.35 }, (g) => {
     const steps = [[0.35, 0.28], [0.7, 0.0], [1.05, -0.28]];
     steps.forEach(([h, z], i) => {
-      g.box([0, 0, z], [1.1, h, 0.28], BLUE);
+      g.box([0, 0, z], [1.1, h, 0.28], P.wood);
       for (let j = 0; j < 3; j++) {
         g.box([-0.35 + j * 0.35, h, z - 0.04], [0.3, 0.4, 0.03], MAGS[(i * 3 + j + 4) % MAGS.length], { rot: [-0.25, 0, 0] });
       }
@@ -134,9 +150,10 @@ export function build(b) {
   b.cyl([-1.25, G, 1.05], [0.07, 0.62, 0.07], P.charcoal, { seg: 6 });
   b.cyl([-1.25, G + 0.62, 1.05], [0.46, 0.08, 0.46], P.red, { seg: 12 });
   // tied bundles of today's papers
-  for (const [x, z, y, r] of [[-2.35, -1.2, G, 0.1], [-2.3, -1.25, G + 0.3, -0.25], [-2.4, -0.3, G, 0.4]]) {
-    b.box([x, y, z], [0.7, 0.3, 0.5], '#e9e3d6', { rot: [0, r, 0] });
-    b.box([x, y - 0.03, z], [0.08, 0.36, 0.56], P.woodDark, { rot: [0, r, 0] }); // string
+  const TWINE = '#c9a46a';
+  for (const [x, z, y, r] of [[-2.35, -1.2, G, 0.12], [-2.33, -1.22, G + 0.2, -0.12], [-2.37, -1.18, G + 0.4, 0.32], [-2.4, -0.35, G, 0.45]]) {
+    b.box([x, y, z], [0.6, 0.2, 0.42], P.paper, { rot: [0, r, 0] });
+    b.box([x, y - 0.02, z], [0.06, 0.24, 0.46], TWINE, { rot: [0, r, 0] }); // string
   }
   // back: a door and a couple of posters
   b.box([0.7, G + 0.3, Z0 - 0.03], [0.9, 2.1, 0.08], BLUE);
@@ -144,5 +161,5 @@ export function build(b) {
   for (const [x, y, c] of [[-0.6, 1.3, P.red], [-1.2, 1.05, P.waterlooGold]]) b.box([x, y, Z0 - 0.02], [0.5, 0.72, 0.04], c);
   // a potted shrub at the back corner
   b.cyl([2.35, G, -1.7], [0.6, 0.5, 0.6], P.terracotta, { seg: 10 });
-  b.sphere([2.35, G + 0.45, -1.7], [0.9, 0.85, 0.9], P.leaf, { mat: 'leaf' });
+  b.sphere([2.35, G + 0.45, -1.7], [0.9, 0.85, 0.9], P.pine, { mat: 'conifer' }); // evergreen, holds snow
 }

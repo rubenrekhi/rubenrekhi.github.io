@@ -18,7 +18,7 @@ export function build(b) {
   // ---- plinth + plaza --------------------------------------------------------------------------
   b.box([0, 0, 0], [16, 0.2, 12], P.concrete);
   b.box([0, 0.2, 0], [15.7, 0.06, 11.7], P.stone, { mat: 'road' });
-  b.box([-2.8, G, 3.4], [2.4, 0.04, 5.2], P.paper, { mat: 'road' }); // entrance walk
+  b.box([-2.8, G, 2.925], [2.4, 0.04, 5.85], P.paper, { mat: 'road' }); // entrance walk (door to plaza edge)
 
   // ---- the long white bar --------------------------------------------------------------------
   const BX0 = -7.6, BX1 = 2.4; // bar x extent

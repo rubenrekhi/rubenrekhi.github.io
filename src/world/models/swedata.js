@@ -68,8 +68,11 @@ export function build(b) {
   b.cyl([XC, RF, ZC], [2.3, 0.42, 2.3], TRIM, { seg: 20 });
   b.cyl([XC, RF + 0.42, ZC], [2.44, 0.08, 2.44], BRASS, { seg: 20, mat: 'shiny' });
   b.dome([XC, RF + 0.5, ZC], [2.3, 1.12, 2.3], P.copper);
-  b.cyl([XC, RF + 1.6, ZC], [0.42, 0.3, 0.42], P.warmLight, { seg: 10, mat: 'win' }); // glazed lantern
-  b.sphere([XC, RF + 1.9, ZC], [0.24, 0.24, 0.24], BRASS, { mat: 'shiny' });
+  // lantern: a pale drum with a thin glowing band, a copper cap and a brass finial
+  b.cyl([XC, RF + 1.58, ZC], [0.5, 0.3, 0.5], TRIM, { seg: 10 });
+  b.cyl([XC, RF + 1.67, ZC], [0.58, 0.08, 0.58], P.warmLight, { seg: 10, mat: 'lit' });
+  b.cone([XC, RF + 1.88, ZC], [0.56, 0.2, 0.56], P.copper, { seg: 10 });
+  b.sphere([XC, RF + 2.0, ZC], [0.22, 0.22, 0.22], BRASS, { mat: 'shiny' });
 
   // front: arched door between two tall arched windows
   archWindow(b, '+z', -3.05, Z1, 1.2, 2.7, 1.05);
@@ -103,11 +106,19 @@ export function build(b) {
   b.box([PXC + 0.07, CAN, ZC + 0.05], [PX1 - PX0 + 0.14, 0.24, DP + 0.3], TRIM); // canopy
   b.box([PXC + 0.07, CAN - 0.12, ZC + 0.05], [PX1 - PX0 + 0.08, 0.12, DP + 0.22], P.terracotta); // fascia
   for (const z of [Z1 - 0.2, ZC, Z0 + 0.2]) b.cyl([COLX, DECK, z], [0.24, CAN - 0.12 - DECK, 0.24], TRIM, { seg: 10 });
+  // the porch's back wall carries on the hall: base course, stone skin, a pilaster at the seam
+  const SKX0 = PX0, SKX1 = COLX - 0.12; // stop at the back column
+  b.box([(PX0 + 0.05 + SKX1) / 2, 0.2, Z0 - 0.05 + 0.065], [SKX1 - PX0 - 0.05, 0.4, 0.13], BASE);
+  b.box([(SKX0 + SKX1) / 2, 0.6, Z0 - 0.02 + 0.06], [SKX1 - SKX0, CAN - 0.12 - 0.6, 0.12], WALL);
+  b.box([PX0 + 0.12, 0.2, Z0 - 0.07], [0.38, CAN - 0.12 - 0.2, 0.1], TRIM);
+  // a third, shorter arched window carries the hall's back rhythm across the porch wall
+  // (same plane as the hall's back windows; its top stays under the porch fascia)
+  archWindow(b, '-z', 2.95, Z0, 1.1, 2.0, 0.9);
   // a tall arched window from the porch into the hall
   archWindow(b, '+x', -1.0, X1, 1.1, 2.0, 0.9);
 
   // a big bookcase across the back of the porch, full of colourful binders
-  const BZ = Z0 + 0.02; // back of the bookcase
+  const BZ = Z0 + 0.14; // back of the bookcase (in front of the porch's back wall)
   const BKD = 0.48; // depth
   const BX0 = PX0 + 0.04, BX1 = COLX - 0.16, BXC = (BX0 + BX1) / 2, BW = BX1 - BX0;
   const BH = 3.1;
@@ -115,7 +126,7 @@ export function build(b) {
   for (const x of [BX0 + 0.05, BX1 - 0.05]) b.box([x, DECK, BZ + BKD / 2], [0.1, BH, BKD], P.woodDark); // sides
   b.box([BXC, DECK + BH, BZ + BKD / 2], [BW + 0.12, 0.12, BKD + 0.06], P.woodDark); // top
   const SHELVES = [DECK, DECK + 0.76, DECK + 1.52, DECK + 2.28];
-  for (const y of SHELVES) b.box([BXC, y, BZ + BKD / 2], [BW - 0.2, 0.07, BKD], P.wood);
+  for (const y of SHELVES) b.box([BXC, y, BZ + 0.1 + (BKD - 0.1) / 2], [BW - 0.2, 0.07, BKD - 0.1], P.wood); // start in front of the back panel
   // books: [width, height] per shelf, coloured from the palette
   const rows = [
     [[0.3, 0.56], [0.22, 0.62], [0.36, 0.5], [0.26, 0.6], [0.4, 0.54], [0.24, 0.62]],
@@ -160,7 +171,7 @@ export function build(b) {
   b.sphere([3.85, G + 1.0, 2.35], [1.3, 1.25, 1.3], P.leaf, { mat: 'leaf' });
 
   // ---- the hero: a giant magnifying glass leaning on giant index cards ---------------------
-  b.group({ at: [-2.75, 0, 2.2], ry: 0.32 }, (b) => {
+  b.group({ at: [-2.9, 0, 2.6], ry: 0.15 }, (b) => {
     const cards = [
       [0.0, 0.08], [0.06, -0.06], [-0.05, 0.12], [0.04, -0.1], [-0.03, 0.05], [0.05, -0.04], [0.0, 0.1], [-0.04, -0.06],
     ];
@@ -183,7 +194,7 @@ export function build(b) {
     const R = 1.6; // ring outer radius
     const L = 2.15 + R - 0.05; // handle end -> ring centre
     const ringC = [0.05, STACK_TOP + R * 0.9];
-    const A = Math.acos((ringC[1] - G - 0.18) / L);
+    const A = Math.acos((ringC[1] - G - 0.02) / L); // rounded handle end rests on the paving
     const end = [ringC[0] + L * Math.sin(A), ringC[1] - L * Math.cos(A)];
     const along = (t) => [end[0] - t * Math.sin(A), end[1] + t * Math.cos(A)];
     const rz = [0, 0, A];
@@ -194,10 +205,12 @@ export function build(b) {
     b.torus([ringC[0], ringC[1], 0], [2 * R, 2 * R, 0.46], BRASS, { center: true, mat: 'shiny' });
     b.cyl([ringC[0], ringC[1], 0], [2 * R * 0.66, 0.14, 2 * R * 0.66], LENS, { rot: [Math.PI / 2, 0, 0], center: true, mat: 'shiny' });
     // a glint on the glass
-    b.box([ringC[0] - 0.45, ringC[1] + 0.4, 0.09], [0.14, 0.6, 0.03], '#ffffff', { rot: [0, 0, 0.7], center: true, mat: 'lit' });
+    b.box([ringC[0] - 0.38, ringC[1] + 0.33, 0.09], [0.2, 0.9, 0.03], '#fffbe8', { rot: [0, 0, 0.7], center: true, mat: 'lit' });
+    b.box([ringC[0] - 0.15, ringC[1] + 0.52, 0.09], [0.12, 0.4, 0.03], '#fffbe8', { rot: [0, 0, 0.7], center: true, mat: 'lit' });
   });
   // two spilled cards on the plaza
   b.box([-0.95, G, 3.25], [1.1, 0.05, 0.75], CARD, { rot: [0, -0.45, 0] });
   b.box([-0.8, G + 0.05, 3.42], [0.3, 0.04, 0.12], '#e0473c', { rot: [0, -0.45, 0] });
-  b.box([-3.75, G, 3.35], [1.0, 0.05, 0.7], '#f1ebdf', { rot: [0, 0.35, 0] });
+  // (the front-left corner is now filled by the stack, so this one lies in front of it, clear of it)
+  b.box([-2.6, G, 3.56], [0.8, 0.05, 0.56], '#f1ebdf', { rot: [0, 0.1, 0] });
 }

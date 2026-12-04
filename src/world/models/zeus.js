@@ -43,7 +43,15 @@ export function build(b) {
   const CZ1 = 1.2; // cella front wall
   b.box([0, FL, -0.6], [4.6, CAP - FL, 3.6], P.cream);
   b.box([0, FL, CZ1 + 0.03], [1.7, 2.4, 0.08], P.gold, { mat: 'shiny' }); // gold door frame
-  for (const x of [-0.33, 0.33]) b.box([x, FL, CZ1 + 0.08], [0.6, 2.2, 0.06], P.warmLight, { mat: 'win' }); // open doors, lamp-lit
+  // lamp-lit interior seen through the open doorway (always glowing, never half-dark)
+  b.box([0, FL, CZ1 + 0.1], [1.26, 2.2, 0.06], '#ffcf72', { mat: 'lit' });
+  // two bronze door leaves swung wide open, hinged at the jambs (kept clear of the columns)
+  for (const s of [-1, 1]) {
+    const phi = 0.19;
+    b.box([s * (0.66 + 0.3 * Math.cos(phi)), FL + 0.02 + 1.1, CZ1 + 0.1 + 0.3 * Math.sin(phi)], [0.6, 2.2, 0.06], BRONZE, {
+      rot: [0, -s * phi, 0], center: true, mat: 'shiny',
+    });
+  }
   b.box([0, FL + 2.4, CZ1 + 0.03], [2.0, 0.2, 0.14], MARBLE); // lintel
 
   // ---- the peristyle -----------------------------------------------------------------------
@@ -84,8 +92,14 @@ export function build(b) {
   for (const s of [1, -1]) {
     b.roof([0, TB + TH / 2, EZ + s * (PD / 2 + 0.035)], [0.07, TH, TW], TYMPANUM, { rot: [0, Math.PI / 2, 0], center: true });
   }
-  // gold roundel in the tympanum
-  b.cyl([0, TB + 0.33, ZG + 0.1], [0.46, 0.06, 0.46], P.gold, { rot: [Math.PI / 2, 0, 0], center: true, mat: 'shiny' });
+  // a small golden zig-zag relief in the tympanum, echoing the hero bolt
+  {
+    const rz = ZG + 0.07 + 0.03; // on the tympanum face (z 2.42), 0.06 deep
+    const o = (p) => [p[0], TB + p[1]];
+    strut(b, o([0.2, 0.68]), o([-0.1, 0.38]), rz, 0.13, 0.06, BOLT, { mat: 'lit', extend: 0.06 });
+    strut(b, o([-0.18, 0.38]), o([0.2, 0.38]), rz, 0.1, 0.06, BOLT, { mat: 'lit', extend: 0 });
+    strut(b, o([0.12, 0.38]), o([-0.12, 0.06]), rz, 0.11, 0.06, BOLT, { mat: 'lit', extend: 0.04 });
+  }
   // gold ridge line
   b.box([0, APEX - 0.06, EZ], [0.14, 0.12, PD - 0.1], P.gold, { mat: 'shiny' });
   // gold acroteria on the corners
@@ -103,28 +117,30 @@ export function build(b) {
     S * (p[0] * Math.cos(TILT) - p[1] * Math.sin(TILT)),
     APEX + 0.02 + S * (p[0] * Math.sin(TILT) + p[1] * Math.cos(TILT)),
   ];
-  const BD = 0.34; // bolt depth
+  const BD = 0.5; // bolt depth
   // upper stroke
-  strut(b, tx([0.62, 2.72]), tx([-0.2, 1.32]), BZ, 0.66, BD, BOLT, { mat: 'lit', extend: 0.12 });
+  strut(b, tx([0.62, 2.72]), tx([-0.2, 1.32]), BZ, 0.8, BD, BOLT, { mat: 'lit', extend: 0.04 });
   // the jog
-  strut(b, tx([-0.5, 1.36]), tx([0.82, 1.36]), BZ, 0.44, BD, BOLT, { mat: 'lit', extend: 0 });
+  strut(b, tx([-0.5, 1.36]), tx([0.82, 1.36]), BZ, 0.52, BD, BOLT, { mat: 'lit', extend: 0 });
   // lower stroke tapers to the tip (a flattened pyramid pointing down)
   {
     const a = tx([0.62, 1.5]);
     const c = tx([0, 0]);
     const dx = c[0] - a[0];
     const dy = c[1] - a[1];
-    b.pyramid([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, BZ], [0.7, Math.hypot(dx, dy), BD], BOLT, {
+    b.pyramid([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, BZ], [0.85, Math.hypot(dx, dy), BD], BOLT, {
       mat: 'lit', center: true, rot: [0, 0, Math.atan2(-dx, dy)],
     });
   }
   // bright core on the upper stroke
-  strut(b, tx([0.56, 2.5]), tx([-0.08, 1.5]), BZ + 0.12, 0.16, 0.12, BOLT_CORE, { mat: 'lit', extend: 0 });
+  strut(b, tx([0.56, 2.5]), tx([-0.08, 1.5]), BZ + BD / 2 + 0.02, 0.18, 0.12, BOLT_CORE, { mat: 'lit', extend: 0 });
   // sparks where it strikes
   const tip = tx([0, 0]);
   for (const [dx, dy] of [[-0.75, 0.2], [0.75, 0.28], [-0.45, 0.6], [0.5, 0.65]]) {
-    strut(b, [tip[0], tip[1] + 0.06], [tip[0] + dx, tip[1] + dy], BZ + 0.2, 0.09, 0.09, BOLT_CORE, { mat: 'lit', extend: 0 });
+    strut(b, [tip[0], tip[1] + 0.06], [tip[0] + 0.7 * dx, tip[1] + 0.7 * dy], BZ + 0.2, 0.14, 0.14, BOLT, { mat: 'lit', extend: 0 });
   }
+  // a bright flash where it strikes the ridge
+  b.sphere([tip[0], APEX - 0.08, BZ], [0.5, 0.3, 0.5], BOLT_CORE, { mat: 'lit' });
 
   // ---- fire altar out front ----------------------------------------------------------------
   const AZ = 3.35;
@@ -148,6 +164,15 @@ export function build(b) {
   for (const x of [-4.4, 4.4]) {
     b.cyl([x, 0.2, AZ], [0.5, 0.12, 0.5], MARBLE_2, { seg: 8 });
     b.cyl([x, 0.32, AZ], [0.12, 1.5, 0.12], BRONZE, { seg: 6, mat: 'shiny' });
+    // three splayed bronze legs at 120 degrees: feet on the plinth, tops under the bowl
+    const LT = 0.2, LL = 1.66;
+    const rc = 0.13 + (LL / 2) * Math.sin(LT); // radius of the leg's centre
+    for (let k = 0; k < 3; k++) {
+      const a = Math.PI / 2 + (k * 2 * Math.PI) / 3;
+      b.box([x + rc * Math.cos(a), 0.2 + (LL / 2) * Math.cos(LT), AZ - rc * Math.sin(a)], [0.06, LL, 0.06], BRONZE, {
+        rot: [0, a, LT], center: true, mat: 'shiny',
+      });
+    }
     b.frustum([x, 1.82 + 0.16, AZ], [0.6, 0.32, 0.6], BRONZE, { rot: [Math.PI, 0, 0], center: true, mat: 'shiny', seg: 10 });
     b.cone([x, 1.96, AZ], [0.42, 0.78, 0.42], FLAME, { mat: 'lit', seg: 8 });
   }
@@ -155,6 +180,7 @@ export function build(b) {
   // ---- cypresses at the back corners -------------------------------------------------------
   for (const x of [-4.62, 4.62]) {
     b.cyl([x, 0.2, -3.55], [0.14, 0.4, 0.14], P.trunk, { seg: 6 });
-    b.capsule([x, 0.45, -3.55], [0.66, 2.7, 0.66], P.pine, { mat: 'conifer' });
+    b.capsule([x, 0.45, -3.55], [0.66, 1.8, 0.66], P.pine, { mat: 'conifer' });
+    b.cone([x, 1.65, -3.55], [0.62, 1.5, 0.62], P.pine, { mat: 'conifer', seg: 10 }); // tapering tip
   }
 }

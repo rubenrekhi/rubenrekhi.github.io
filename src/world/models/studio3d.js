@@ -63,9 +63,9 @@ export function build(b) {
   // puddles, one catching the neon
   const PUDDLE = '#3b4d6e';
   b.cyl([0.75, D, 0.45], [0.7, 0.03, 0.42], PUDDLE, { mat: 'shiny', seg: 12 });
-  b.box([0.75, D + 0.03, 0.42], [0.26, 0.012, 0.06], NEON, { mat: 'lit' });
+  b.box([0.75, D + 0.03, 0.42], [0.26, 0.03, 0.06], NEON, { mat: 'lit' });
   b.cyl([-0.35, D, 0.55], [0.38, 0.03, 0.26], PUDDLE, { mat: 'shiny', seg: 10 });
-  b.box([-0.33, D + 0.03, 0.53], [0.14, 0.012, 0.05], NEON2, { mat: 'lit' });
+  b.box([-0.33, D + 0.03, 0.53], [0.14, 0.03, 0.05], NEON2, { mat: 'lit' });
 
   // ramen stand (yatai)
   const RX = 0.25, RZ = -0.8;
@@ -78,15 +78,17 @@ export function build(b) {
   b.box([RX, S + 0.61, RZ - 0.245], [1.46, 0.68, 0.03], '#ffcf8a', { mat: 'lit' });
   b.box([RX, S + 0.61, RZ - 0.31], [1.5, 0.68, 0.04], P.woodDark); // its wooden back (seen from behind)
   b.box([RX, RT - 0.04, RZ + 0.07], [1.2, 0.04, 0.08], P.warmLight, { mat: 'lit' });
+  // ...and spills out under the counter lip, so the front of the stall glows from the road camera too
+  b.box([RX, S + 0.34, RZ + 0.24], [1.3, 0.07, 0.03], '#ffcf8a', { mat: 'lit' });
   b.roof([RX, RT, RZ + 0.07], [1.86, 0.36, 1.1], ROOF);
   // noren curtain strip
   for (let i = 0; i < 3; i++) b.box([RX - 0.49 + i * 0.49, RT - 0.3, RZ + 0.47], [0.45, 0.3, 0.025], NOREN);
   // neon bowl sign on the ridge
   b.box([RX, RT + 0.2, RZ + 0.07], [0.9, 0.46, 0.06], P.ink);
-  b.arch([RX - 0.1, RT + 0.28, RZ + 0.12], [0.38, 0.22, 0.03], NEON, { mat: 'lit', rot: [0, 0, Math.PI] });
-  b.box([RX - 0.29, RT + 0.39, RZ + 0.12], [0.56, 0.03, 0.03], NEON, { mat: 'lit' });
-  beam(b, [RX + 0.04, RT + 0.45, RZ + 0.12], [RX + 0.32, RT + 0.6, RZ + 0.12], 0.03, NEON2, { mat: 'lit' });
-  beam(b, [RX + 0.09, RT + 0.42, RZ + 0.12], [RX + 0.37, RT + 0.54, RZ + 0.12], 0.03, NEON2, { mat: 'lit' });
+  b.arch([RX - 0.1, RT + 0.28, RZ + 0.115], [0.38, 0.22, 0.03], NEON, { mat: 'lit', rot: [0, 0, Math.PI] });
+  b.box([RX - 0.29, RT + 0.39, RZ + 0.115], [0.56, 0.03, 0.03], NEON, { mat: 'lit' });
+  beam(b, [RX + 0.04, RT + 0.45, RZ + 0.115], [RX + 0.32, RT + 0.6, RZ + 0.115], 0.03, NEON2, { mat: 'lit' });
+  beam(b, [RX + 0.09, RT + 0.42, RZ + 0.115], [RX + 0.37, RT + 0.54, RZ + 0.115], 0.03, NEON2, { mat: 'lit' });
   // paper lanterns
   for (const x of [RX - 0.84, RX + 0.84]) {
     b.box([x, RT - 0.14, RZ + 0.52], [0.015, 0.14, 0.015], P.ink);
@@ -107,7 +109,7 @@ export function build(b) {
   const VX = -1.12, VZ = -0.95;
   b.box([VX, S, VZ], [0.5, 1.15, 0.4], '#e9e5dc'); // front face at VZ + 0.2
   b.box([VX, S + 0.5, VZ + 0.21], [0.4, 0.5, 0.04], P.coolLight, { mat: 'lit' });
-  for (let i = 0; i < 3; i++) b.box([VX - 0.12 + i * 0.12, S + 0.68, VZ + 0.25], [0.07, 0.16, 0.02], ['#e0473c', '#f2c12e', '#5aa7cf'][i], { mat: 'lit' });
+  for (let i = 0; i < 3; i++) b.box([VX - 0.12 + i * 0.12, S + 0.68, VZ + 0.24], [0.07, 0.16, 0.04], ['#e0473c', '#f2c12e', '#5aa7cf'][i], { mat: 'lit' });
   b.box([VX, S + 0.12, VZ + 0.21], [0.32, 0.12, 0.04], P.ink); // dispenser slot
   b.cyl([VX + 0.41, S, VZ + 0.02], [0.18, 0.26, 0.18], '#3d6fb6', { seg: 10 }); // recycle bin
 
