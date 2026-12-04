@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Not built yet · Ruben Rekhi</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      @font-face { font-family: 'Instrument Serif'; src: url('/fonts/instrument-serif.woff2') format('woff2'); font-display: swap; }
+      @font-face { font-family: 'JetBrains Mono'; src: url('/fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
+      :root { color-scheme: light dark; --bg: #f1ebdf; --ink: #1b1c20; --muted: #7b7e87; --accent: #2753cf; --ghost: #5fb4ff; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #0f131c; --ink: #eceae4; --muted: #8c91a0; --accent: #8db2ff; } }
+      html, body { height: 100%; margin: 0; }
+      body { display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      main { max-width: 520px; padding: 32px; }
+      svg { width: 168px; height: auto; display: block; margin-bottom: 28px; }
+      .k { font: 500 11px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+      h1 { font: 400 52px/1 'Instrument Serif', Georgia, serif; margin: 12px 0 14px; letter-spacing: -0.01em; }
+      p { margin: 0 0 22px; color: var(--muted); }
+      a { display: inline-block; padding: 10px 15px; border-radius: 10px; background: var(--ink); color: var(--bg); text-decoration: none; font-weight: 600; font-size: 14px; }
+      a + a { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); margin-left: 6px; }
+      .dash { animation: march 1.6s linear infinite; }
+      @keyframes march { to { stroke-dashoffset: -16; } }
+      @media (prefers-reduced-motion: reduce) { .dash { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 168 120" aria-hidden="true" fill="none" stroke="#5fb4ff" stroke-width="1.6" stroke-linejoin="round">
+        <path class="dash" d="M10 108h148" stroke-dasharray="6 4" />
+        <path d="M40 108V52l44-26 44 26v56" stroke-dasharray="4 3" opacity="0.9" />
+        <path d="M40 52h88M58 108V74h22v34M96 70h16v14H96z" opacity="0.7" />
+        <path d="M84 26v-14m0 0h30v8" opacity="0.6" />
+      </svg>
+      <div class="k">404 · planned, not built</div>
+      <h1>This street isn't built yet.</h1>
+      <p>Nothing has been built at this address so far. The rest of town is back at the main road.</p>
+      <a href="/">Back to town</a><a href="/blog/">Read the blog</a>
+    </main>
+  </body>
+</html>

@@ -28,6 +28,7 @@ import { materials, U, makeGhostLine, makeGhostReveal } from './materials.js';
 
 const _m = new Matrix4();
 const _m2 = new Matrix4();
+const _m3 = new Matrix4();
 const _q = new Quaternion();
 const _e = new Euler();
 const _v = new Vector3();
@@ -402,7 +403,7 @@ export class PrimSystem {
         // scale around the anchor (bottom centre of the prim)
         _m.makeTranslation(p.anchor.x, p.anchor.y, p.anchor.z)
           .multiply(_m2.makeScale(xz, e, xz))
-          .multiply(new Matrix4().makeTranslation(-p.anchor.x, -p.anchor.y, -p.anchor.z))
+          .multiply(_m3.makeTranslation(-p.anchor.x, -p.anchor.y, -p.anchor.z))
           .multiply(p.world);
       }
       p.mesh.setMatrixAt(p.index, _m);

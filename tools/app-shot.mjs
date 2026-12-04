@@ -16,7 +16,7 @@ const url = opt('url', 'http://127.0.0.1:5173/');
 const [w, h] = opt('size', '1440x900').split('x').map(Number);
 const wait = Number(opt('wait', '1500'));
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: flag('nogl') ? ['--disable-3d-apis'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = flag('mobile')
   ? await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: Number(opt('dpr', '2')) })
   : await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(opt('dpr', '1')) });

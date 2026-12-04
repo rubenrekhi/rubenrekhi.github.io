@@ -122,7 +122,7 @@ function boot() {
   }
 
   function updateNowButton() {
-    if (intro) {
+    if (intro || (playing && tour)) {
       el.skip.hidden = false;
       el.skip.textContent = 'Skip to now';
     } else if (!playing && Math.abs(t - NOW) > 0.03) {
@@ -173,23 +173,25 @@ function boot() {
   function pause() {
     clearTimeout(travelTimer);
     world?.pause();
-    intro = false;
     tour = false;
     setPlaying(false);
   }
 
-  function endIntro({ jump = false } = {}) {
+  /** Leave the opening time-lapse. jump: go straight to now. overview: fly out to the whole city. */
+  function endIntro({ jump = false, overview = true } = {}) {
     const was = intro;
     intro = false;
-    sessionStorage.setItem('rr-intro', '1');
+    try {
+      sessionStorage.setItem('rr-intro', '1');
+    } catch {}
     if (jump) {
       pause();
       t = NOW;
-      world?.setTime(NOW, { immediate: true, followCam: false });
+      world?.setTime(NOW, { immediate: was, followCam: false });
       renderTime(true);
       showCaption(true);
     }
-    if (was && world && !selected) world.overview(reducedMotion ? 0.01 : 2.4);
+    if ((was || jump) && overview && world && !selected) world.overview(reducedMotion ? 0.01 : was ? 2.4 : 1.6);
     updateNowButton();
   }
 
@@ -214,6 +216,7 @@ function boot() {
       return;
     }
     selected = id;
+    clearTimeout(travelTimer);
     markSelected(id);
     if (!id) {
       el.detail.hidden = true;
@@ -245,17 +248,18 @@ function boot() {
         renderTime(true);
       }
       world.select(id, { fly });
-    }
+    } else world?.select(null);
     if (from !== 'ui') el.back.focus({ preventScroll: true });
   }
 
   function travel(id) {
     const li = byId.get(id);
     if (!li || !world) return;
-    if (intro) endIntro();
+    if (intro) endIntro({ overview: false });
     pause();
     if (selected !== id) select(id, { fly: true });
     else world.focus(id);
+    clearTimeout(travelTimer);
     const a = li.appear;
     t = clamp(a - 0.3, T0, T1 - 1e-4);
     world.setTime(t, { followCam: false });
@@ -319,14 +323,18 @@ function boot() {
     const onItem = e.target.closest('[data-select], a');
     drag = { x: e.clientX, id: e.pointerId, moved: !onItem, onItem };
     suppressClick = false;
-    el.track.setPointerCapture(e.pointerId);
-    if (!onItem) beginScrub(e.clientX);
+    // capture only once it is a drag, so a plain click still lands on the bar / dot under it
+    if (!onItem) {
+      el.track.setPointerCapture(e.pointerId);
+      beginScrub(e.clientX);
+    }
   });
   el.track.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved && Math.abs(e.clientX - drag.x) > 4) {
       drag.moved = true;
       suppressClick = true;
+      el.track.setPointerCapture(e.pointerId);
       beginScrub(e.clientX);
     }
     if (drag.moved) scrubTo(e.clientX);
@@ -366,8 +374,8 @@ function boot() {
   el.track.addEventListener('pointerleave', () => world?.hover(null));
 
   function beginScrub(x) {
+    if (intro) endIntro({ overview: false });
     if (playing) pause();
-    if (intro) endIntro();
     scrubbing = true;
     el.timeline.classList.add('scrubbing');
     scrubTo(x);
@@ -392,28 +400,20 @@ function boot() {
     else if (e.key === 'End') nt = NOW;
     if (nt === null) return;
     e.preventDefault();
+    if (intro) endIntro({ overview: false });
     if (playing) pause();
-    if (intro) endIntro();
     setTime(nt);
     showCaption();
   });
 
   el.play.addEventListener('click', () => {
     if (playing) {
+      if (intro) endIntro({ overview: false });
       pause();
-      if (intro) endIntro();
     } else play();
   });
 
-  el.skip.addEventListener('click', () => {
-    if (intro) endIntro({ jump: true });
-    else {
-      pause();
-      setTime(NOW, { followCam: false });
-      if (!selected) world?.overview(1.6);
-      showCaption(true);
-    }
-  });
+  el.skip.addEventListener('click', () => endIntro({ jump: true }));
 
   // tools
   const todButtons = $$('[data-tod]', el.timeline);
@@ -453,7 +453,7 @@ function boot() {
     if (e.key === 'Escape') {
       if (selected) select(null, { from: 'ui-index' });
       else if (el.panel.classList.contains('open')) openSheet(false);
-      else if (intro) endIntro({ jump: true });
+      else if (intro || playing) endIntro({ jump: true });
       return;
     }
     if (e.key === ' ' && (tag === 'body' || e.target === el.track || e.target === el.canvas)) {
@@ -482,7 +482,9 @@ function boot() {
       world.setInsets({ left: 0, right: 0, top: Math.min(top, H * 0.3), bottom: Math.min(bottom, H * 0.72) });
     } else {
       const p = el.panel.getBoundingClientRect();
-      world.setInsets({ left: Math.min(id.width * 0.55, W * 0.2), right: W - p.left, top: 0, bottom: H - tl.top });
+      // the identity card covers the left edge of the island when it is tall relative to the view
+      const left = id.bottom > H * 0.38 ? id.right : id.right * 0.5;
+      world.setInsets({ left: Math.min(left, W * 0.3), right: W - p.left, top: 0, bottom: H - tl.top });
     }
   }
   addEventListener('resize', () => {
@@ -529,7 +531,10 @@ function boot() {
   // ---------- load the world ----------
   const hashId = decodeURIComponent(location.hash.slice(1));
   const deepLink = hashId && byId.has(hashId) ? hashId : null;
-  const seen = sessionStorage.getItem('rr-intro') === '1';
+  let seen = false;
+  try {
+    seen = sessionStorage.getItem('rr-intro') === '1';
+  } catch {}
   const doIntro = !reducedMotion && !deepLink && !seen;
 
   renderTime(true);

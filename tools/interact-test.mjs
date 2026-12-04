@@ -1,0 +1,169 @@
+// End-to-end interaction checks with real pointer and keyboard input.
+// Usage: node tools/interact-test.mjs [url]   (against `npm run preview` or the dev server)
+import { createRequire } from 'node:module';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+
+const url = process.argv[2] || 'http://127.0.0.1:4173/';
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let failures = 0;
+const ok = (cond, msg) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (!cond) failures++;
+};
+
+async function open(ctxOpts, { skip = true, hash = '' } = {}) {
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  if (skip) await page.addInitScript(() => sessionStorage.setItem('rr-intro', '1'));
+  await page.goto(url + hash);
+  await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 60000 });
+  return { page, ctx, errors };
+}
+
+// ---------------------------------------------------------------- desktop
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 1440, height: 900 } });
+  const valueText = () => page.$eval('.track', (t) => t.getAttribute('aria-valuetext'));
+  ok((await valueText()) === 'Dec 2026', `starts at now (${await valueText()})`);
+
+  // click a work bar with the mouse
+  const bar = await page.$('.bar[data-select="shopify"]');
+  await bar.click();
+  await page.waitForTimeout(300);
+  ok((await page.$eval('.pane-detail', (d) => d.dataset.pane && !d.hidden && d.querySelector('.detail')?.dataset.id)) === 'shopify', 'bar click opens Shopify detail');
+  ok((await page.evaluate(() => location.hash)) === '#shopify', 'hash updated to #shopify');
+  ok(await page.$eval('.bar[data-select="shopify"]', (b) => b.classList.contains('sel')), 'bar marked selected');
+
+  // Escape closes
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  ok(await page.$eval('.pane-detail', (d) => d.hidden), 'Escape returns to index');
+  ok((await page.evaluate(() => location.hash)) === '', 'hash cleared');
+
+  // drag across the track
+  const box = await (await page.$('.track')).boundingBox();
+  const xAt = (year) => box.x + ((year - 2023) / 5) * box.width;
+  await page.mouse.move(xAt(2024.55), box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(xAt(2024.9), box.y + 8, { steps: 4 });
+  await page.mouse.move(xAt(2025.3), box.y + 8, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const vt = await valueText();
+  ok(/2025/.test(vt), `drag scrubs the timeline (${vt})`);
+  ok(!(await page.$eval('.skip-intro', (b) => b.hidden)), '"Back to now" appears after scrubbing away');
+
+  // keyboard on the slider
+  await page.focus('.track');
+  await page.keyboard.press('Home');
+  ok((await valueText()) === 'Jan 2023', `Home goes to Jan 2023 (${await valueText()})`);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  ok((await valueText()) === 'Mar 2023', `ArrowRight steps a month (${await valueText()})`);
+  await page.keyboard.press('End');
+  ok((await valueText()) === 'Dec 2026', `End returns to now (${await valueText()})`);
+
+  // select from the index list, and travel
+  await page.click('.pane-index [data-select="jenna"]');
+  await page.waitForTimeout(200);
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id)) === 'jenna', 'index row opens Jenna AI');
+  await page.click('[data-travel="jenna"]');
+  await page.waitForTimeout(400);
+  const tv = await valueText();
+  ok(/2025/.test(tv), `"Watch it being built" rewinds to its start (${tv})`);
+  await page.click('.back');
+  ok(await page.$eval('.pane-detail', (d) => d.hidden), 'back button returns to index');
+
+  // project dot click
+  await page.click('.dot[data-select="zeus"]');
+  await page.waitForTimeout(200);
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id)) === 'zeus', 'project tick opens Zeus');
+  await page.keyboard.press('Escape');
+
+  // a label in the scene
+  await page.click('[data-act="overview"]');
+  await page.waitForTimeout(2500);
+  // a label whose centre is not covered by a panel
+  const lblIndex = await page.evaluate(() =>
+    [...document.querySelectorAll('.lbl.on .lbl-t')].findIndex((t) => {
+      const r = t.getBoundingClientRect();
+      return t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }),
+  );
+  const lbl = lblIndex >= 0 ? (await page.$$('.lbl.on .lbl-t'))[lblIndex] : null;
+  if (lbl) {
+    const name = await lbl.textContent();
+    await lbl.click({ force: true });
+    await page.waitForTimeout(300);
+    const id = await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null);
+    ok(!!id, `clicking the "${name}" label opens its detail (${id})`);
+    await page.keyboard.press('Escape');
+  } else ok(false, 'a scene label is visible');
+
+  // time of day
+  await page.click('[data-tod="night"]');
+  ok((await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark', 'night switches to the dark theme');
+  await page.click('[data-tod="day"]');
+  ok((await page.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'day switches back');
+
+  // labels toggle
+  await page.click('[data-act="labels"]');
+  await page.waitForTimeout(100);
+  ok((await page.$$('.lbl.on')).length === 0, 'labels toggle hides labels');
+  await page.click('[data-act="labels"]');
+
+  // play / pause
+  await page.click('.play');
+  await page.waitForTimeout(400);
+  ok(await page.$eval('#timeline', (t) => t.classList.contains('playing')), 'play starts the time-lapse');
+  ok((await page.$eval('.skip-intro', (b) => b.textContent)) === 'Skip to now', 'replay offers "Skip to now"');
+  await page.click('.play');
+  ok(!(await page.$eval('#timeline', (t) => t.classList.contains('playing'))), 'pause stops it');
+
+  ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- deep link + intro
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 1280, height: 800 } }, { hash: '#prime' });
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null)) === 'prime', 'deep link #prime opens Prime Intellect');
+  ok(errors.length === 0, `no page errors on deep link${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 1280, height: 800 } }, { skip: false });
+  await page.waitForTimeout(1500);
+  ok(await page.$eval('#timeline', (t) => t.classList.contains('playing')), 'intro plays on first visit');
+  await page.click('.skip-intro');
+  await page.waitForTimeout(300);
+  ok((await page.$eval('.track', (t) => t.getAttribute('aria-valuetext'))) === 'Dec 2026', 'skip jumps to now');
+  ok(await page.evaluate(() => sessionStorage.getItem('rr-intro') === '1'), 'intro marked as seen');
+  ok(errors.length === 0, `no page errors in intro${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- mobile
+{
+  const { page, ctx, errors } = await open({ ...devices['iPhone 13'] });
+  await page.tap('[data-act="index"]');
+  await page.waitForTimeout(500);
+  ok(await page.$eval('#panel', (p) => p.classList.contains('open')), 'index button opens the sheet');
+  await page.tap('.pane-index [data-select="stripe"]');
+  await page.waitForTimeout(300);
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id)) === 'stripe', 'tap row opens Stripe in the sheet');
+  await page.tap('.close');
+  await page.waitForTimeout(500);
+  ok(!(await page.$eval('#panel', (p) => p.classList.contains('open'))), 'close button closes the sheet');
+  await page.tap('.id-toggle');
+  ok(await page.$eval('#identity', (p) => p.classList.contains('expanded')), 'identity expands');
+  ok(errors.length === 0, `no page errors on mobile${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+await browser.close();
+console.log(failures ? `\n${failures} failure(s)` : '\nall passed');
+process.exit(failures ? 1 : 0);

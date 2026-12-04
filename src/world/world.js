@@ -167,8 +167,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   // Find the camera distance at which the whole city fits inside the area the panels leave free.
   const fitPts = [];
   const fitCam = new PerspectiveCamera();
-  function fitRadius(target, theta, phi, pad = 0.04) {
-    if (!fitPts.length) {
+  function fitRadius(target, theta, phi, pad = 0.04, pts = null) {
+    if (!pts && !fitPts.length) {
       for (const [x, z] of [[-46, -30], [46, -30], [-46, 33], [46, 33], [0, 36], [0, -33]]) fitPts.push(new Vector3(x, 0, z));
       for (const id of byId.keys()) {
         const o = prims.objects.get(id);
@@ -182,17 +182,18 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const fx1 = 1 - (2 * insets.right) / W - pad;
     const fy0 = -1 + (2 * insets.bottom) / H + pad;
     const fy1 = 1 - (2 * insets.top) / H - pad;
+    const list = pts || fitPts;
     const fits = (R) => {
       fitCam.position.setFromSpherical(new Spherical(R, phi, theta)).add(target);
       fitCam.lookAt(target);
       fitCam.updateMatrixWorld(true);
-      for (const p of fitPts) {
+      for (const p of list) {
         tmpV.copy(p).project(fitCam);
         if (tmpV.z > 1 || tmpV.x < fx0 || tmpV.x > fx1 || tmpV.y < fy0 || tmpV.y > fy1) return false;
       }
       return true;
     };
-    let lo = 40;
+    let lo = pts ? 8 : 40;
     let hi = 420;
     for (let i = 0; i < 16; i++) {
       const mid = (lo + hi) / 2;
@@ -206,17 +207,18 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const o = prims.objects.get(id);
     if (!o) return;
     follow = false;
-    const c = o.box.getCenter(new Vector3());
-    const size = o.box.getSize(new Vector3());
-    const rad = Math.max(size.x, size.z, size.y * 1.3);
-    const front = o.ry; // model front (+z) direction in world = (sin ry, cos ry)
-    flyTo({
-      target: new Vector3(c.x, Math.min(size.y * 0.35, 4), c.z),
-      radius: Math.max(26, rad * 2.6 + 12) * (camera.aspect < 1 ? 1.35 : 1),
-      theta: front + 0.42,
-      phi: MathUtils.degToRad(58),
-      duration,
-    });
+    const b = o.box;
+    const c = b.getCenter(new Vector3());
+    const size = b.getSize(new Vector3());
+    const target = new Vector3(c.x, Math.min(size.y * 0.35, 4), c.z);
+    const theta = o.ry + 0.42; // model front (+z) is (sin ry, cos ry) in world space
+    const phi = MathUtils.degToRad(58);
+    // frame the landmark (with some of its surroundings) inside the uncovered part of the view
+    const m = 3;
+    const pts = [];
+    for (const x of [b.min.x - m, b.max.x + m]) for (const y of [0, b.max.y + 1.5]) for (const z of [b.min.z - m, b.max.z + m]) pts.push(new Vector3(x, y, z));
+    const R = MathUtils.clamp(fitRadius(target, theta, phi, 0.08, pts), 30, 170);
+    flyTo({ target, radius: R, theta, phi, duration });
   }
 
   // ---- view insets: keep the city centred in the area not covered by panels --------------
@@ -293,34 +295,82 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     return { x: (tmpV.x * 0.5 + 0.5) * W, y: (-tmpV.y * 0.5 + 0.5) * H, z: tmpV.z };
   }
 
+  // label sizes, measured once fonts are in (labels are laid out even while transparent)
+  function measureLabels() {
+    for (const l of labels) {
+      const t = l.el.querySelector('.lbl-t');
+      l.w = t.offsetWidth || 80;
+      l.h = t.offsetHeight || 22;
+    }
+    meW = meEl.offsetWidth || 90;
+  }
+  let meW = 90;
+  measureLabels();
+  document.fonts?.ready.then(measureLabels);
+
+  const placed = [];
+  const cand = [];
+  const PAD = 3;
+  function free(x0, y0, x1, y1) {
+    for (const q of placed) if (x0 < q[2] + PAD && x1 > q[0] - PAD && y0 < q[3] + PAD && y1 > q[1] - PAD) return false;
+    return true;
+  }
+
   function updateLabels() {
     const camDist = camera.position.distanceTo(controls.target);
     const showMinor = camDist < 95;
+    placed.length = 0;
+    cand.length = 0;
+    const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
+    meEl.style.transform = `translate3d(${mp.x.toFixed(1)}px, ${mp.y.toFixed(1)}px, 0)`;
+    if (labelsOn && mp.z < 1) placed.push([mp.x - meW / 2, mp.y - 26, mp.x + meW / 2, mp.y - 6]);
     for (const l of labels) {
       const o = prims.objects.get(l.id);
-      const want = labelsOn && o.presence > 0.7 && (l.major || showMinor || l.id === hoverId || l.id === selectedId);
+      const focusL = l.id === hoverId || l.id === selectedId;
+      const want = labelsOn && o.presence > 0.7 && (l.major || showMinor || focusL);
       const p = project(l.anchor);
       const onScreen = p.z < 1 && p.x > -50 && p.x < W + 50 && p.y > -30 && p.y < H + 30;
-      const vis = want && onScreen;
-      if (vis !== l.vis) {
-        l.el.classList.toggle('on', vis);
-        l.vis = vis;
+      l.px = p.x;
+      l.py = p.y;
+      l.pz = p.z;
+      l.ok = want && onScreen;
+      l.prio = focusL ? 0 : (l.major ? 1 : 3) + (l.vis ? 0 : 1);
+      if (l.ok) cand.push(l);
+    }
+    cand.sort((a, b) => a.prio - b.prio || a.pz - b.pz);
+    for (const l of labels) l.next = false;
+    for (const l of cand) {
+      const x0 = l.px - l.w / 2;
+      const y1 = l.py - 13;
+      const y0 = y1 - l.h;
+      if (l.prio === 0 || free(x0, y0, x0 + l.w, y1)) {
+        placed.push([x0, y0, x0 + l.w, y1]);
+        l.next = true;
       }
-      l.el.classList.toggle('hot', l.id === hoverId || l.id === selectedId);
-      if (vis) l.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+    }
+    for (const l of labels) {
+      if (l.next !== l.vis) {
+        l.el.classList.toggle('on', l.next);
+        l.vis = l.next;
+      }
+      const hot = l.id === hoverId || l.id === selectedId;
+      if (hot !== l.hot) {
+        l.el.classList.toggle('hot', hot);
+        l.hot = hot;
+      }
+      if (l.vis) l.el.style.transform = `translate3d(${l.px.toFixed(1)}px, ${l.py.toFixed(1)}px, 0)`;
     }
     for (const l of yearLabels) {
       const o = prims.objects.get(l.id);
       const p = project(l.anchor);
-      const vis = labelsOn && o.presence > 0.7 && p.z < 1;
+      let vis = labelsOn && o.presence > 0.7 && p.z < 1;
+      if (vis) vis = free(p.x - 18, p.y - 14, p.x + 18, p.y);
       if (vis !== l.vis) {
         l.el.classList.toggle('on', vis);
         l.vis = vis;
       }
       if (vis) l.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
     }
-    const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
-    meEl.style.transform = `translate3d(${mp.x.toFixed(1)}px, ${mp.y.toFixed(1)}px, 0)`;
   }
 
   // ---- selection brackets ---------------------------------------------------------------------

@@ -222,7 +222,6 @@ function buildRoad() {
   const sideAttr = [];
   const idx = [];
   const N = Math.ceil(road.length / 0.6);
-  const p = road.curve;
   const hw = ROAD_W / 2;
   for (let i = 0; i <= N; i++) {
     const s = (i / N) * road.length;
@@ -230,13 +229,11 @@ function buildRoad() {
     const t = road.tangentAt(s);
     const nx = -t.z;
     const nz = t.x;
-    // lift slightly over water so it reads as a bridge deck
     for (const k of [-1, -0.82, 0.82, 1]) {
       const x = c.x + nx * hw * k;
       const z = c.z + nz * hw * k;
       const ground = Math.max(heightAt(x, z), -0.05);
-      const curb = Math.abs(k) === 1 ? 0.0 : 0.0;
-      pos.push(x, Math.max(0.05, ground + 0.05) + curb, z);
+      pos.push(x, Math.max(0.05, ground + 0.05), z);
       sAttr.push(s);
       sideAttr.push(k);
     }
