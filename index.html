@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Ruben Rekhi</title>
+    <meta name="description" content="Ruben Rekhi builds agents, the harnesses they run in, and the environments that train them. ML Research Resident at Prime Intellect, CS at Waterloo, incoming at Stripe and Robinhood. His career, as a city that grows in time-lapse." />
+    <meta name="author" content="Ruben Rekhi" />
+    <meta name="theme-color" content="#f3ede2" />
+    <link rel="canonical" href="https://rubenrekhi.github.io/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ruben Rekhi" />
+    <meta property="og:title" content="Ruben Rekhi" />
+    <meta property="og:description" content="Agents, evals and RL environments. Prime Intellect · Waterloo CS · Stripe and Robinhood in 2027. Scrub through a career built as a city." />
+    <meta property="og:url" content="https://rubenrekhi.github.io/" />
+    <meta property="og:image" content="https://rubenrekhi.github.io/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@RubenRekhi" />
+    <meta name="twitter:creator" content="@RubenRekhi" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="alternate" type="application/atom+xml" title="Ruben Rekhi — Blog" href="/blog/feed.xml" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Person","name":"Ruben Rekhi","url":"https://rubenrekhi.github.io/","jobTitle":"ML Research Resident","worksFor":{"@type":"Organization","name":"Prime Intellect"},"alumniOf":{"@type":"CollegeOrUniversity","name":"University of Waterloo"},"sameAs":["https://x.com/RubenRekhi","https://github.com/rubenrekhi","https://huggingface.co/rubenrekhi","https://www.linkedin.com/in/rubenrekhi"]}
+    </script>
+    <script>
+      // Pick the theme before first paint so there is no flash. Mirrors todFromClock().
+      (function () {
+        var h = new Date().getHours() + new Date().getMinutes() / 60;
+        var tod = h >= 7 && h < 16.5 ? 'day' : (h >= 16.5 && h < 19.5) || (h >= 5.5 && h < 7) ? 'dusk' : 'night';
+        var d = document.documentElement;
+        d.dataset.tod = tod;
+        d.dataset.theme = tod === 'night' ? 'dark' : 'light';
+        d.classList.add('js');
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#static">Skip to the text version</a>
+    <div id="app" aria-label="Ruben Rekhi — portfolio">
+      <div class="sky" aria-hidden="true"></div>
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <div class="vignette" aria-hidden="true"></div>
+      <div id="loading" aria-hidden="true"><span>Surveying the land</span></div>
+      <!--APP-->
+    </div>
+    <main id="static">
+      <!--STATIC-->
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
