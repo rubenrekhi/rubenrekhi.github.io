@@ -59,7 +59,7 @@ export function build(b) {
     b.box([0, 0.44, 0], [0.84, 0.4, 0.84], DARK); // hips
     // body
     b.box([0, 0.82, 0], [1.6, 1.4, 1.1], BODY);
-    b.box([0, 0.94, 0], [1.64, 0.16, 1.14], DARK); // belt
+    b.box([0, 0.94, 0], [1.68, 0.16, 1.18], DARK); // belt
     b.box([0, 1.26, 0.56], [0.86, 0.64, 0.05], DARK); // chest panel
     [PY_BLUE, PY_YELLOW, STAMP].forEach((c, i) => {
       b.cyl([-0.23 + i * 0.23, 1.71, 0.6], [0.16, 0.06, 0.16], c, { rot: [Math.PI / 2, 0, 0], center: true, seg: 10 });
@@ -71,6 +71,7 @@ export function build(b) {
     // head with a glowing screen face
     const hy = 2.45;
     b.box([0, hy, 0], [1.45, 1.1, 1.05], HEAD);
+    b.box([0, hy + 0.3, -0.545], [0.8, 0.3, 0.05], DARK); // vent plate on the back of the head
     b.box([0, hy + 0.1, 0.535], [1.24, 0.9, 0.05], DARK); // bezel
     b.box([0, hy + 0.16, 0.57], [1.1, 0.78, 0.04], P.screen, { mat: 'lit' });
     for (const x of [-0.23, 0.23]) b.box([x, hy + 0.58, 0.6], [0.16, 0.22, 0.04], P.ink); // eyes
@@ -119,7 +120,7 @@ export function build(b) {
   // overflowing heap on top
   b.dome([MX, G + 2.45, MZ], [1.0, 0.42, 0.95], P.paper);
   const heap = [
-    [-0.55, 0.0, 0.2, 0.3], [-0.25, 0.25, -0.3, 0.0], [0.05, -0.2, 0.5, 0.0], [0.4, 0.15, -0.15, 0.08],
+    [-0.55, 0.0, 0.2, 0.05], [-0.25, 0.25, -0.3, 0.0], [0.05, -0.2, 0.5, 0.0], [0.4, 0.15, -0.15, 0.08],
     [0.6, -0.2, 0.4, 0.0], [-0.1, 0.05, 0.1, 0.38], [0.25, -0.05, -0.6, 0.3], [-0.4, -0.3, 0.9, 0.12],
   ];
   heap.forEach(([phi, dz, ry, lift], i) => {
@@ -136,7 +137,7 @@ export function build(b) {
 
   // ---- little extras: a potted topiary and a signpost pointing to the mailbox -------------------
   b.frustum([-2.75, G, -2.1], [0.9, 0.7, 0.9], P.terracotta, { rot: [Math.PI, 0, 0] });
-  b.sphere([-2.75, G + 0.62, -2.1], [1.05, 1.0, 1.05], P.leaf, { mat: 'leaf' });
+  b.cone([-2.75, G + 0.6, -2.1], [0.9, 1.5, 0.9], P.pine, { mat: 'conifer', seg: 10 }); // evergreen topiary
   b.cyl([-2.85, G, 2.35], [0.12, 1.75, 0.12], P.woodDark, { seg: 8 });
   b.box([-2.62, G + 1.25, 2.41], [0.9, 0.44, 0.07], P.waterlooGold);
   b.pyramid([-2.0, G + 1.47, 2.41], [0.66, 0.36, 0.07], P.waterlooGold, { rot: [0, 0, -Math.PI / 2], center: true });

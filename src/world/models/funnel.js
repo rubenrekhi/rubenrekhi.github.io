@@ -49,8 +49,8 @@ export function build(b) {
   b.cyl([FX, Y0 + 0.35, FZ], [2 * rAt(Y0 + 0.6) + 0.1, 0.25, 2 * rAt(Y0 + 0.6) + 0.1], DARK, { seg: 20 }); // collar
 
   // the spout: a column of eight coloured filter stages
-  const FY0 = 1.42, FH = 0.185, FG = 0.07;
-  b.cyl([FX, FY0 - 0.1, FZ], [0.66, Y0 + 0.4 - FY0, 0.66], '#fff1c2', { seg: 16, mat: 'lit' }); // glowing core between the stages
+  const FY0 = 1.42, FH = 0.17, FG = 0.09;
+  b.cyl([FX, FY0 - 0.1, FZ], [0.84, Y0 + 0.4 - FY0, 0.84], '#fff1c2', { seg: 16, mat: 'lit' }); // glowing core between the stages
   RINGS.forEach((c, i) => b.cyl([FX, FY0 + i * (FH + FG), FZ], [1.02, FH, 1.02], c, { seg: 20 }));
   b.cyl([FX, FY0 - 0.2, FZ], [0.78, 0.12, 0.78], DARK, { seg: 16 }); // nozzle
 
@@ -104,8 +104,15 @@ export function build(b) {
     b.box([FX + 0.42, SY + 0.1 + i * 0.15, FZ + dz], [0.1, 0.05, 0.14], c)); // citation tabs
   sheet(b, [FX + 0.05, SY + 0.8, FZ + 0.05], [0.18, 0.2, -0.12], P.paper, 1.1);
 
+  // the duplicates go in the bin
+  b.cyl([1.25, G, -1.25], [0.6, 0.62, 0.6], P.slate, { seg: 12 });
+  b.cyl([1.25, G + 0.62, -1.25], [0.66, 0.05, 0.66], P.charcoal, { seg: 12 });
+  b.sphere([1.15, G + 0.5, -1.2], [0.32, 0.3, 0.32], P.paper, { detail: 0 });
+  b.sphere([1.38, G + 0.55, -1.32], [0.28, 0.26, 0.28], DOCS[1], { detail: 0 });
+  b.sphere([1.75, G, -0.75], [0.26, 0.24, 0.26], P.paper, { detail: 0 });
+
   // the checklist on an easel, angled to the road
-  b.group({ at: [1.15, G, 2.5], ry: -0.18 }, (g) => {
+  b.group({ at: [2.45, G, 0.75], ry: 0.62 }, (g) => {
     const t = 0.22; // lean back
     const ey = [0, Math.cos(t), -Math.sin(t)];
     const ez = [0, Math.sin(t), Math.cos(t)];

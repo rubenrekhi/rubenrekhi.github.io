@@ -245,6 +245,7 @@ export function makeGhostFill() {
     depthWrite: false,
     blending: AdditiveBlending,
     side: DoubleSide,
+    forceSinglePass: true, // one draw for both faces (no back-then-front split)
   });
   return m;
 }

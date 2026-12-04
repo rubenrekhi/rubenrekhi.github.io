@@ -27,12 +27,14 @@ export const ACCENT = {
   sterimax: '#3f9fb0',
   enova: '#e0813a',
   squirll: '#b07a4e',
-  jenna: '#8a6bd6',
+  jenna: '#7a5bc8',
   shopify: '#7fae3e',
-  prime: '#1f2126',
+  prime: 'var(--prime-accent)',
   stripe: '#635bff',
   robinhood: '#b5e000',
 };
+// Text colour on each bar (white unless listed), chosen for at least 4.5:1 contrast.
+export const ACCENT_FG = { sterimax: '#1b1c20', enova: '#1b1c20', squirll: '#1b1c20', shopify: '#1b1c20', robinhood: '#1b1c20', prime: 'var(--prime-fg)' };
 export const SHORT = { prime: 'Prime Intellect', squirll: 'Squirll', sterimax: 'Sterimax', enova: 'Enova', jenna: 'Jenna AI', shopify: 'Shopify', stripe: 'Stripe', robinhood: 'Robinhood' };
 
 export function renderLinks(cls = 'links') {
@@ -82,7 +84,7 @@ export function renderPostRows(list = writing) {
 /** A diamond on the timeline for a blog post. */
 export function renderPostMarker(w) {
   const t = toYear(w.date);
-  return `<a class="dot dot-post" href="${esc(w.href)}" style="left:${pct(t)}%" title="${esc(`Blog: ${w.title}`)}"><span class="sr">${esc(w.title)}</span></a>`;
+  return `<a tabindex="-1" class="dot dot-post" href="${esc(w.href)}" style="left:${pct(t)}%" title="${esc(`Blog: ${w.title}`)}"><span class="sr">${esc(w.title)}</span></a>`;
 }
 
 export function renderIndex() {
@@ -132,7 +134,7 @@ export function renderDetail(id) {
   if (it.kind === 'work' || it.kind === 'edu') {
     title = it.org;
     sub = it.role;
-    kicker = [it.kind === 'edu' ? 'Education' : it.fuzzy ? 'Next' : it.end ? 'Experience' : 'Now', fmtRange(it.start, it.end, it.fuzzy), it.fuzzy ? '' : it.place]
+    kicker = [it.kind === 'edu' ? 'Education' : it.fuzzy ? 'Next' : it.end ? 'Experience' : 'Current', fmtRange(it.start, it.end, it.fuzzy), it.fuzzy ? '' : it.place]
       .filter(Boolean)
       .join(' · ');
   } else if (it.kind === 'project') {
@@ -155,10 +157,11 @@ export function renderDetail(id) {
     ? `<div class="btns">${links.map((l) => `<a class="btn" href="${esc(l.href)}"${linkAttrs(l.href)}>${esc(l.label)}${ext(l.href) ? arrow : ''}</a>`).join('')}</div>`
     : '';
   const when = it.start || it.date;
-  const travel = when && it.id !== 'contact' && it.id !== 'waterloo' ? `<button class="travel" type="button" data-travel="${it.id}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Watch it being built</button>` : '';
+  const built = it.kind !== 'project' || !!it.model;
+  const travel = when && built && it.id !== 'contact' && it.id !== 'waterloo' ? `<button class="travel" type="button" data-travel="${it.id}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Watch it being built</button>` : '';
   return `<article class="detail" data-id="${it.id}">
     <p class="d-kicker">${esc(kicker)}</p>
-    <h2 class="d-title">${esc(title)}</h2>
+    <h2 class="d-title" tabindex="-1">${esc(title)}</h2>
     <p class="d-sub">${esc(sub)}</p>
     ${it.summary ? `<p class="d-sum">${esc(it.summary)}</p>` : ''}
     ${points}${extra}${stack}${btns}${travel}
@@ -181,10 +184,10 @@ export function renderTimeline() {
       while (rows[r] && rows[r].some(([a, b]) => from < b - 0.01 && to > a + 0.01)) r++;
       (rows[r] = rows[r] || []).push([from, to]);
       const col = ACCENT[e.id] || '#555';
-      return `<button class="bar${e.fuzzy ? ' bar-future' : ''}${!e.end ? ' bar-now' : ''}" type="button" data-select="${e.id}" data-travel-to="${from}" style="left:${pct(from)}%;width:${(pct(to) - pct(from)).toFixed(3)}%;--c:${col};--row:${r}" title="${esc(`${e.org} · ${e.role} · ${fmtRange(e.start, e.end, e.fuzzy)}`)}"><span>${esc(SHORT[e.id] || e.org)}</span></button>`;
+      return `<button tabindex="-1" class="bar${e.fuzzy ? ' bar-future' : ''}${!e.end ? ' bar-now' : ''}" type="button" data-select="${e.id}" data-travel-to="${from}" style="left:${pct(from)}%;width:${(pct(to) - pct(from)).toFixed(3)}%;--c:${col};--fg:${ACCENT_FG[e.id] || '#fff'};--row:${r}" title="${esc(`${e.org} · ${e.role} · ${fmtRange(e.start, e.end, e.fuzzy)}`)}"><span>${esc(SHORT[e.id] || e.org)}</span></button>`;
     })
     .join('');
-  // project dots, packed into up to three rows so close dates do not overlap
+  // project ticks, packed into two rows so close dates do not overlap (main.js repacks them by pixels)
   const lanes = [];
   const dots = [...projects]
     .sort((a, b) => toYear(a.date) - toYear(b.date))
@@ -192,22 +195,22 @@ export function renderTimeline() {
       const t = toYear(p.date) + 0.04;
       const x = Number(pct(t));
       let j = 0;
-      while (lanes[j] !== undefined && x - lanes[j] < 1.25 && j < 2) j++;
+      while (lanes[j] !== undefined && x - lanes[j] < 1.25 && j < 1) j++;
       lanes[j] = x;
-      return `<button class="dot" type="button" data-select="${p.id}" data-travel-to="${t}" style="left:${pct(t)}%;--j:${j}" title="${esc(`${p.name} · ${fmtMonth(p.date)}`)}"><span class="sr">${esc(p.name)}</span></button>`;
+      return `<button tabindex="-1" class="dot" type="button" data-select="${p.id}" data-travel-to="${t}" style="left:${pct(t)}%;--j:${j}" title="${esc(`${p.name} · ${fmtMonth(p.date)}`)}"><span class="sr">${esc(p.name)}</span></button>`;
     })
     .join('');
   const post = writing.map(renderPostMarker).join('');
   return `<footer id="timeline" class="card" aria-label="Timeline">
   <button class="play" type="button" aria-label="Play the time-lapse"><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z" fill="currentColor"/></svg></button>
-  <div class="track" role="slider" tabindex="0" aria-label="Timeline date" aria-valuemin="${T0}" aria-valuemax="${T1}" aria-valuenow="${NOW}" aria-valuetext="December 2026">
+  <div class="track">
     <div class="future" style="left:${pct(NOW)}%"></div>
-    <div class="years">${years}</div>
+    <div class="years" aria-hidden="true">${years.join('')}</div>
     <div class="lane lane-school"><span class="school" style="left:${pct(T0)}%;width:${(pct(toYear('2027-12')) - pct(T0)).toFixed(3)}%"></span><span class="cap" style="left:${pct(toYear('2027-12'))}%" title="Graduation · Dec 2027"></span><span class="lane-label">Waterloo</span></div>
     <div class="lane lane-work">${bars}</div>
     <div class="lane lane-proj">${dots}${post}</div>
     <div class="nowmark" style="left:${pct(NOW)}%"><span>now</span></div>
-    <div class="head" style="left:${pct(NOW)}%"><span class="bubble">Dec 2026</span></div>
+    <div class="head" role="slider" tabindex="0" aria-label="Timeline date" aria-valuemin="${T0}" aria-valuemax="${T1}" aria-valuenow="${NOW}" aria-valuetext="Dec 2026" style="left:${pct(NOW)}%"><span class="bubble" aria-hidden="true">Dec 2026</span></div>
   </div>
   <div class="tools">
     <div class="seg" role="group" aria-label="Time of day">
@@ -217,13 +220,14 @@ export function renderTimeline() {
     </div>
     <button class="tool" type="button" data-act="overview" title="Overview" aria-label="Show the whole city"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="tool" type="button" data-act="labels" aria-pressed="true" title="Labels" aria-label="Toggle labels"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h7l3.5 3.5-3.5 3.5h-7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
-    <button class="tool tool-index" type="button" data-act="index" title="Index" aria-label="Open the index"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    <button class="tool tool-index" type="button" data-act="index" title="Index" aria-label="Open the index" aria-controls="panel" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
   </div>
 </footer>`;
 }
 
 export function renderCaption() {
-  return `<div id="caption" aria-live="polite"><span class="cap-date">Dec 2026</span><span class="cap-text"></span><button class="skip-intro" type="button" hidden>Skip to now</button></div>
+  return `<div id="caption"><span class="cap-date" aria-hidden="true">Dec 2026</span><span class="cap-text"></span><button class="skip-intro" type="button" hidden>Skip to now</button></div>
+<div id="cap-live" class="sr" role="status"></div>
 <div id="osd" aria-hidden="true"></div>`;
 }
 
@@ -255,6 +259,6 @@ export function renderStatic() {
   <section><h2>Education</h2><article><h3>${esc(education.org)} <span>— ${esc(education.role)}</span></h3><p class="s-meta">Expected December 2027 · Waterloo</p></article></section>
   <section><h2>Projects</h2>${proj}</section>
   <section><h2>Writing</h2><ul>${posts}</ul><p><a href="/blog/">All posts</a></p></section>
-  <footer><p class="s-meta">This page is also a 3D city that grows as you scrub through the timeline. It needs JavaScript and WebGL.</p></footer>
+  <footer><p><a class="s-back" href="#">Back to the 3D city</a></p><p class="s-meta">This page is also a 3D city that grows as you scrub through the timeline. It needs JavaScript and WebGL.</p></footer>
 </div>`;
 }

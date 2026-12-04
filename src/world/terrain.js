@@ -205,6 +205,7 @@ function buildWaterfall(x, width) {
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
+    forceSinglePass: true, // a flat sheet: only one face is ever in view
   });
   const mesh = new Mesh(g, m);
   mesh.position.set(x, WATER_Y, HD + 0.05);

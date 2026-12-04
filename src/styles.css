@@ -30,7 +30,7 @@
   --card-2: rgba(27, 29, 34, 0.045);
   --ink: #1b1c20;
   --ink-2: #44474f;
-  --muted: #7b7e87;
+  --muted: #5f626b;
   --rule: rgba(27, 29, 34, 0.1);
   --accent: #2753cf;
   --accent-soft: rgba(39, 83, 207, 0.1);
@@ -42,6 +42,8 @@
   --panel-w: 376px;
   --osd: #ff9b42;
   --page: #f1ebdf;
+  --prime-accent: #1f2126;
+  --prime-fg: #fff;
   color-scheme: light;
 }
 
@@ -57,6 +59,8 @@
   --accent-soft: rgba(141, 178, 255, 0.14);
   --shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 30px -6px rgba(0, 0, 0, 0.5);
   --page: #0f131c;
+  --prime-accent: #d9d6cf;
+  --prime-fg: #12151d;
   color-scheme: dark;
 }
 
@@ -136,6 +140,7 @@ svg {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  overflow: clip;
   display: none;
 }
 html.js #app {
@@ -149,6 +154,19 @@ html.no-3d #app {
 }
 html.no-3d #static {
   display: block;
+}
+html.js #static:target {
+  display: block;
+}
+html.js:has(#static:target) #app {
+  display: none;
+}
+#static:focus {
+  outline: none;
+}
+html:not(.js) .s-back,
+html.no-3d .s-back {
+  display: none;
 }
 
 .sky {
@@ -210,6 +228,11 @@ html.ready #scene {
 html.ready #loading {
   opacity: 0;
   pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.5s, visibility 0s 0.5s;
+}
+html.ready #loading span::after {
+  animation: none;
 }
 
 .card {
@@ -694,6 +717,10 @@ html.lowfx .card {
 #osd:not(.playing) .rec {
   display: none;
 }
+html[data-tod='day'] #osd {
+  opacity: 1;
+  text-shadow: 0 0 1px rgba(14, 18, 30, 0.9), 0 1px 2px rgba(14, 18, 30, 0.75), 0 0 10px rgba(14, 18, 30, 0.35);
+}
 @keyframes rec {
   50% { opacity: 0.15; }
 }
@@ -859,9 +886,16 @@ html.lowfx .card {
   -webkit-user-select: none;
   outline: none;
 }
-.track:focus-visible {
+.track:has(.head:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
+  border-radius: 6px;
+}
+.head:focus {
+  outline: none;
+}
+.track:has(.head:focus-visible) .bubble {
+  opacity: 1;
 }
 .future {
   position: absolute;
@@ -937,7 +971,7 @@ html.lowfx .card {
   padding: 0 6px;
   border-radius: 5px;
   background: var(--c);
-  color: #fff;
+  color: var(--fg, #fff);
   font: 600 10.5px/17px var(--sans);
   text-align: left;
   white-space: nowrap;
@@ -957,9 +991,6 @@ html.lowfx .card {
 }
 .bar.sel {
   box-shadow: 0 0 0 2px var(--card-solid), 0 0 0 3.5px var(--c);
-}
-.bar[data-select='robinhood'] {
-  color: #1b1c20;
 }
 .bar-future {
   background: color-mix(in srgb, var(--c) 14%, transparent);
@@ -1246,7 +1277,7 @@ html.lowfx .card {
 @media (max-width: 900px) {
   :root {
     --gap: 10px;
-    --tl-h: 96px;
+    --tl-h: 100px;
     --radius: 14px;
   }
   #identity {
@@ -1277,8 +1308,9 @@ html.lowfx .card {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    margin: 0 -14px;
-    padding: 0 14px 2px;
+    margin: -4px -14px;
+    padding: 4px 14px 6px;
+    scroll-padding-inline: 14px;
     mask-image: linear-gradient(90deg, #000 85%, transparent);
   }
   .links::-webkit-scrollbar {
@@ -1296,7 +1328,8 @@ html.lowfx .card {
     height: min(60vh, 560px);
     border-radius: 18px 18px 0 0;
     transform: translateY(105%);
-    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+    visibility: hidden;
+    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.38s;
     z-index: 20;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -1304,6 +1337,8 @@ html.lowfx .card {
   }
   #panel.open {
     transform: none;
+    visibility: visible;
+    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
   }
   .close {
     display: grid;
@@ -1311,7 +1346,7 @@ html.lowfx .card {
   #caption {
     left: var(--gap);
     right: var(--gap);
-    bottom: calc(var(--tl-h) + var(--gap) + 12px);
+    bottom: calc(var(--tl-h) + var(--gap) + 52px);
   }
   .cap-text {
     font-size: 15.5px;
@@ -1342,22 +1377,49 @@ html.lowfx .card {
     background: var(--card-solid);
     box-shadow: var(--shadow);
   }
+  .lane-school {
+    top: 14px;
+  }
   .bar {
+    top: calc(var(--row) * 17px);
+    height: 15px;
     font-size: 9.5px;
+    line-height: 15px;
     padding: 0 4px;
   }
+  .bar-future {
+    line-height: 12px;
+  }
+  .bar-now::after {
+    top: 3.5px;
+  }
   .lane-work {
-    top: 32px;
+    top: 27px;
   }
   .lane-proj {
-    top: 75px;
+    top: 63px;
+  }
+  .dot {
+    top: calc(var(--j, 0) * 11px);
+    height: 10px;
+  }
+  .dot::before {
+    height: 10px;
+  }
+  .dot-post::before {
+    top: 1px;
+  }
+}
+
+/* landscape phones: little height to spare, so keep the caption low and left of the toolbar */
+@media (max-width: 900px) and (max-height: 500px) {
+  #caption {
+    bottom: calc(var(--tl-h) + var(--gap) + 12px);
+    right: calc(var(--gap) + 224px);
   }
 }
 
 @media (max-width: 560px) {
-  #caption {
-    bottom: calc(var(--tl-h) + var(--gap) + 52px);
-  }
   .cap-text {
     font-size: 15px;
   }
@@ -1394,7 +1456,4 @@ html.lowfx .card {
     opacity: 0;
   }
 }
-:root[data-theme='dark'] .bar[data-select='prime'] {
-  --c: #d9d6cf;
-  color: #12151d;
-}
+

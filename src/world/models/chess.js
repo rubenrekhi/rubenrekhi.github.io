@@ -6,7 +6,7 @@ import { P } from './palette.js';
 export const meta = { footprint: [10, 10], height: 4, title: 'ChessGame (C++)' };
 
 const LIGHT = '#e6d9bd';
-const DARK = '#3d4048';
+const DARK = '#554d46'; // warm charcoal
 const IVORY = '#f5ecda';
 const WALNUT = '#6e4528';
 const WALNUT_D = '#3f2717';
@@ -50,8 +50,8 @@ function knight(b, x, y, z, col, dark) {
   b.cyl([x, y + 0.16, z], [0.64, 0.24, 0.64], col);
   b.box([x + 0.06, y + 0.72, z], [0.56, 0.8, 0.46], col, { center: true, rot: [0, 0, 0.3] }); // neck
   b.box([x - 0.08, y + 0.62, z], [0.5, 0.42, 0.44], col, { center: true, rot: [0, 0, -0.35] }); // chest
-  b.box([x - 0.16, y + 1.2, z], [0.82, 0.42, 0.42], col, { center: true, rot: [0, 0, 0.45] }); // head
-  b.box([x - 0.5, y + 0.98, z], [0.3, 0.3, 0.4], col, { center: true, rot: [0, 0, 0.45] }); // muzzle
+  b.box([x - 0.2, y + 1.2, z], [0.95, 0.42, 0.42], col, { center: true, rot: [0, 0, 0.45] }); // head
+  b.box([x - 0.62, y + 0.96, z], [0.38, 0.32, 0.4], col, { center: true, rot: [0, 0, 0.45] }); // muzzle
   b.box([x + 0.27, y + 0.96, z], [0.14, 0.8, 0.2], dark, { center: true, rot: [0, 0, 0.32] }); // mane
   for (const dz of [-0.1, 0.1]) b.pyramid([x + 0.12, y + 1.42, z + dz], [0.13, 0.26, 0.1], col, { rot: [0, 0, 0.25] });
   b.box([x - 0.22, y + 1.3, z], [0.07, 0.07, 0.46], dark, { center: true }); // eyes
@@ -100,6 +100,7 @@ export function build(b) {
   for (const x of [-4.62, 4.62]) {
     b.box([x, 0.2, BZ], [0.6, 0.3, 8.5], CURB);
     b.box([x, 0.5, BZ], [0.48, 0.45, 8.3], P.leafDark, { mat: 'conifer' });
+    for (const z of [-3.6, -0.55, 2.5]) b.sphere([x, 0.9, z], [0.7, 0.7, 0.7], P.pine, { mat: 'conifer' }); // topiary
   }
 
   // ---- the game, mid-play -------------------------------------------------------------------
@@ -107,7 +108,7 @@ export function build(b) {
   // white (ivory), near side
   king(b, ...at(6, 0), IVORY);
   rook(b, ...at(5, 0), IVORY);
-  knight(b, ...at(2, 2), IVORY, '#d9c9a8');
+  knight(b, ...at(2, 2), IVORY, '#bfa77f');
   for (const [c, r] of [[0, 1], [3, 3], [6, 1], [7, 2]]) pawn(b, ...at(c, r), IVORY);
   // black (walnut), far side
   king(b, ...at(4, 7), WALNUT);
@@ -144,8 +145,11 @@ export function build(b) {
 
   // lamps
   for (const x of [-4.55, 4.55]) {
-    b.cyl([x, 0.24, 4.5], [0.14, 2.6, 0.14], P.charcoal, { seg: 8 });
-    b.box([x, 2.8, 4.5], [0.3, 0.42, 0.3], P.warmLight, { mat: 'win' });
+    b.cyl([x, 0.24, 4.5], [0.36, 0.2, 0.36], P.charcoal, { seg: 8 }); // base collar
+    b.cyl([x, 0.24, 4.5], [0.2, 2.6, 0.2], P.charcoal, { seg: 8 });
+    b.box([x, 2.8, 4.5], [0.3, 0.42, 0.3], P.warmLight, { mat: 'lit' });
     b.pyramid([x, 3.2, 4.5], [0.46, 0.26, 0.46], P.charcoal);
   }
+  // warm puck lights on the front curb corners, framing the board after dark
+  for (const x of [-4.1, 4.1]) b.cyl([x, 0.42, BZ + 4 + cw / 2], [0.3, 0.07, 0.3], P.warmLight, { mat: 'lit', seg: 12 });
 }

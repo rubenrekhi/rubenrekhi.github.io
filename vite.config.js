@@ -16,9 +16,36 @@ function prerender() {
   };
 }
 
+// Start downloading the 3D city chunk with the page instead of after main.js has run.
+function preloadWorld() {
+  return {
+    name: 'preload-world',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        let files = ctx.chunk?.dynamicImports ?? [];
+        if (!files.length && ctx.bundle) {
+          files = Object.values(ctx.bundle)
+            .filter((c) => c.type === 'chunk' && /\/src\/world\/world\.js$/.test(c.facadeModuleId || ''))
+            .map((c) => c.fileName);
+        }
+        return {
+          html,
+          tags: files.map((f) => ({
+            tag: 'link',
+            attrs: { rel: 'modulepreload', href: '/' + f, crossorigin: true, fetchpriority: 'low' },
+            injectTo: 'head',
+          })),
+        };
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: '/',
-  plugins: [prerender()],
+  plugins: [prerender(), preloadWorld()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   build: {
     target: 'es2020',

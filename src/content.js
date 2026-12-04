@@ -354,7 +354,7 @@ export const places = [
     name: 'Get in touch',
     tagline: 'The fastest way to reach me',
     date: null,
-    summary: 'X or email are the best ways to reach me.',
+    summary: 'Message me on X or send an email.',
     links: profile.links.filter((l) => l.id !== 'blog'),
   },
   {
@@ -382,7 +382,7 @@ export const captions = [
   { at: '2026-07', text: 'Sevino, an AI-native brokerage where you trade in plain English (I’m CTO). And an AI OS for engineering managers.' },
   { at: '2026-08', text: 'Zeus, an open-source agent harness. And a Cursor for 3D: an agent that writes Blender code and streams back a playable scene.' },
   { at: '2026-09', text: 'ML Research Resident at Prime Intellect, building RL environments for 3D scene generation. A requirement funnel and swedata on the side.' },
-  { at: '2026-11', text: 'Studio3D Bench: 7 models, 30 tasks, every scene walkable.' },
+  { at: '2026-11', text: 'Studio3D Bench: 7 models, 30 tasks. Every scene is public, and you can walk through it yourself.' },
   { at: '2026-12', text: 'Started a blog. You are here: RL research at Prime Intellect, final year at Waterloo.' },
   { at: '2027-01', text: 'Next: internships at Stripe and Robinhood. Construction has started.' },
   { at: '2027-10', text: 'Graduating from Waterloo, December 2027.' },

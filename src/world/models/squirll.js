@@ -14,12 +14,12 @@ const OAK = '#c9a173';
 const ACORN = '#c9934a';
 
 // thin flat strip between two points in the (y, z) plane, `w` wide along x
-function strip(b, x, w, a, c, t, color, ext = 0) {
+function strip(b, x, w, a, c, t, color, ext = 0, mat = 'std') {
   const dy = c[0] - a[0];
   const dz = c[1] - a[1];
   const L = Math.hypot(dy, dz);
   const th = Math.atan2(dz, dy);
-  b.box([x, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2], [w, L + ext, t], color, { center: true, rot: [th, 0, 0] });
+  b.box([x, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2], [w, L + ext, t], color, { center: true, rot: [th, 0, 0], mat });
   return { th, L };
 }
 
@@ -62,7 +62,10 @@ export function build(b) {
   b.windows({ at: [GW / 2, 0.75, GZ - 0.3], face: '+x', cols: 2, rows: 1, w: 1.3, h: 2.0, gapX: 0.7, color: P.warmLight });
   b.windows({ at: [-GW / 2, 0.75, GZ - 0.3], face: '-x', cols: 2, rows: 1, w: 1.3, h: 2.0, gapX: 0.7, color: P.warmLight });
   b.windows({ at: [0, 4.15, UZ - UD / 2], face: '-z', cols: 4, rows: 1, w: 1.0, h: 1.65, gapX: 0.6, color: P.warmLight });
-  b.windows({ at: [0, 0.75, GZ - GD / 2], face: '-z', cols: 3, rows: 1, w: 1.2, h: 2.0, gapX: 0.8, color: P.warmLight });
+  b.windows({ at: [-1.0, 0.75, GZ - GD / 2], face: '-z', cols: 2, rows: 1, w: 1.2, h: 2.0, gapX: 0.8, color: P.warmLight });
+  // back door (wood) where the third window was
+  b.box([2.0, 0.2, GZ - GD / 2 - 0.03], [1.0, 2.3, 0.1], P.woodDark);
+  b.box([2.0, 0.25, GZ - GD / 2 - 0.06], [0.7, 1.9, 0.1], P.warmLight, { mat: 'win' });
 
   // ---- roof: receipt printer + the giant receipt ---------------------------------------------
   const RX = 1.2, RW = 2.4, T = 0.08; // receipt centre x, width, paper thickness
@@ -70,8 +73,11 @@ export function build(b) {
   // printer housing (slate), a lighter lid and a dark paper slot
   b.box([RX, roofTop, -2.3], [3.0, 0.62, 1.7], P.slate);
   b.box([RX, roofTop + 0.62, -2.05], [3.0, 0.14, 1.2], P.concrete); // lid
-  b.box([RX, roofTop + 0.6, -2.82], [2.6, 0.1, 0.26], P.ink); // slot (just proud of the top)
+  b.box([RX, roofTop + 0.6, -2.82], [2.6, 0.1, 0.26], '#ffe2a8', { mat: 'lit' }); // lit paper slot (just proud of the top)
   b.box([RX + 1.15, roofTop + 0.25, -2.3 + 0.86], [0.18, 0.18, 0.06], '#7ee08a', { mat: 'blink' }); // status LED
+  // rooftop AC unit at the back-left (slate box + a fan grille)
+  b.box([-2.3, roofTop, -3.7], [1.5, 0.7, 0.9], P.slate);
+  b.cyl([-2.3, roofTop + 0.7, -3.7], [0.62, 0.05, 0.62], P.concrete, { seg: 12 });
   // little rooftop planters on the left
   b.box([-2.3, roofTop, -2.6], [2.2, 0.45, 0.9], P.woodDark);
   b.sphere([-2.85, roofTop + 0.35, -2.6], [0.9, 0.7, 0.8], P.leaf, { mat: 'leaf' });
@@ -100,7 +106,12 @@ export function build(b) {
   const yEnd = 4.35;
   pts.push([yEnd, E[1]]);
   const segs = [];
-  for (let i = 0; i < pts.length - 1; i++) segs.push(strip(b, RX, RW, pts[i], pts[i + 1], T, P.paper, i === 0 ? 0 : T));
+  // the vertical hanging panel glows warm at night like a backlit receipt (no shading lost by day)
+  const PAPER_LIT = '#f1e9d8';
+  for (let i = 0; i < pts.length - 1; i++) {
+    const hang = i === pts.length - 2;
+    segs.push(strip(b, RX, RW, pts[i], pts[i + 1], T, hang ? PAPER_LIT : P.paper, i === 0 ? 0 : T, hang ? 'lit' : 'std'));
+  }
 
   // print lines on the slanted run (it faces up-front, very visible)
   const sa = pts[pts.length - 3], sb = pts[pts.length - 2];
@@ -127,20 +138,21 @@ export function build(b) {
   const sp = RW / teeth;
   const s = sp / Math.SQRT2;
   for (let i = 0; i < teeth; i++) {
-    b.box([RX - RW / 2 + sp / 2 + i * sp, yEnd, E[1]], [s, s, T - 0.01], P.paper, { center: true, rot: [0, 0, Math.PI / 4] });
+    b.box([RX - RW / 2 + sp / 2 + i * sp, yEnd, E[1]], [s, s, T - 0.01], PAPER_LIT, { mat: 'lit', center: true, rot: [0, 0, Math.PI / 4] });
   }
 
   // ---- plaza: squirrel statue -----------------------------------------------------------------
   const SX = -2.9, SZ = 3.7;
   b.box([SX, 0.25, SZ], [1.8, 0.75, 1.8], P.stone);
   b.box([SX, 1.0, SZ], [2.0, 0.14, 2.0], P.paper);
-  b.box([SX, 0.45, SZ + 0.9], [0.9, 0.35, 0.06], P.warmLight, { mat: 'win' }); // plaque, glows at night
-  b.group({ at: [SX, 1.14, SZ + 0.15], ry: -0.38 }, (b) => {
+  b.box([SX, 0.45, SZ + 0.9], [0.9, 0.35, 0.06], P.gold, { mat: 'shiny' }); // brass plaque
+  b.box([SX, 0.95, SZ + 0.97], [1.6, 0.05, 0.14], '#ffe2a8', { mat: 'lit' }); // warm strip under the cap lip (peeks 0.04 past it)
+  b.group({ at: [SX, 1.14, SZ + 0.05], ry: -0.38 }, (b) => {
     const k = 1.2; // statue scale
     const sp = (x, y, z, w, h, d, c) => b.sphere([x * k, y * k, z * k], [w * k, h * k, d * k], c);
     // big bushy tail: a dense chain of fluffy balls along a smooth curve that sweeps up behind
     // the back and curls forward over the head (Catmull-Rom through a few control points)
-    const ctl = [[0.35, -0.5], [0.4, -0.62], [1.2, -1.12], [2.1, -1.18], [2.85, -0.78], [3.15, -0.18], [2.95, 0.28], [2.62, 0.32], [2.5, 0.3]];
+    const ctl = [[0.35, -0.5], [0.4, -0.62], [1.2, -1.12], [2.1, -1.18], [2.85, -0.78], [3.15, -0.18], [2.95, 0.28], [2.8, 0.05], [2.72, -0.05]];
     const cr = (p0, p1, p2, p3, t) => {
       const t2 = t * t, t3 = t2 * t;
       return [0, 1].map((i) => 0.5 * (2 * p1[i] + (-p0[i] + p2[i]) * t + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * t2 + (-p0[i] + 3 * p1[i] - 3 * p2[i] + p3[i]) * t3));
@@ -152,7 +164,8 @@ export function build(b) {
       const [y, z] = cr(ctl[i], ctl[i + 1], ctl[i + 2], ctl[i + 3], u - i);
       const f = j / (NT - 1);
       const w = 0.78 + 0.42 * Math.sin(Math.min(1, f * 1.6) * Math.PI * 0.5) - 0.62 * Math.max(0, f - 0.6) / 0.4 * 0.9;
-      b.sphere([0, y * k, z * k], [w * 1.1 * k, w * k, w * k], j === NT - 1 ? P.cream : FUR_L, { center: true });
+      const x = 0.55 * k * Math.sin(f * Math.PI * 0.85); // S-curve bulges to the side so it sits beside the head
+      b.sphere([x, y * k, z * k], [w * 1.1 * k, w * k, w * k], j === NT - 1 ? P.cream : FUR_L, { center: true });
     }
     // haunches + feet
     sp(0, 0, 0, 1.15, 0.85, 1.05, FUR);
@@ -179,8 +192,8 @@ export function build(b) {
   });
 
   // ---- plaza: bench, planter tree, bike rack ----------------------------------------------------
-  b.box([1.4, 0.25, 4.25], [2.2, 0.42, 0.55], P.wood);
-  b.box([1.4, 0.67, 4.5], [2.2, 0.45, 0.1], P.wood);
+  b.box([1.4, 0.25, 4.25], [2.2, 0.42, 0.55], P.wood); // bench faces the street
+  b.box([1.4, 0.67, 4.0], [2.2, 0.45, 0.1], P.wood);
   b.box([4.1, 0.25, 3.3], [1.2, 0.6, 1.2], P.paper);
   b.cyl([4.1, 0.85, 3.3], [0.18, 1.0, 0.18], P.trunk, { seg: 6 });
   b.sphere([4.1, 1.5, 3.3], [1.6, 1.6, 1.6], P.leaf, { mat: 'leaf' });

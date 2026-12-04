@@ -71,7 +71,11 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const camera = new PerspectiveCamera(30, 1, 1, 1200);
   const env = new Environment(scene, renderer, { shadowSize: small || coarse ? 2048 : 4096, extent: 56 });
 
+  // give the main thread back between the expensive build steps (input stays responsive)
+  const yieldNow = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+
   const terrain = buildTerrain(scene, { lowDetail: small });
+  await yieldNow();
 
   // ---- landmarks + decor --------------------------------------------------------------
   const city = new Group();
@@ -84,11 +88,14 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const model = MODELS[it.model || it.id] || placeholder(it.id);
     prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry, presence: 0 });
   }
+  await yieldNow();
   const timeMap = buildTimeMap(items);
   prims.add(treesDef());
   const furniture = roadFurniture(timeMap);
   for (const f of furniture) prims.add({ ...f, presence: 0 });
+  await yieldNow();
   prims.finalize();
+  await yieldNow();
 
   // object-space bounds (for oriented selection brackets and label anchors)
   const local = new Map();
@@ -134,11 +141,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   let follow = false; // camera target tracks Ruben
   let fly = null;
   let userDragging = false;
+  let atOverview = false; // showing the whole city (re-fitted when the free area changes)
   let lastInteract = performance.now();
   controls.addEventListener('start', () => {
     userDragging = true;
     fly = null;
     follow = false;
+    atOverview = false;
     lastInteract = performance.now();
   });
   controls.addEventListener('end', () => {
@@ -162,6 +171,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
   function overview(duration) {
     follow = false;
+    atOverview = true;
     flyTo({ ...OVERVIEW, radius: fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi), duration });
   }
 
@@ -208,6 +218,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const o = prims.objects.get(id);
     if (!o) return;
     follow = false;
+    atOverview = false;
     const b = o.box;
     const c = b.getCenter(new Vector3());
     const size = b.getSize(new Vector3());
@@ -289,6 +300,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   meEl.innerHTML = '<span class="me-name">Ruben</span><span class="me-date"></span>';
   labelLayer.appendChild(meEl);
   const meDate = meEl.querySelector('.me-date');
+  let meDateText = '';
+  let meShown = true;
   let labelsOn = true;
 
   function project(v) {
@@ -323,8 +336,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     placed.length = 0;
     cand.length = 0;
     const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
-    meEl.style.transform = `translate3d(${mp.x.toFixed(1)}px, ${mp.y.toFixed(1)}px, 0)`;
-    if (labelsOn && mp.z < 1) placed.push([mp.x - meW / 2, mp.y - 26, mp.x + meW / 2, mp.y - 6]);
+    const meVis = labelsOn && mp.z < 1;
+    if (meVis !== meShown) {
+      meEl.classList.toggle('off', !meVis);
+      meShown = meVis;
+    }
+    if (meVis) {
+      meEl.style.transform = `translate3d(${mp.x.toFixed(1)}px, ${mp.y.toFixed(1)}px, 0)`;
+      placed.push([mp.x - meW / 2, mp.y - 26, mp.x + meW / 2, mp.y - 6]);
+    }
     for (const l of labels) {
       const o = prims.objects.get(l.id);
       const focusL = l.id === hoverId || l.id === selectedId;
@@ -505,6 +525,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
 
   function setTime(nt, { immediate = false, followCam = true } = {}) {
+    if (reducedMotion) immediate = true;
     t = MathUtils.clamp(nt, T0, T1 - 1e-4);
     applyPresence(immediate);
     if (immediate) {
@@ -539,6 +560,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   let frameAcc = 0;
   let frameN = 0;
   let shadowCountdown = 2;
+  const onRestored = () => {
+    shadowCountdown = 3;
+  };
+  canvas.addEventListener('webglcontextrestored', onRestored);
   let lastLeaves = -1;
   let lastSnow = -1;
   let running = true;
@@ -608,7 +633,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       if (fly.t >= 1) fly = null;
     } else if (follow && !userDragging) {
       followCam.set(ruben.group.position.x, 0, ruben.group.position.z);
-      const k = 1 - Math.exp(-dt * (playing ? 2.2 : 3.5));
+      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (playing ? 2.2 : 3.5));
       const delta = followCam.sub(controls.target).multiplyScalar(k);
       controls.target.add(delta);
       camera.position.add(delta);
@@ -616,7 +641,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       const off = camera.position.clone().sub(controls.target);
       const want = camera.aspect < 1 ? 128 : 96;
       const len = off.length();
-      off.setLength(len + (want - len) * (1 - Math.exp(-dt * 0.9)));
+      off.setLength(reducedMotion ? want : len + (want - len) * (1 - Math.exp(-dt * 0.9)));
       camera.position.copy(controls.target).add(off);
     }
     // a slow drift when idle on the overview
@@ -637,7 +662,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
     renderer.render(scene, camera);
     updateLabels();
-    meDate.textContent = onTick?.({ t, playing, s }) || '';
+    const md = onTick?.({ t, playing, s }) || '';
+    if (md !== meDateText) meDate.textContent = meDateText = md;
 
     // adaptive resolution
     frameAcc += dt;
@@ -689,6 +715,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     followRuben() {
       fly = null;
       follow = true;
+      atOverview = false;
     },
     setTimeOfDay: (name, immediate = false) => {
       env.setTimeOfDay(name, immediate || reducedMotion);
@@ -701,10 +728,19 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     setInsets(v) {
       insets = { ...insets, ...v };
       applyOffset();
+      if (atOverview && !userDragging && !follow) {
+        const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
+        if (fly) fly.to.radius = R;
+        else {
+          // keep the current angle (the idle drift), change only the distance
+          const sp = new Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+          sp.radius = R;
+          camera.position.setFromSpherical(sp).add(controls.target);
+        }
+      }
     },
     setLabels(on) {
-      labelsOn = on;
-      meEl.classList.toggle('off', !on);
+      labelsOn = on; // the next frame shows or hides Ruben's pill
     },
     interact() {
       lastInteract = performance.now();
@@ -716,6 +752,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     destroy() {
       running = false;
       ro.disconnect();
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       renderer.dispose();
     },
   };

@@ -9,7 +9,7 @@ export const meta = { footprint: [7, 6], height: 4, title: 'Generic Hashtable in
 
 export function build(b) {
   const PI = Math.PI;
-  const steel = '#a3adb9';
+  const steel = '#b9c1cb'; // galvanised pail
   const steelLight = '#cfd5dc';
   const steelDark = '#6f7987';
   const pink = '#e98fb0';
@@ -45,7 +45,8 @@ export function build(b) {
   for (const x of xs) {
     b.cyl([x, TOP, BZ], [BD, BH, BD], steel, { seg: 12, mat: 'shiny' });
     b.cyl([x, TOP + 0.2, BZ], [BD + 0.06, 0.08, BD + 0.06], steelDark, { seg: 12 }); // hoop
-    b.cyl([x, TOP + BH - 0.05, BZ], [BD - 0.12, 0.08, BD - 0.12], P.charcoal, { seg: 12 }); // dark inside
+    // the bucket mouth: dark by day, glowing from inside at night like a lantern
+    b.cyl([x, TOP + BH - 0.05, BZ], [BD - 0.12, 0.08, BD - 0.12], P.warmLight, { seg: 12, mat: 'win' });
     b.torus([x, TOP + BH, BZ], [BD + 0.08, BD + 0.08, 0.08], steelLight, { rot: [PI / 2, 0, 0], center: true }); // rim
     // handle, folded back
     const a = -0.6;
@@ -69,22 +70,39 @@ export function build(b) {
   ball(xs[6] + 0.12, BZ + 0.06, 0.28, vals[1]);
   cube(xs[7], BZ, 0.36, vals[7], 0.2);
 
-  // bucket 5: a collision -> separate chaining, a linked list spilling over the front rim
+  // bucket 5: a collision -> separate chaining. A linked list spills over the bucket's front rim,
+  // across the table, drops over the edge and runs out across the floor toward the road.
+  // The pointer links glow (screen blue) so the list still reads at night.
   const cx = xs[5];
-  const link = steelDark;
+  const LW = 0.1; // link thickness
+  const lnk = (pos, size, opts = {}) => b.box(pos, size, P.screen, { mat: 'lit', ...opts });
   b.box([cx, IN, BZ], [0.36, 0.36, 0.36], vals[5], { rot: [0.25, 0.3, 0.1] }); // head, in the bucket
-  // pointer links: out of the bucket, over the rim and down its side to the next node
-  b.box([cx + 0.04, TOP + BH + 0.06, BZ + 0.3], [0.06, 0.06, 0.26], link);
-  b.box([cx + 0.04, TOP + 0.28, BZ + 0.42], [0.06, BH - 0.16, 0.06], link);
-  b.box([cx + 0.06, TOP, BZ + 0.62], [0.34, 0.3, 0.34], vals[0], { rot: [0, 0.2, 0] }); // on the table
+  // out of the bucket, over the rim and down its side to the next node
+  lnk([cx + 0.04, TOP + BH + 0.04, BZ + 0.3], [LW, LW, 0.28]);
+  lnk([cx + 0.04, TOP + 0.28, BZ + 0.42], [LW, BH - 0.14, LW]);
+  b.box([cx + 0.06, TOP, BZ + 0.62], [0.34, 0.3, 0.34], vals[0], { rot: [0, 0.2, 0] }); // node 2, on the table
   const ex = cx + 0.16; // where the list runs over the edge
   const FZ = TZ + TD / 2; // table front
-  b.box([ex, TOP, FZ - 0.19], [0.06, 0.06, 0.44], link); // link to the edge
-  // over the edge and down to the floor
-  b.box([ex, TOP - 0.44, FZ + 0.03], [0.06, 0.5, 0.06], link);
-  b.box([ex, TOP - 0.76, FZ + 0.06], [0.3, 0.32, 0.26], vals[3], { rot: [0, 0.2, 0] });
-  b.box([ex, TOP - 1.1, FZ + 0.06], [0.06, 0.36, 0.06], link);
-  b.box([ex, 0.32, FZ + 0.1], [0.3, 0.32, 0.3], vals[2], { rot: [0, -0.3, 0] }); // tail on the rug
+  lnk([ex, TOP, FZ - 0.2], [LW, LW, 0.44]); // across the table to the edge
+  lnk([ex, 0.25, FZ + 0.05], [LW, TOP - 0.25 + LW, LW]); // over the edge, straight down to the floor
+  // node 3 and node 4 out on the open floor, joined by links lying on the floor
+  const N3 = [1.4, 1.3];
+  const N4 = [1.75, 2.2];
+  const floorLink = (a, b2, ra, rb) => {
+    const dx = b2[0] - a[0];
+    const dz = b2[1] - a[1];
+    const L = Math.hypot(dx, dz);
+    const ux = dx / L;
+    const uz = dz / L;
+    const len = L - ra - rb + 0.04;
+    const mx = a[0] + ux * (ra + len / 2 - 0.02);
+    const mz = a[1] + uz * (ra + len / 2 - 0.02);
+    lnk([mx, 0.25 + LW / 2, mz], [LW, LW, len], { rot: [0, Math.atan2(dx, dz), 0], center: true });
+  };
+  floorLink([ex, FZ + 0.05], N3, 0.03, 0.16);
+  b.box([N3[0], 0.25, N3[1]], [0.34, 0.32, 0.34], vals[3], { rot: [0, 0.2, 0] }); // node 3
+  floorLink(N3, N4, 0.16, 0.16);
+  b.box([N4[0], 0.25, N4[1]], [0.34, 0.32, 0.34], vals[2], { rot: [0, -0.3, 0] }); // node 4, the tail
 
   // ---- key tags in front of each bucket -----------------------------------------------------
   const TAGZ = TZ + 0.62;

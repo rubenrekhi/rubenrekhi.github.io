@@ -153,7 +153,7 @@ export function build(b) {
 
   // ---- yard details -----------------------------------------------------------------------------------
   b.box([SX, G, 1.9], [3.0, 0.03, 2.6], P.paper, { mat: 'road' }); // apron in front of the door
-  for (const [x, z] of [[-4.5, -0.1], [4.6, 3.8]]) {
+  for (const [x, z] of [[-4.45, -0.05], [4.4, 3.8]]) {
     b.box([x, G, z], [0.8, 0.5, 0.8], P.stone);
     b.sphere([x, G + 0.5, z], [0.95, 0.85, 0.95], P.leaf, { mat: 'leaf' });
   }

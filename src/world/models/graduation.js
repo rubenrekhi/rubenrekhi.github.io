@@ -33,7 +33,12 @@ export function build(b) {
     b.box([0, LB, 0], [8.2, 1.0, 1.7], P.white); // lintel / entablature
     b.box([0, LB + 1.0, 0], [8.7, 0.25, 2.0], P.white); // cornice
     // a laurel wreath on the lintel and two urn finials on the cornice
-    b.torus([0, LB + 0.5, 0.9], [0.8, 0.8, 0.14], P.white, { center: true });
+    b.torus([0, LB + 0.55, 0.93], [0.9, 0.9, 0.22], P.white, { center: true }); // the wreath
+    // a ribbon bow tied at the bottom of the wreath, so it reads as laurels and not a porthole
+    for (const s of [-1, 1]) {
+      b.box([s * 0.17, LB + 0.13, 1.06], [0.34, 0.2, 0.08], P.white, { rot: [0, 0, s * 0.35], center: true }); // loop
+      b.box([s * 0.12, LB - 0.06, 1.06], [0.09, 0.4, 0.06], P.white, { rot: [0, 0, s * 0.3], center: true }); // tail
+    }
     for (const s of [-1, 1]) {
       b.cyl([s * 3.95, LB + 1.25, 0], [0.5, 0.22, 0.5], P.white, { seg: 8 });
       b.sphere([s * 3.95, LB + 1.47, 0], [0.55, 0.5, 0.55], P.white, { detail: 0 });
@@ -48,7 +53,7 @@ export function build(b) {
     b.box([0, BT, 0], [4.0, 0.28, 4.0], P.ink, { rot: [0, beta, 0] }); // the board
     b.cyl([0, BT + 0.28, 0], [0.4, 0.12, 0.4], P.waterlooGold, { seg: 12 }); // button
     // front corner of the turned board, pulled in a touch
-    const k = 1.86;
+    const k = 1.82;
     const tx = k * (Math.cos(beta) + Math.sin(beta));
     const tz = k * (Math.cos(beta) - Math.sin(beta));
     b.box([tx / 2, BT + 0.31, tz / 2], [0.1, 0.06, Math.hypot(tx, tz)], P.waterlooGold, {
@@ -56,7 +61,7 @@ export function build(b) {
       center: true,
     }); // cord across the board
     b.sphere([tx, BT - 0.05, tz], [0.26, 0.26, 0.26], P.waterlooGold); // knot on the corner
-    b.box([tx, BT - 0.9, tz], [0.06, 0.88, 0.06], P.waterlooGold);
-    b.frustum([tx, BT - 1.84, tz], [0.4, 0.96, 0.4], P.waterlooGold, { seg: 8 }); // tassel
+    b.box([tx, BT - 0.9, tz], [0.09, 0.88, 0.09], P.waterlooGold);
+    b.frustum([tx, BT - 1.84, tz], [0.55, 1.0, 0.55], P.waterlooGold, { seg: 8 }); // tassel (chunky so it survives at site scale)
   });
 }

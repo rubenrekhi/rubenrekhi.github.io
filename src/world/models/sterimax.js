@@ -56,7 +56,7 @@ export function build(b) {
   const WX = 4.15, WZ = -1.9, WW = 2.7, WD = 4.8, WT = 4.4;
   b.box([WX, 0.2, WZ], [WW, WT - 0.2, WD], P.stone);
   b.box([WX, 4.2, WZ], [WW + 0.14, 0.3, WD + 0.14], P.paper); // coping, top at 4.5
-  b.box([WX, 3.55, WZ], [WW + 0.06, 0.22, WD + 0.06], TEAL); // thin accent band
+  b.box([WX, 3.6, WZ], [WW + 0.06, 0.38, WD + 0.06], TEAL); // band, continuous with the main one
   b.windows({ at: [WX, 0.75, WZ + WD / 2], face: '+z', cols: 2, rows: 1, w: 0.95, h: 2.55, gapX: 0.25, color: P.coolLight });
   b.windows({ at: [WX + WW / 2, 0.75, WZ], face: '+x', cols: 3, rows: 1, w: 1.0, h: 2.55, gapX: 0.4, color: P.coolLight });
   b.windows({ at: [WX, 0.75, WZ - WD / 2], face: '-z', cols: 2, rows: 1, w: 0.95, h: 2.55, gapX: 0.25, color: P.coolLight });
@@ -82,11 +82,17 @@ export function build(b) {
   }
   b.capsule([cx + ux * off, cy, cz + uz * off], [d, L, d], CORAL, { rot: [0, a, Math.PI / 2], center: true });
   b.capsule([cx - ux * off, cy, cz - uz * off], [dw, L, dw], P.paper, { rot: [0, a, Math.PI / 2], center: true });
+  // warm glowing seam ring where the white half slides under the coral half (reads at night)
+  const sr = 0.5;
+  b.torus([cx + ux * sr, cy, cz + uz * sr], [2.52, 2.52, 0.16], P.warmLight, { rot: [0, a - Math.PI / 2, 0], center: true, mat: 'lit' });
 
   // ---- plaza details -----------------------------------------------------------------------
   // tree, front-left
   b.cyl([-4.9, 0.25, 3.7], [0.24, 1.5, 0.24], P.trunk, { seg: 8 });
   b.sphere([-4.9, 1.3, 3.7], [1.9, 2.0, 1.9], P.leaf, { mat: 'leaf' });
+  // bare branches (hidden inside the crown until the leaves fall)
+  b.box([-4.62, 1.75, 3.7], [0.1, 0.9, 0.1], P.trunk, { center: true, rot: [0, 0, -0.55] });
+  b.box([-5.17, 1.8, 3.7], [0.09, 0.8, 0.09], P.trunk, { center: true, rot: [0, 0, 0.5] });
   // planters flanking the entrance path
   for (const x of [-3.3, 0.7]) {
     b.box([x, 0.25, 3.7], [1.0, 0.55, 1.0], P.concrete);
@@ -95,7 +101,7 @@ export function build(b) {
   // low hedge planters under the ground-floor windows
   for (const x of [-3.85, 1.25]) {
     b.box([x, 0.25, front + 0.55], [2.6, 0.4, 0.55], P.concrete);
-    b.box([x, 0.65, front + 0.55], [2.4, 0.35, 0.4], P.leafDark, { mat: 'leaf' });
+    b.box([x, 0.65, front + 0.55], [2.4, 0.35, 0.4], P.pine, { mat: 'conifer' });
   }
   // monument sign with a teal cross
   b.box([4.2, 0.25, 3.6], [2.2, 1.25, 0.35], P.paper);
@@ -109,6 +115,6 @@ export function build(b) {
   // path bollard lamps
   for (const x of [-2.3, -0.3]) {
     b.cyl([x, 0.25, 4.5], [0.16, 0.7, 0.16], P.charcoal, { seg: 8 });
-    b.cyl([x, 0.95, 4.5], [0.2, 0.18, 0.2], P.warmLight, { seg: 8, mat: 'win' });
+    b.cyl([x, 0.95, 4.5], [0.2, 0.18, 0.2], P.warmLight, { seg: 8, mat: 'lit' });
   }
 }

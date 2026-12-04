@@ -30,19 +30,20 @@ export function build(b) {
 
   // glazed ground-floor lobby, recessed under the cantilever
   b.box([BXC + 0.2, G, BZC - 0.4], [BW - 0.4, L1 - G, BD - 1.2], P.stone);
-  b.windows({ at: [BXC + 0.2, G + 0.1, BZ1 - 0.8], face: '+z', cols: 7, rows: 1, w: 1.2, h: 2.6, gapX: 0.12, color: P.warmLight });
-  b.box([-2.8, G, BZ1 - 0.62], [1.4, 2.55, 0.16], BLK); // door frame
-  b.box([-2.8, G, BZ1 - 0.56], [1.1, 2.35, 0.12], P.coolLight, { mat: 'win' });
+  const LF = BZ1 - 1.0; // lobby glass line
+  b.windows({ at: [BXC + 0.2, G + 0.1, LF], face: '+z', cols: 7, rows: 1, w: 1.2, h: 2.6, gapX: 0.12, color: P.warmLight });
+  b.box([-2.8, G, LF + 0.06], [1.4, 2.62, 0.16], BLK); // door frame
+  b.box([-2.8, G, LF + 0.12], [1.1, 2.4, 0.12], P.coolLight, { mat: 'win' });
   // pilotis
   for (const x of [-7.2, -4.6, -1.0, 1.9]) b.box([x, G, BZ1 - 0.35], [0.32, L1 - G, 0.32], WH);
 
   // upper volume
   b.box([BXC, L1, BZC], [BW, TOP - L1, BD], WH);
-  b.box([BXC, TOP - 0.12, BZC], [BW + 0.06, 0.12, BD + 0.06], BLK); // shadow-gap reveal
+  b.box([BXC, TOP - 0.1, BZC], [BW + 0.06, 0.1, BD + 0.06], '#9eeaff', { mat: 'lit' }); // glowing reveal line
   b.box([BXC, TOP, BZC], [BW + 0.16, 0.22, BD + 0.16], WH); // crisp white cap
   // the dark glass band (wraps around) + ribbon of lit windows
   const BAND0 = 4.3, BANDH = 3.0;
-  b.box([BXC - 0.03, BAND0, BZC], [BW + 0.04, BANDH, BD + 0.1], BLK);
+  b.box([BXC, BAND0, BZC], [BW + 0.1, BANDH, BD + 0.1], BLK);
   b.windows({ at: [BXC, BAND0 + 0.35, BZ1 + 0.05], face: '+z', cols: 8, rows: 2, w: 1.0, h: 1.0, gapX: 0.18, gapY: 0.3, color: P.warmLight });
   b.windows({ at: [BX0 - 0.05, BAND0 + 0.35, BZC], face: '-x', cols: 4, rows: 2, w: 1.1, h: 1.0, gapX: 0.2, gapY: 0.3, color: P.warmLight });
   b.windows({ at: [BXC, BAND0 + 0.35, BZ0 - 0.05], face: '-z', cols: 4, rows: 1, w: 1.8, h: 1.0, gapX: 0.5, color: P.warmLight });
@@ -61,10 +62,12 @@ export function build(b) {
   b.box([HX1 + 0.04, 1.0, HZC - 0.4], [0.08, 4.4, 0.5], BLK); // vertical slit in the side wall
   b.box([HX1 + 0.06, 1.2, HZC - 0.4], [0.06, 4.0, 0.3], P.coolLight, { mat: 'win' });
   b.box([HX1 + 0.04, 1.0, HZC - 2.2], [0.08, 4.4, 0.5], BLK);
+  b.box([HXC, G, HZ0 - 0.04], [2.6, 2.9, 0.08], P.concrete); // loading door at the back (for GPU deliveries)
+  for (const y of [1.2, 2.2]) b.box([HXC, G + y, HZ0 - 0.1], [2.6, 0.06, 0.06], P.warmGray);
   b.box([HX1 + 0.06, 1.2, HZC - 2.2], [0.06, 4.0, 0.3], P.coolLight, { mat: 'win' });
   // curtain wall mullions + slab edge
   for (let i = 1; i < 4; i++) b.box([HX0 + i * ((IN - HX0) / 4), G, HZ1 - 0.05], [0.07, HTOP - 0.5 - G, 0.07], BLK);
-  b.box([(HX0 + IN) / 2, MEZ - 0.25, HZ1 - 0.08], [IN - HX0, 0.25, 0.12], WH);
+  b.box([(HX0 + IN) / 2, MEZ - 0.25, HZ1 - 0.13], [IN - HX0, 0.25, 0.12], WH);
 
   // racks of GPUs: two tiers of cabinets, dotted with blinking LEDs
   const tiers = [G + 0.1, MEZ];

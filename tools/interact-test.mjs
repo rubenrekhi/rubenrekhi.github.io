@@ -26,7 +26,7 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
 // ---------------------------------------------------------------- desktop
 {
   const { page, ctx, errors } = await open({ viewport: { width: 1440, height: 900 } });
-  const valueText = () => page.$eval('.track', (t) => t.getAttribute('aria-valuetext'));
+  const valueText = () => page.$eval('.head', (t) => t.getAttribute('aria-valuetext'));
   ok((await valueText()) === 'Dec 2026', `starts at now (${await valueText()})`);
 
   // click a work bar with the mouse
@@ -57,7 +57,7 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   ok(!(await page.$eval('.skip-intro', (b) => b.hidden)), '"Back to now" appears after scrubbing away');
 
   // keyboard on the slider
-  await page.focus('.track');
+  await page.focus('.head');
   await page.keyboard.press('Home');
   ok((await valueText()) === 'Jan 2023', `Home goes to Jan 2023 (${await valueText()})`);
   await page.keyboard.press('ArrowRight');
@@ -140,7 +140,7 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   ok(await page.$eval('#timeline', (t) => t.classList.contains('playing')), 'intro plays on first visit');
   await page.click('.skip-intro');
   await page.waitForTimeout(300);
-  ok((await page.$eval('.track', (t) => t.getAttribute('aria-valuetext'))) === 'Dec 2026', 'skip jumps to now');
+  ok((await page.$eval('.head', (t) => t.getAttribute('aria-valuetext'))) === 'Dec 2026', 'skip jumps to now');
   ok(await page.evaluate(() => sessionStorage.getItem('rr-intro') === '1'), 'intro marked as seen');
   ok(errors.length === 0, `no page errors in intro${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await ctx.close();
@@ -160,7 +160,90 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   ok(!(await page.$eval('#panel', (p) => p.classList.contains('open'))), 'close button closes the sheet');
   await page.tap('.id-toggle');
   ok(await page.$eval('#identity', (p) => p.classList.contains('expanded')), 'identity expands');
+  ok((await page.$eval('#panel', (p) => getComputedStyle(p).visibility)) === 'hidden', 'closed sheet is hidden from focus and screen readers');
+  // tabbing through the page never scrolls the fixed shell
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Tab');
+  ok((await page.$eval('#app', (a) => a.scrollTop)) === 0, 'tabbing never scrolls the shell');
   ok(errors.length === 0, `no page errors on mobile${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- edge cases from review
+{
+  // a malformed escape in the hash must not stop the page from booting
+  const { page, ctx, errors } = await open({ viewport: { width: 1280, height: 800 } }, { hash: '#100%' });
+  ok(!(await page.evaluate(() => document.documentElement.classList.contains('no-3d'))), 'malformed hash still boots the 3D view');
+  ok(errors.length === 0, `no page errors on a malformed hash${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+{
+  // a project without a building opens its detail, with no "watch it being built"
+  const { page, ctx, errors } = await open({ viewport: { width: 1280, height: 800 } }, { hash: '#cvlution' });
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null)) === 'cvlution', 'deep link to a project without a building opens it');
+  ok((await page.$$('[data-travel="cvlution"]')).length === 0, 'no travel button without a building');
+  ok(errors.length === 0, `no page errors on #cvlution${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 1440, height: 900 } });
+  const vt = () => page.$eval('.head', (t) => t.getAttribute('aria-valuetext'));
+  // selecting something that already exists from an earlier date never lands past now
+  await page.focus('.head');
+  await page.keyboard.press('Home');
+  await page.click('.pane-index [data-select="stripe"]');
+  await page.waitForTimeout(200);
+  ok((await vt()) === 'Dec 2026', `Stripe from 2023 lands on now, not "planned" (${await vt()})`);
+  ok(!/planned/.test(await page.$eval('.cap-date', (d) => d.textContent)), 'date pill does not say planned');
+  // keyboard: Enter on a row focuses the detail; Escape returns to the row
+  await page.keyboard.press('Escape');
+  await page.focus('.pane-index [data-select="zeus"]');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  ok(await page.evaluate(() => document.activeElement?.classList.contains('d-title')), 'opening a row moves focus to the detail title');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  ok(await page.evaluate(() => document.activeElement?.dataset.select === 'zeus'), 'Escape returns focus to the row');
+  // a pending "watch it being built" is cancelled by moving time
+  await page.click('.pane-index [data-select="jenna"]');
+  await page.click('[data-travel="jenna"]');
+  await page.waitForTimeout(150);
+  await page.focus('.head');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(1500);
+  ok(!(await page.$eval('#timeline', (t) => t.classList.contains('playing'))), 'moving time cancels a pending travel');
+  ok((await vt()) === 'Dec 2026', `and time stays where it was put (${await vt()})`);
+  await page.keyboard.press('Escape');
+  // the skip link shows the text version, and there is a way back
+  await page.focus('.skip');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  ok(await page.$eval('#static', (s) => getComputedStyle(s).display !== 'none'), 'skip link shows the text version');
+  ok(await page.$eval('#app', (s) => getComputedStyle(s).display === 'none'), 'and hides the 3D view');
+  await page.click('.s-back');
+  await page.waitForTimeout(150);
+  ok(await page.$eval('#app', (s) => getComputedStyle(s).display !== 'none'), '"Back to the 3D city" returns');
+  ok(errors.length === 0, `no page errors in edge cases${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+{
+  // using the interface while the city is still downloading keeps what the visitor did
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/\/assets\/world-.*\.js$/, async (r) => {
+    await new Promise((res) => setTimeout(res, 2500));
+    await r.continue();
+  });
+  await page.goto(url);
+  await page.waitForSelector('.pane-index [data-select="shopify"]');
+  await page.click('.pane-index [data-select="shopify"]');
+  ok(!(await page.evaluate(() => document.documentElement.classList.contains('ready'))), 'clicked before the city loaded');
+  await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 60000 });
+  await page.waitForTimeout(600);
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null)) === 'shopify', 'selection made during loading is kept');
+  ok(!(await page.$eval('#timeline', (t) => t.classList.contains('playing'))), 'and the intro does not override it');
+  ok(errors.length === 0, `no page errors when used during loading${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await ctx.close();
 }
 

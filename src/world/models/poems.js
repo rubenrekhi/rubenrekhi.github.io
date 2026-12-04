@@ -43,10 +43,12 @@ export function build(b) {
       if (k !== 6) g.box([0, G0 + 0.3, AI - 0.04], [wi - 0.28, 0.82, 0.1], P.warmLight, { mat: 'win' });
       g.box([0, G0 + 1.48, AI - 0.04], [wi - 0.28, 0.82, 0.1], P.warmLight, { mat: 'win' });
     });
-    // corner post on the outer face
+    // corner posts on the outer face and on the courtyard face (open timber galleries)
     const pc = phi + PI / N;
     const r = AO / Math.cos(PI / N);
     b.box([Math.sin(pc) * r, G0, Math.cos(pc) * r], [0.2, H, 0.2], timber, { rot: [0, pc, 0] });
+    const ri = AI / Math.cos(PI / N);
+    b.box([Math.sin(pc) * ri, G0, Math.cos(pc) * ri], [0.16, H, 0.16], timber, { rot: [0, pc, 0] });
   }
 
   // ---- thatched ring roof: 24 gabled segments, ridge in the middle of the ring --------------
@@ -66,28 +68,25 @@ export function build(b) {
     const r = AO + 0.05;
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
-    b.cyl([x, G0, z], [1.0, H + 0.35, 1.0], plaster, { seg: 6 });
-    b.cone([x, TOP + 0.3, z], [1.3, 1.3, 1.3], thatch, { seg: 6 });
-    b.box([x + Math.sin(a) * 0.46, G0 + 1.5, z], [0.12, 0.5, 0.3], P.warmLight, { mat: 'win' });
+    // the drum rises well clear of the ring roof so a band of plaster shows under its thatch cap
+    b.cyl([x, G0, z], [1.0, H + 1.3, 1.0], plaster, { seg: 6 });
+    b.cone([x, TOP + 1.25, z], [1.2, 1.1, 1.2], thatch, { seg: 6 });
   }
 
   // ---- entrance on the front ----------------------------------------------------------------
-  b.box([0, G0, AO], [1.0, 1.75, 0.12], timber);
-  b.box([0, G0 + 1.75, AO + 0.02], [1.3, 0.16, 0.16], timber);
-  b.roof([0, G0 + 1.9, AO + 0.22], [1.6, 0.55, 0.62], thatch);
+  b.box([0, G0, AO], [1.0, 2.0, 0.12], timber); // 2 m door (taller than a person)
+  b.roof([0, G0 + 2.15, AO + 0.22], [1.6, 0.5, 0.62], thatch); // porch hood, tucked under the eave
 
   // lanterns flanking the door and two clipped bushes at the front corners
   for (const s of [-1, 1]) {
     b.box([s * 0.95, G0, AO + 0.55], [0.1, 1.3, 0.1], timber);
     b.box([s * 0.95, G0 + 1.3, AO + 0.55], [0.24, 0.3, 0.24], P.warmLight, { mat: 'lit' });
-    b.pyramid([s * 0.95, G0 + 1.6, AO + 0.55], [0.32, 0.18, 0.32], timber);
     b.sphere([s * 3.25, G0, 3.25], [0.9, 0.8, 0.9], P.leafDark, { mat: 'leaf' });
   }
 
   // ---- the stage in the yard ----------------------------------------------------------------
   const SZ = -AI + 0.72; // stage centre z
   b.box([0, G0, SZ], [2.4, 0.62, 1.44], P.wood);
-  b.box([0, G0, SZ + 0.03], [2.46, 0.12, 1.44], P.woodDark);
   const ST = G0 + 0.62;
   for (const x of [-0.92, 0.92]) b.cyl([x, ST, SZ + 0.48], [0.18, 1.3, 0.18], P.cream, { seg: 8 });
   b.box([0, ST + 1.3, SZ - 0.02], [2.2, 0.14, 1.36], P.woodDark); // the "heavens"
@@ -101,10 +100,10 @@ export function build(b) {
   const HZ = -2.75;
   b.box([0, TOP - 0.1, HZ], [1.6, 1.3, 1.1], plaster);
   b.box([0, TOP + 0.45, HZ + 0.56], [0.42, 0.5, 0.06], P.warmLight, { mat: 'win' });
+  b.box([0, TOP + 0.56, HZ - 0.56], [0.5, 0.44, 0.06], P.warmLight, { mat: 'win' }); // rear window, above the thatch
   b.roof([0, TOP + 1.2, HZ], [1.8, 0.65, 1.3], thatch);
   b.cyl([0.5, TOP + 1.5, HZ], [0.07, 1.75, 0.07], timber, { seg: 6 });
   b.box([1.0, TOP + 2.67, HZ], [0.9, 0.52, 0.05], P.white);
   b.box([1.0, TOP + 2.88, HZ], [0.92, 0.1, 0.11], P.red);
   b.box([1.0, TOP + 2.67, HZ], [0.12, 0.54, 0.11], P.red);
-  b.sphere([0.5, TOP + 3.25, HZ], [0.15, 0.15, 0.15], P.gold, { detail: 0 });
 }
