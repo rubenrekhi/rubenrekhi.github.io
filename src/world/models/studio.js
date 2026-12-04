@@ -36,7 +36,7 @@ export function build(b) {
   const XC = (X0 + X1) / 2, W = X1 - X0, ZC = (Z0 + Z1) / 2, Dp = Z1 - Z0;
   const WH = 4.5; // wall top
   const T = 0.3; // wall thickness
-  const DX0 = -0.5, DX1 = 2.5, DH = 3.7; // garage opening
+  const DX0 = -0.5, DX1 = 2.5, DH = 4.05; // garage opening (tall, so the screen wall shows from the road)
   // back + side walls
   b.box([XC, G, Z0 + T / 2], [W, WH - G, T], WALL);
   b.box([X0 + T / 2, G, ZC], [T, WH - G, Dp], WALL);
@@ -51,24 +51,25 @@ export function build(b) {
   b.box([DX0 - 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], TRIM);
   b.box([DX1 + 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], TRIM);
   b.box([(DX0 + DX1) / 2, DH, Z1 + 0.04], [DX1 - DX0 + 0.4, 0.2, 0.12], TRIM);
-  b.box([(DX0 + DX1) / 2, DH - 0.6, Z1 - 0.2], [DX1 - DX0, 0.6, 0.1], P.steel);
-  for (const y of [DH - 0.45, DH - 0.22]) b.box([(DX0 + DX1) / 2, y, Z1 - 0.13], [DX1 - DX0, 0.05, 0.04], P.slate);
+  // the roller door is fully rolled up into a slim drum under the head
+  b.cyl([(DX0 + DX1) / 2, DH - 0.15, Z1 - 0.2], [0.3, DX1 - DX0, 0.3], P.steel, { rot: [0, 0, Math.PI / 2], center: true, seg: 12 });
 
-  // the glowing video wall inside (code pane + live viewport streaming a playable scene)
-  const SZ = Z0 + T + 0.03;
-  const SX = (DX0 + DX1) / 2;
-  b.box([SX, 0.75, SZ], [3.6, 2.7, 0.06], P.ink); // bezel
-  b.box([SX - 0.95, 1.05, SZ + 0.04], [1.5, 2.3, 0.04], '#24324a', { mat: 'lit' }); // code pane
+  // the glowing video wall: a free-standing screen wall 1.45 m behind the door line, nudged left so
+  // the road camera (yaw ~35) sees the whole live viewport through the opening, with the code pane
+  // beside it (it is all in view from straight ahead)
+  const SZ = -1.9; // bezel centre plane (front face at SZ + 0.04)
+  const SX = 0.8;
+  const PZ = SZ + 0.05; // panes: front face 0.03 proud of the bezel
+  const LZ = SZ + 0.09; // details on the panes: front face 0.045 proud of the panes
+  b.box([SX, G, SZ], [2.6, 0.2, 0.6], P.charcoal); // stand
+  b.box([SX, 0.45, SZ], [3.2, 2.5, 0.08], P.ink); // bezel, y 0.45..2.95
+  b.box([SX - 0.75, 1.5, PZ], [1.5, 1.35, 0.04], '#9fdcff', { mat: 'lit' }); // viewport sky
+  b.box([SX - 0.75, 1.5, LZ], [1.5, 0.4, 0.05], '#7ccf6a', { mat: 'lit' }); // ground
+  b.box([SX - 1.05, 1.9, LZ], [0.3, 0.3, 0.05], ORANGE, { mat: 'lit' }); // a player cube
+  b.box([SX - 0.75, 0.55, PZ], [1.5, 0.85, 0.04], P.screen, { mat: 'lit' }); // timeline / stream
+  b.box([SX + 0.8, 0.55, PZ], [1.4, 2.3, 0.04], '#24324a', { mat: 'lit' }); // code pane
   const code = [[0.9, '#7fd7ff'], [1.1, '#ffd27a'], [0.6, '#ff8ab0'], [1.0, '#9be37a'], [0.7, '#7fd7ff'], [1.15, '#ffd27a']];
-  code.forEach(([w, c], i) => b.box([SX - 1.55 + w / 2, 3.0 - i * 0.3, SZ + 0.07], [w, 0.09, 0.03], c, { mat: 'lit' }));
-  b.box([SX + 0.82, 2.0, SZ + 0.04], [1.85, 1.35, 0.04], '#9fdcff', { mat: 'lit' }); // viewport sky
-  b.box([SX + 0.82, 2.0, SZ + 0.07], [1.85, 0.45, 0.03], '#7ccf6a', { mat: 'lit' }); // ground
-  b.box([SX + 0.55, 2.45, SZ + 0.1], [0.3, 0.3, 0.03], ORANGE, { mat: 'lit' }); // a player cube
-  b.box([SX + 0.82, 1.05, SZ + 0.04], [1.85, 0.85, 0.04], P.screen, { mat: 'lit' }); // timeline / stream
-  // desk with a chair
-  b.box([SX, G, Z0 + 1.5], [2.4, 0.75, 0.8], P.wood);
-  b.box([SX - 0.5, G + 0.75, Z0 + 1.4], [0.7, 0.45, 0.06], P.screen, { mat: 'lit' });
-  b.box([SX + 0.45, G + 0.75, Z0 + 1.4], [0.7, 0.45, 0.06], '#ffd27a', { mat: 'lit' });
+  code.forEach(([w, c], i) => b.box([SX + 0.2 + w / 2, 2.6 - i * 0.32, LZ], [w, 0.09, 0.05], c, { mat: 'lit' }));
 
   // painted lintel band at the top of the brick walls
   b.box([XC, WH - 0.28, Z1 + 0.04], [W + 0.08, 0.28, 0.08], TRIM);
@@ -83,10 +84,18 @@ export function build(b) {
   b.box([X1 + 0.03, 0.95, ZC - 0.6], [0.06, 2.7, 1.45], TRIM);
   b.windows({ at: [X1 + 0.06, 1.1, ZC - 0.6], face: '+x', cols: 1, rows: 1, w: 1.2, h: 2.4, color: P.warmLight });
   b.box([X1 + 0.05, G, ZC + 1.15], [0.1, 2.3, 1.0], ORANGE); // side door
-  b.windows({ at: [XC, 1.4, Z0], face: '-z', cols: 4, rows: 1, w: 1.1, h: 1.8, gapX: 0.6, color: P.warmLight });
+  // back: a window in each of the first two roof bays, a white-framed back door in the third,
+  // downpipes under the sawtooth valleys
+  const TWb = W / 3;
+  b.windows({ at: [X0 + TWb, 1.4, Z0], face: '-z', cols: 2, rows: 1, w: 1.2, h: 1.8, gapX: TWb - 1.2, color: P.warmLight });
+  const BDX = X0 + 2.5 * TWb;
+  b.box([BDX, G, Z0 - 0.03], [1.4, 2.6, 0.06], TRIM); // door frame
+  b.box([BDX, G, Z0 - 0.07], [1.05, 2.4, 0.06], P.slate); // door
+  b.box([BDX, G + 2.75, Z0 - 0.08], [0.3, 0.14, 0.12], P.warmLight, { mat: 'lit' }); // lamp
+  for (const x of [X0 + TWb, X0 + 2 * TWb]) b.box([x, G, Z0 - 0.08], [0.13, WH - G, 0.12], P.slate);
 
   // sawtooth roof: three teeth, ridges running front-to-back, glazing facing +x (north light)
-  const N = 3, TW = W / N, TH = 1.75;
+  const N = 3, TW = W / N, TH = 2.4;
   const ang = Math.atan2(TH, TW), L = Math.hypot(TW, TH);
   for (let i = 0; i < N; i++) {
     const x0 = X0 + i * TW;
@@ -99,7 +108,7 @@ export function build(b) {
   }
 
   // ---- the giant Utah teapot -------------------------------------------------------------------------
-  const TX = -2.1, TZ = 2.3;
+  const TX = -2.3, TZ = 2.6;
   b.cyl([TX, G, TZ], [3.4, 0.12, 3.4], P.concrete, { seg: 28 });
   b.cyl([TX, G + 0.12, TZ], [3.1, 0.58, 3.1], P.white, { seg: 28 });
   b.cyl([TX, G + 0.5, TZ], [3.16, 0.07, 3.16], WIRE, { seg: 28 });
@@ -118,7 +127,7 @@ export function build(b) {
   along(b, 'cyl', [s1[0] - 0.08, s1[1] - 0.1, TZ], s2, [0.46, 0.46], PORCELAIN, { seg: 14 });
   along(b, 'cyl', [s2[0] - 0.03, s2[1] - 0.05, TZ], [s2[0] + 0.07, s2[1] + 0.1, TZ], [0.58, 0.58], PORCELAIN, { seg: 14 });
   // handle
-  b.torus([TX - 2.05, BY + 0.1, TZ], [1.6, 1.75, 0.36], PORCELAIN, { center: true });
+  b.torus([TX - 1.95, BY + 0.1, TZ], [1.45, 1.6, 0.34], PORCELAIN, { center: true });
 
   // axis gizmo (x red, y green, z blue)
   const g0 = [0.45, G, 2.85];

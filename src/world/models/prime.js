@@ -29,13 +29,16 @@ export function build(b) {
   const TOP = 9.0;
 
   // glazed ground-floor lobby, recessed under the cantilever
-  b.box([BXC + 0.2, G, BZC - 0.4], [BW - 0.4, L1 - G, BD - 1.2], P.stone);
+  b.box([BXC + 0.2, G, BZC - 0.4], [BW - 0.4, L1 - G, BD - 1.2], '#e9e6df');
   const LF = BZ1 - 1.0; // lobby glass line
   b.windows({ at: [BXC + 0.2, G + 0.1, LF], face: '+z', cols: 7, rows: 1, w: 1.2, h: 2.6, gapX: 0.12, color: P.warmLight });
   b.box([-2.8, G, LF + 0.06], [1.4, 2.62, 0.16], BLK); // door frame
   b.box([-2.8, G, LF + 0.12], [1.1, 2.4, 0.12], P.coolLight, { mat: 'win' });
   // pilotis
   for (const x of [-7.2, -4.6, -1.0, 1.9]) b.box([x, G, BZ1 - 0.35], [0.32, L1 - G, 0.32], WH);
+  // back of the lobby: a glazed staff entrance side + two pilotis to match the front
+  b.windows({ at: [-2.65, G + 0.3, BZC - 3.0], face: '-z', cols: 5, rows: 1, w: 1.2, h: 2.2, gapX: 0.6, color: P.warmLight });
+  for (const x of [-7.2, 1.9]) b.box([x, G, BZ0 + 0.17], [0.32, L1 - G, 0.3], WH);
 
   // upper volume
   b.box([BXC, L1, BZC], [BW, TOP - L1, BD], WH);
@@ -44,9 +47,11 @@ export function build(b) {
   // the dark glass band (wraps around) + ribbon of lit windows
   const BAND0 = 4.3, BANDH = 3.0;
   b.box([BXC, BAND0, BZC], [BW + 0.1, BANDH, BD + 0.1], BLK);
-  b.windows({ at: [BXC, BAND0 + 0.35, BZ1 + 0.05], face: '+z', cols: 8, rows: 2, w: 1.0, h: 1.0, gapX: 0.18, gapY: 0.3, color: P.warmLight });
-  b.windows({ at: [BX0 - 0.05, BAND0 + 0.35, BZC], face: '-x', cols: 4, rows: 2, w: 1.1, h: 1.0, gapX: 0.2, gapY: 0.3, color: P.warmLight });
-  b.windows({ at: [BXC, BAND0 + 0.35, BZ0 - 0.05], face: '-z', cols: 4, rows: 1, w: 1.8, h: 1.0, gapX: 0.5, color: P.warmLight });
+  // one storey-high row of panes (a 3 m band = one lab floor), same 8-column rhythm front and back
+  const BW_ = { cols: 8, rows: 1, w: 1.0, h: 2.0, gapX: 0.18, color: P.warmLight };
+  b.windows({ ...BW_, at: [BXC, BAND0 + 0.5, BZ1 + 0.05], face: '+z' });
+  b.windows({ ...BW_, at: [BXC, BAND0 + 0.5, BZ0 - 0.05], face: '-z' });
+  b.windows({ ...BW_, at: [BX0 - 0.05, BAND0 + 0.5, BZC], face: '-x', cols: 4, w: 1.1, gapX: 0.2 });
 
   // ---- the glass compute hall ------------------------------------------------------------------
   const HX0 = BX1, HX1 = 7.6, HXC = (HX0 + HX1) / 2, HW = HX1 - HX0;
@@ -59,15 +64,18 @@ export function build(b) {
   b.box([HX1 - 0.2, G, HZC], [0.4, HTOP - G, HD], WH); // solid side wall
   b.box([(HX0 + IN) / 2, MEZ - 0.25, HZC + 0.3], [IN - HX0, 0.25, HD - 0.6], WH); // mezzanine slab
   b.box([HXC, HTOP - 0.5, HZC], [HW + 0.16, 0.6, HD + 0.16], WH); // roof slab
-  b.box([HX1 + 0.04, 1.0, HZC - 0.4], [0.08, 4.4, 0.5], BLK); // vertical slit in the side wall
-  b.box([HX1 + 0.06, 1.2, HZC - 0.4], [0.06, 4.0, 0.3], P.coolLight, { mat: 'win' });
-  b.box([HX1 + 0.04, 1.0, HZC - 2.2], [0.08, 4.4, 0.5], BLK);
+  // three vertical slits in the side wall
+  for (const z of [HZC - 2.2, HZC - 0.4, HZC + 1.4]) {
+    b.box([HX1 + 0.04, 1.0, z], [0.08, 4.4, 0.5], BLK);
+    b.box([HX1 + 0.06, 1.2, z], [0.06, 4.0, 0.3], P.coolLight, { mat: 'win' });
+  }
   b.box([HXC, G, HZ0 - 0.04], [2.6, 2.9, 0.08], P.concrete); // loading door at the back (for GPU deliveries)
   for (const y of [1.2, 2.2]) b.box([HXC, G + y, HZ0 - 0.1], [2.6, 0.06, 0.06], P.warmGray);
-  b.box([HX1 + 0.06, 1.2, HZC - 2.2], [0.06, 4.0, 0.3], P.coolLight, { mat: 'win' });
-  // curtain wall mullions + slab edge
+  // curtain wall: mullions, head transom, sill and a crisp mezzanine slab nosing
   for (let i = 1; i < 4; i++) b.box([HX0 + i * ((IN - HX0) / 4), G, HZ1 - 0.05], [0.07, HTOP - 0.5 - G, 0.07], BLK);
-  b.box([(HX0 + IN) / 2, MEZ - 0.25, HZ1 - 0.13], [IN - HX0, 0.25, 0.12], WH);
+  b.box([(HX0 + IN) / 2, HTOP - 0.64, HZ1 - 0.05], [IN - HX0, 0.14, 0.1], BLK); // head transom
+  b.box([(HX0 + IN) / 2, G, HZ1], [IN - HX0, 0.12, 0.1], BLK); // sill
+  b.box([(HX0 + IN) / 2, MEZ - 0.25, HZ1 + 0.02], [IN - HX0, 0.25, 0.12], WH);
 
   // racks of GPUs: two tiers of cabinets, dotted with blinking LEDs
   const tiers = [G + 0.1, MEZ];

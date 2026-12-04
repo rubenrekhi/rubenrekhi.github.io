@@ -42,31 +42,38 @@ export function build(b) {
   b.box([-TW / 2 + 0.45, 0.2, front - 0.45], [1.3, 1.25, 1.3], ROSE);
   b.box([-TW / 2 + 0.45, 0.6, front + 0.2 + 0.02], [0.7, 0.42, 0.06], P.gold, { mat: 'shiny' });
 
-  // office floors: stone spandrel + recessed glass ribbon, 3 floors
-  const FL = 3, FH = 2.9;
+  // office floors: tall stone spandrel + recessed glass ribbon, 3 floors
+  const FL = 3, FH = 2.9, SP = 0.95;
   for (let i = 0; i < FL; i++) {
     const y0 = LOB + i * FH;
-    b.box([0, y0, TZ], [TW, 0.7, TD], STONE);
-    b.box([0, y0 + 0.52, TZ], [TW + 0.06, 0.1, TD + 0.06], ROSE); // rose pinstripe
-    b.box([0, y0 + 0.7, TZ], [TW - 0.3, FH - 0.7, TD - 0.3], i === 1 ? P.coolLight : P.warmLight, { mat: 'win' });
+    b.box([0, y0, TZ], [TW, SP, TD], STONE);
+    b.box([0, y0 + 0.75, TZ], [TW + 0.06, 0.1, TD + 0.06], ROSE); // rose pinstripe
+    b.box([0, y0 + SP, TZ], [TW - 0.3, FH - SP, TD - 0.3], i === 1 ? P.coolLight : P.warmLight, { mat: 'win' });
   }
   const ROOF = LOB + FL * FH; // 12.6
   b.box([0, ROOF, TZ], [TW, 0.45, TD], STONE); // roof slab
   b.box([0, ROOF + 0.1, TZ], [TW + 0.06, 0.12, TD + 0.06], VIOLET); // violet crown line
   const TER = ROOF + 0.45; // terrace floor 13.05
-  // vertical stone mullions across the ribbons (front + sides)
-  for (const x of [-1.5, 0, 1.5]) b.box([x, LOB + 0.7, front - 0.12], [0.12, ROOF - LOB - 0.7, 0.2], STONE);
-  for (const z of [TZ - 1.4, TZ + 1.4]) {
-    b.box([TW / 2 - 0.12, LOB + 0.7, z], [0.2, ROOF - LOB - 0.7, 0.12], STONE);
-    b.box([-TW / 2 + 0.12, LOB + 0.7, z], [0.2, ROOF - LOB - 0.7, 0.12], STONE);
+  // vertical stone mullions across the ribbons (front, back + sides)
+  const MW = 0.2, MH = ROOF - LOB - SP;
+  for (const x of [-1.5, 0, 1.5]) {
+    b.box([x, LOB + SP, front - 0.12], [MW, MH, 0.2], STONE);
+    b.box([x, LOB + SP, TZ - TD / 2 + 0.12], [MW, MH, 0.2], STONE);
   }
-  // violet blade up the front-right corner, rising past the roof
-  b.box([TW / 2, 0.2, front], [0.42, ROOF + 1.8 - 0.2, 0.42], VIOLET);
+  for (const z of [TZ - 1.4, TZ + 1.4]) {
+    b.box([TW / 2 - 0.12, LOB + SP, z], [0.2, MH, MW], STONE);
+    b.box([-TW / 2 + 0.12, LOB + SP, z], [0.2, MH, MW], STONE);
+  }
+  // violet 'founding' blade up the front-LEFT corner, rising out of the rose cornerstone past
+  // the roof (kept clear of the bar chart so the hero reads cleanly from the default view)
+  const CS = 1.45; // cornerstone top
+  b.box([-TW / 2, CS, front], [0.42, ROOF + 1.8 - CS, 0.42], VIOLET);
   // an AI 'sparkle' finial on top of the blade (four flat points, glowing)
-  const SY = ROOF + 1.8 + 0.87;
+  const SK = 1.3; // sparkle scale
+  const SY = ROOF + 1.8 + 0.87 * SK;
   for (const [r, dx, dy] of [[0, 0, 0.31], [Math.PI, 0, -0.31], [Math.PI / 2, -0.24, 0], [-Math.PI / 2, 0.24, 0]]) {
     const long = dy !== 0;
-    b.pyramid([TW / 2 + dx * 1.4, SY + dy * 1.4, front], [long ? 0.46 : 0.4, long ? 0.87 : 0.66, 0.16], '#f4dcff', { mat: 'lit', center: true, rot: [0, 0, r] });
+    b.pyramid([-TW / 2 + dx * 1.4 * SK, SY + dy * 1.4 * SK, front], [(long ? 0.46 : 0.4) * SK, (long ? 0.87 : 0.66) * SK, 0.16 * SK], '#e9a8ff', { mat: 'lit', center: true, rot: [0, 0, r] });
   }
   // parapet: stone rim on the sides/back, low glass balustrade at the front
   const pr = 0.18, ph = 0.55;
@@ -77,25 +84,29 @@ export function build(b) {
   b.box([-0.2, TER + ph, front - pr / 2], [TW - 0.4, 0.06, 0.14], ROSE);
 
   // ---- the rising bar chart + glowing arrow on the terrace ------------------------------------
-  const hs = [0.9, 1.55, 2.25, 3.05, 3.95];
-  const bw = 1.0, gap = 0.15, bz = TZ - 0.25;
-  const bx0 = -((hs.length - 1) * (bw + gap)) / 2 - 0.1;
-  b.box([bx0 + 2 * (bw + gap), TER, bz], [hs.length * (bw + gap) + 0.1, 0.18, bw + 0.4], VIOLET_D); // base rail
-  b.box([bx0 + 2 * (bw + gap), TER + 0.05, bz + (bw + 0.4) / 2 + 0.01], [hs.length * (bw + gap), 0.07, 0.04], '#c9b6ff', { mat: 'lit' }); // LED strip
+  const hs = [1.3, 1.95, 2.6, 3.3, 3.95];
+  const bw = 0.95, gap = 0.15, bz = TZ - 0.25;
+  const bx0 = -2.2; // bars span x -2.675..2.675, clear of the 0.18 m parapet rims
+  b.box([0, TER, bz], [5.45, 0.18, bw + 0.4], VIOLET_D); // base rail
+  b.box([0, TER + 0.05, bz + (bw + 0.4) / 2 + 0.01], [5.35, 0.07, 0.04], '#c9b6ff', { mat: 'lit' }); // LED strip
   hs.forEach((h, i) => {
     const x = bx0 + i * (bw + gap);
     b.box([x, TER + 0.18, bz], [bw, h, bw], BARS[i]);
   });
   // arrow, laid against the bars' front faces, rising left -> right
   const az = bz + bw / 2 + 0.11;
-  const S = [bx0 - 0.35, TER + 0.18 + 0.35];
+  const S = [bx0 - 0.35, TER + 0.18 + 0.55];
   const Q = [bx0 + 4 * (bw + gap) + 0.15, TER + 0.18 + hs[4] - 0.3];
   const th = Math.atan2(Q[1] - S[1], Q[0] - S[0]);
   const L = Math.hypot(Q[0] - S[0], Q[1] - S[1]);
-  b.box([(S[0] + Q[0]) / 2, (S[1] + Q[1]) / 2, az], [L, 0.36, 0.2], GLOW, { mat: 'lit', center: true, rot: [0, 0, th] });
   const AH = 1.15;
   const ux = Math.cos(th), uy = Math.sin(th);
+  b.box([(S[0] + Q[0]) / 2, (S[1] + Q[1]) / 2, az], [L, 0.36, 0.2], GLOW, { mat: 'lit', center: true, rot: [0, 0, th] });
   b.pyramid([Q[0] + ux * (AH / 2 - 0.15), Q[1] + uy * (AH / 2 - 0.15), az], [1.15, AH, 0.22], GLOW, { mat: 'lit', center: true, rot: [0, 0, th - Math.PI / 2] });
+  // a slimmer twin on the back faces so the growth still reads from behind
+  const bk = bz - bw / 2 - 0.11;
+  b.box([(S[0] + Q[0]) / 2, (S[1] + Q[1]) / 2, bk], [L, 0.26, 0.2], GLOW, { mat: 'lit', center: true, rot: [0, 0, th] });
+  b.pyramid([Q[0] + ux * (0.9 / 2 - 0.12), Q[1] + uy * (0.9 / 2 - 0.12), bk], [0.9, 0.9, 0.22], GLOW, { mat: 'lit', center: true, rot: [0, 0, th - Math.PI / 2] });
 
   // real-time mast with a blinking light (back right)
   b.box([2.2, TER, TZ - 2.0], [0.7, 0.4, 0.7], STONE_D);

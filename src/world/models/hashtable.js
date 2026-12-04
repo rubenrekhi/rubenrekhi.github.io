@@ -87,7 +87,7 @@ export function build(b) {
   lnk([ex, 0.25, FZ + 0.05], [LW, TOP - 0.25 + LW, LW]); // over the edge, straight down to the floor
   // node 3 and node 4 out on the open floor, joined by links lying on the floor
   const N3 = [1.4, 1.3];
-  const N4 = [1.75, 2.2];
+  const N4 = [2.1, 2.25];
   const floorLink = (a, b2, ra, rb) => {
     const dx = b2[0] - a[0];
     const dz = b2[1] - a[1];

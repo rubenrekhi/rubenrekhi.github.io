@@ -49,6 +49,8 @@ export function build(b) {
   for (const x of [-FR, FR]) for (const z of [-FR, FR]) b.box([x, VT, z], [0.05, VH, 0.05], BRASS, { mat: 'shiny' });
   for (const z of [-FR, FR]) b.box([0, VT + VH, z], [2 * FR + 0.05, 0.05, 0.05], BRASS, { mat: 'shiny' });
   for (const x of [-FR, FR]) b.box([x, VT + VH, 0], [0.05, 0.05, 2 * FR + 0.05], BRASS, { mat: 'shiny' });
+  // warm museum-light bars hung under the front and back top rails: the case reads as a lit exhibit
+  for (const z of [FR - 0.03, -FR + 0.03]) b.box([0, VT + VH - 0.035, z], [2 * FR - 0.1, 0.035, 0.05], P.warmLight, { mat: 'lit' });
 
   // ---- the diorama ------------------------------------------------------------------------------------
   const D = VT + 0.08; // street level inside
@@ -59,9 +61,11 @@ export function build(b) {
   // zebra crossing
   for (let i = 0; i < 5; i++) b.box([-0.45 + i * 0.36, D, 1.05], [0.18, 0.03, 0.55], P.paper);
   // puddles, one catching the neon
-  b.cyl([0.75, D, 0.45], [0.7, 0.03, 0.42], '#26324a', { mat: 'road', seg: 12 });
+  const PUDDLE = '#3b4d6e';
+  b.cyl([0.75, D, 0.45], [0.7, 0.03, 0.42], PUDDLE, { mat: 'shiny', seg: 12 });
   b.box([0.75, D + 0.03, 0.42], [0.26, 0.012, 0.06], NEON, { mat: 'lit' });
-  b.cyl([-0.35, D, 0.55], [0.38, 0.03, 0.26], '#26324a', { mat: 'road', seg: 10 });
+  b.cyl([-0.35, D, 0.55], [0.38, 0.03, 0.26], PUDDLE, { mat: 'shiny', seg: 10 });
+  b.box([-0.33, D + 0.03, 0.53], [0.14, 0.012, 0.05], NEON2, { mat: 'lit' });
 
   // ramen stand (yatai)
   const RX = 0.25, RZ = -0.8;
@@ -70,6 +74,10 @@ export function build(b) {
   b.box([RX, S + 0.55, RZ + 0.08], [1.66, 0.06, 0.86], P.woodDark); // counter
   for (const x of [RX - 0.74, RX + 0.74]) for (const z of [RZ - 0.27, RZ + 0.4]) b.box([x, S + 0.61, z], [0.05, 0.68, 0.05], P.woodDark);
   const RT = S + 1.29;
+  // the stall glows from inside: a warm back panel between the back posts + a lamp strip under the roof
+  b.box([RX, S + 0.61, RZ - 0.245], [1.46, 0.68, 0.03], '#ffcf8a', { mat: 'lit' });
+  b.box([RX, S + 0.61, RZ - 0.31], [1.5, 0.68, 0.04], P.woodDark); // its wooden back (seen from behind)
+  b.box([RX, RT - 0.04, RZ + 0.07], [1.2, 0.04, 0.08], P.warmLight, { mat: 'lit' });
   b.roof([RX, RT, RZ + 0.07], [1.86, 0.36, 1.1], ROOF);
   // noren curtain strip
   for (let i = 0; i < 3; i++) b.box([RX - 0.49 + i * 0.49, RT - 0.3, RZ + 0.47], [0.45, 0.3, 0.025], NOREN);
@@ -97,11 +105,11 @@ export function build(b) {
 
   // vending machine
   const VX = -1.12, VZ = -0.95;
-  b.box([VX, S, VZ], [0.4, 0.8, 0.34], '#e9e5dc');
-  b.box([VX, S + 0.36, VZ + 0.16], [0.32, 0.36, 0.03], P.coolLight, { mat: 'lit' });
-  for (let i = 0; i < 3; i++) b.box([VX - 0.1 + i * 0.1, S + 0.47, VZ + 0.18], [0.05, 0.12, 0.02], ['#e0473c', '#f2c12e', '#5aa7cf'][i], { mat: 'lit' });
-  b.box([VX, S + 0.1, VZ + 0.16], [0.26, 0.1, 0.03], P.ink); // dispenser slot
-  b.cyl([VX + 0.36, S, VZ + 0.02], [0.18, 0.26, 0.18], '#3d6fb6', { seg: 10 }); // recycle bin
+  b.box([VX, S, VZ], [0.5, 1.15, 0.4], '#e9e5dc'); // front face at VZ + 0.2
+  b.box([VX, S + 0.5, VZ + 0.21], [0.4, 0.5, 0.04], P.coolLight, { mat: 'lit' });
+  for (let i = 0; i < 3; i++) b.box([VX - 0.12 + i * 0.12, S + 0.68, VZ + 0.25], [0.07, 0.16, 0.02], ['#e0473c', '#f2c12e', '#5aa7cf'][i], { mat: 'lit' });
+  b.box([VX, S + 0.12, VZ + 0.21], [0.32, 0.12, 0.04], P.ink); // dispenser slot
+  b.cyl([VX + 0.41, S, VZ + 0.02], [0.18, 0.26, 0.18], '#3d6fb6', { seg: 10 }); // recycle bin
 
   // utility pole with a street lamp
   const UX = -1.2, UZ = 1.15;
@@ -121,10 +129,13 @@ export function build(b) {
   }
 
   // a passer-by with an umbrella
-  b.capsule([0.95, D, 0.95], [0.16, 0.42, 0.14], '#4a5a7a');
-  b.sphere([0.95, D + 0.45, 0.95], [0.11, 0.11, 0.11], '#e6c3a0');
-  b.cyl([0.95, D + 0.3, 0.97], [0.015, 0.42, 0.015], P.ink, { seg: 4 });
-  b.cone([0.95, D + 0.66, 0.97], [0.5, 0.14, 0.5], '#e9eef0', { seg: 8 });
+  // (diorama scale is about x0.64, so a 1.1 m figure ≈ a 1.75 m adult). Waiting at the crossing
+  // under the street lamp, left of the stall, so the glowing yatai stays visible from the road.
+  const MX = -0.35, MZ = 1.1;
+  b.capsule([MX, D, MZ], [0.24, 0.78, 0.2], '#4a5a7a');
+  b.sphere([MX, D + 0.74, MZ], [0.17, 0.17, 0.17], '#e6c3a0');
+  b.cyl([MX + 0.13, D + 0.5, MZ + 0.03], [0.02, 0.55, 0.02], P.ink, { seg: 4 }); // umbrella shaft, held at the side
+  b.cone([MX + 0.07, D + 1.05, MZ + 0.02], [0.75, 0.2, 0.75], '#e9eef0', { seg: 8 });
 
   // ---- velvet rope stanchions --------------------------------------------------------------------------
   const posts = [[-2.15, 2.15], [2.15, 2.15], [-2.15, -2.15], [2.15, -2.15]];
@@ -141,4 +152,5 @@ export function build(b) {
   sag(posts[0], posts[1]);
   sag(posts[0], posts[2]);
   sag(posts[1], posts[3]);
+  sag(posts[2], posts[3]);
 }
