@@ -1273,6 +1273,39 @@ html[data-tod='day'] #osd {
   }
 }
 
+/* narrow desktops and short windows: the identity card folds down to the name and links, so the
+   city has room between the cards (the toggle shows the rest) */
+@media (min-width: 901px) and (max-width: 1180px), (min-width: 901px) and (max-height: 720px) {
+  .id-toggle {
+    display: grid;
+  }
+  .kicker {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  #identity h1 {
+    font-size: 40px;
+    margin: 10px 0 12px;
+  }
+  #identity-more .headline,
+  #identity-more .now,
+  #identity-more .hint {
+    display: none;
+  }
+  #identity.expanded #identity-more .headline,
+  #identity.expanded #identity-more .now,
+  #identity.expanded #identity-more .hint {
+    display: block;
+  }
+  #identity.expanded .id-toggle svg {
+    transform: rotate(180deg);
+  }
+}
+
 /* tablets / phones: the panel becomes a sheet */
 @media (max-width: 900px) {
   :root {

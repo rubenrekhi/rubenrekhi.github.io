@@ -18,6 +18,7 @@ import {
   LineBasicMaterial,
   Spherical,
   MathUtils,
+  Ray,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U } from './materials.js';
@@ -172,7 +173,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   function overview(duration) {
     follow = false;
     atOverview = true;
-    flyTo({ ...OVERVIEW, radius: fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi), duration });
+    const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
+    allowZoomOut(R);
+    flyTo({ ...OVERVIEW, radius: R, duration });
+  }
+  /** Let the visitor (and the orbit controls' clamp) reach at least the overview distance. */
+  function allowZoomOut(R) {
+    controls.maxDistance = Math.max(320, R * 1.05);
   }
 
   // Find the camera distance at which the whole city fits inside the area the panels leave free.
@@ -205,13 +212,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       return true;
     };
     let lo = pts ? 8 : 40;
-    let hi = 420;
+    let hi = pts ? 420 : 640;
     for (let i = 0; i < 16; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;
       else lo = mid;
     }
-    return Math.min(hi, 300);
+    // the whole city may pull back further on narrow landscape windows; portrait phones keep it
+    // larger and let the island's ends run off the sides
+    return Math.min(hi, pts || W < H ? 300 : 460);
   }
 
   function focus(id, { duration = 1.3 } = {}) {
@@ -223,15 +232,58 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const c = b.getCenter(new Vector3());
     const size = b.getSize(new Vector3());
     const target = new Vector3(c.x, Math.min(size.y * 0.35, 4), c.z);
-    const theta = o.ry + 0.42; // model front (+z) is (sin ry, cos ry) in world space
-    const phi = MathUtils.degToRad(58);
     // frame the landmark (with some of its surroundings) inside the uncovered part of the view
     const m = 3;
     const pts = [];
     for (const x of [b.min.x - m, b.max.x + m]) for (const y of [0, b.max.y + 1.5]) for (const z of [b.min.z - m, b.max.z + m]) pts.push(new Vector3(x, y, z));
-    const R = MathUtils.clamp(fitRadius(target, theta, phi, 0.08, pts), 30, 170);
-    flyTo({ target, radius: R, theta, phi, duration });
+    // Prefer the three-quarter front view (model front +z is (sin ry, cos ry) in world space), but
+    // swing round or look down more steeply when a taller neighbour would stand in the way.
+    let best = null;
+    for (const [dTheta, dCost] of FOCUS_ANGLES) {
+      for (const [deg, pCost] of FOCUS_PITCH) {
+        const theta = o.ry + dTheta;
+        const phi = MathUtils.degToRad(deg);
+        const R = MathUtils.clamp(fitRadius(target, theta, phi, 0.08, pts), 30, 170);
+        const cost = occlusion(id, b, target, R, theta, phi) * 4 + dCost + pCost;
+        if (!best || cost < best.cost - 1e-6) best = { cost, theta, phi, R };
+      }
+    }
+    flyTo({ target, radius: best.R, theta: best.theta, phi: best.phi, duration });
   }
+
+  // candidate view angles for focus(), with a small cost for straying from the preferred one
+  const FOCUS_ANGLES = [[0.42, 0], [-0.42, 0.12], [0.9, 0.2], [-0.9, 0.28], [0, 0.18], [1.4, 0.45], [-1.4, 0.5]];
+  const FOCUS_PITCH = [[58, 0], [66, 0.1], [72, 0.25]];
+  const occRay = new Ray();
+  const occHit = new Vector3();
+  const occSample = new Vector3();
+  /** Fraction of sample points on a landmark that other (built) landmarks hide from a camera position. */
+  function occlusion(id, b, target, R, theta, phi) {
+    occRay.origin.setFromSpherical(new Spherical(R, phi, theta)).add(target);
+    const cx = (b.min.x + b.max.x) / 2;
+    const cz = (b.min.z + b.max.z) / 2;
+    const hx = (b.max.x - b.min.x) * 0.3;
+    const hz = (b.max.z - b.min.z) * 0.3;
+    const h = Math.min(b.max.y, 14);
+    let hidden = 0;
+    let n = 0;
+    for (const [fx, fy, fz] of OCC_SAMPLES) {
+      occSample.set(cx + fx * hx, fy * h, cz + fz * hz);
+      const dist = occSample.distanceTo(occRay.origin);
+      occRay.direction.copy(occSample).sub(occRay.origin).normalize();
+      n++;
+      for (const [oid, ob] of prims.objects) {
+        if (oid === id || !byId.has(oid)) continue;
+        if (byId.get(oid).appear > t + 1e-3) continue; // not built at this date
+        if (occRay.intersectBox(ob.box, occHit) && occHit.distanceTo(occRay.origin) < dist - 0.5) {
+          hidden++;
+          break;
+        }
+      }
+    }
+    return hidden / n;
+  }
+  const OCC_SAMPLES = [[0, 0.45, 0], [-1, 0.75, -1], [1, 0.75, -1], [-1, 0.75, 1], [1, 0.75, 1], [-1, 0.2, 1], [1, 0.2, 1], [0, 0.95, 0], [0, 0.2, 1]];
 
   // ---- view insets: keep the city centred in the area not covered by panels --------------
   let insets = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -256,6 +308,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   resize();
   {
     const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
+    allowZoomOut(R);
     camera.position.setFromSpherical(new Spherical(R, OVERVIEW.phi, OVERVIEW.theta)).add(OVERVIEW.target);
     camera.lookAt(OVERVIEW.target);
   }
@@ -324,6 +377,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
   const placed = [];
   const cand = [];
+  let obstacles = []; // screen rects of interface cards: labels are not placed half-hidden under them
   const PAD = 3;
   function free(x0, y0, x1, y1) {
     for (const q of placed) if (x0 < q[2] + PAD && x1 > q[0] - PAD && y0 < q[3] + PAD && y1 > q[1] - PAD) return false;
@@ -334,6 +388,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const camDist = camera.position.distanceTo(controls.target);
     const showMinor = camDist < 95;
     placed.length = 0;
+    for (const r of obstacles) placed.push(r);
     cand.length = 0;
     const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
     const meVis = labelsOn && mp.z < 1;
@@ -736,6 +791,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       applyOffset();
       if (atOverview && !userDragging && !follow) {
         const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
+        allowZoomOut(R);
         if (fly) fly.to.radius = R;
         else {
           // keep the current angle (the idle drift), change only the distance
@@ -744,6 +800,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
           camera.position.setFromSpherical(sp).add(controls.target);
         }
       }
+    },
+    /** Screen rectangles ([x0, y0, x1, y1]) covered by the interface. */
+    setObstacles(list) {
+      obstacles = list;
     },
     setLabels(on) {
       labelsOn = on; // the next frame shows or hides Ruben's pill

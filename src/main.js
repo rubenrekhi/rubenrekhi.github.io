@@ -127,6 +127,8 @@ function boot() {
     if (!playing) capHideTimer = setTimeout(() => el.caption.classList.add('quiet'), 9000);
   }
 
+  const nearNow = () => Math.abs(t - NOW) <= 0.03;
+
   /** Read the current chapter to screen readers (only when it settles, never mid-time-lapse). */
   function announce() {
     if (!world || capIdx < 0) return;
@@ -138,7 +140,7 @@ function boot() {
     const month = Math.floor(t * 12 + 1e-6);
     const left = `${pct(t).toFixed(2)}%`;
     if (left !== renderTime.left) el.head.style.left = renderTime.left = left;
-    const status = t > NOW + 0.01 ? 'planned' : Math.abs(t - NOW) < 0.04 ? 'now' : '';
+    const status = nearNow() ? 'now' : t > NOW ? 'planned' : '';
     updateNowButton();
     if (month === lastMonth && status === renderTime.status && !force) return;
     lastMonth = month;
@@ -153,7 +155,7 @@ function boot() {
   }
 
   function updateNowButton() {
-    const txt = intro || (playing && tour) ? 'Skip to now' : !playing && Math.abs(t - NOW) > 0.03 ? 'Back to now' : '';
+    const txt = intro || (playing && tour) ? 'Skip to now' : !playing && !nearNow() ? 'Back to now' : '';
     if (el.skip.hidden !== !txt) el.skip.hidden = !txt;
     if (txt && el.skip.textContent !== txt) el.skip.textContent = txt;
   }
@@ -242,6 +244,7 @@ function boot() {
     el.panel.classList.toggle('open', open);
     el.app.classList.toggle('sheet-open', open);
     el.identity.inert = m && open; // slid away under the open sheet
+    el.timeline.inert = el.caption.inert = m && open; // covered by the sheet
     el.indexBtn.setAttribute('aria-expanded', String(m && open));
     if (m && open && focus) (el.back.hidden ? el.close : el.back).focus({ preventScroll: true });
     if (m && !open && was && el.panel.contains(document.activeElement)) {
@@ -289,17 +292,21 @@ function boot() {
       // make sure it exists at the current time: if not, move time forward and watch it grow
       if (t < li.appear) {
         if (playing) pause();
-        // land just after it appears, but never past "now" for something that already exists
-        const target = li.appear <= NOW ? Math.min(li.appear + 0.04, NOW) : li.appear + 0.04;
-        t = clamp(target, T0, T1 - 1e-4);
-        world.setTime(t, { followCam: false });
-        renderTime(true);
+        landOn(li);
       }
       world.select(id, { fly });
     } else world?.select(null);
-    // the row that was activated is now hidden: move focus to the detail's title
-    if (from === 'panel') el.detail.querySelector('.d-title')?.focus({ preventScroll: true });
-    else if (from !== 'ui') el.back.focus({ preventScroll: true });
+    // the row that was activated is now hidden (or, on phones, covered by the sheet): focus the title
+    if (from === 'panel' || (from === 'track' && isMobile())) el.detail.querySelector('.d-title')?.focus({ preventScroll: true });
+    else if (from !== 'ui' && from !== 'track') el.back.focus({ preventScroll: true });
+  }
+
+  /** Move time to just after a landmark appears (never past "now" for something that already exists). */
+  function landOn(li, immediate = false) {
+    const target = li.appear <= NOW ? Math.min(li.appear + 0.04, NOW) : li.appear + 0.04;
+    t = clamp(target, T0, T1 - 1e-4);
+    world.setTime(t, { followCam: false, immediate });
+    renderTime(true);
   }
 
   function travel(id) {
@@ -469,7 +476,7 @@ function boot() {
       if (!s) return;
       if (s.dataset.select) {
         e.preventDefault();
-        select(s.dataset.select);
+        select(s.dataset.select, { from: 'track' });
       } else if (s.href && !e.target.closest('a')) {
         // a near miss on a blog-post marker
         e.preventDefault();
@@ -608,8 +615,18 @@ function boot() {
       const p = el.panel.getBoundingClientRect();
       // the identity card covers the left edge of the island when it is tall relative to the view
       const left = id.bottom > H * 0.38 ? id.right : id.right * 0.5;
-      world.setInsets({ left: Math.min(left, W * 0.3), right: W - p.left, top: 0, bottom: H - tl.top });
+      world.setInsets({ left, right: W - p.left, top: 0, bottom: H - tl.top });
     }
+    // labels are not placed half-hidden under the cards
+    const box = (n) => {
+      const r = n.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    };
+    const idBox = [el.identity.offsetLeft, el.identity.offsetTop, id.right, id.bottom];
+    const obstacles = [box(el.timeline), box($('.tools', el.timeline))];
+    if (!(isMobile() && el.panel.classList.contains('open'))) obstacles.push(idBox);
+    if (!isMobile()) obstacles.push(box(el.panel));
+    world.setObstacles(obstacles);
   }
   addEventListener('resize', () => {
     clearTimeout(updateInsets.tm);
@@ -660,7 +677,7 @@ function boot() {
   try {
     seen = sessionStorage.getItem('rr-intro') === '1';
   } catch {}
-  const doIntro = !reducedMotion && !deepLink && !seen;
+  const doIntro = !reducedMotion && !deepLink && !seen && hashId !== 'static';
 
   renderTime(true);
   if (!doIntro) showCaption(true);
@@ -696,12 +713,18 @@ function boot() {
       if (!touched) t = NOW;
       world.setTime(t, { immediate: true, followCam: false });
       renderTime(true);
-      const sel = selected || deepLink;
-      if (sel) {
-        selected = null;
-        select(sel, { history: false });
+      const li = selected && byId.get(selected);
+      if (selected) {
+        // its detail is already on screen: bring the city to it, leave the panel (focus, scroll) alone
+        if (li) {
+          if (t < li.appear) landOn(li, true);
+          world.select(selected, { fly: true });
+        }
+      } else {
+        const h = readHash(); // the visitor may have changed it while the city loaded
+        if (known(h)) select(h, { history: false });
       }
-      if (!sel || !byId.has(sel)) world.overview(0.01);
+      if (!selected || !byId.has(selected)) world.overview(0.01);
       if (pendingPlay) play();
     }
     requestAnimationFrame(() => root.classList.add('ready'));
