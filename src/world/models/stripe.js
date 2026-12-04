@@ -17,14 +17,14 @@ const GRAVEL = '#b9ae9c';
 const SLAB = '#cdc8bf';
 const CONE = '#f07a2a';
 
-/** A square-section bar from p0 to p1 (centre line), t thick. */
-function beam(b, p0, p1, t, color, opts = {}) {
+/** A bar from p0 to p1 (centre line), t thick (x) and tz deep (defaults to a square section). */
+function beam(b, p0, p1, t, color, opts = {}, tz = t) {
   const d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
   const L = Math.hypot(d[0], d[1], d[2]);
   const u = d.map((v) => v / L);
   const rot = [Math.atan2(u[2], u[1]), 0, -Math.asin(u[0])];
   const c = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
-  return b.box(c, [t, L, t], color, { ...opts, rot, center: true });
+  return b.box(c, [t, L, tz], color, { ...opts, rot, center: true });
 }
 
 /** A square lattice mast: 4 corner legs + one zig-zag diagonal per face per section. */
@@ -90,7 +90,7 @@ export function build(b) {
     const y = C0 + k * (CH + 0.12);
     b.box([CX, y, CZ], [CW, CH, CD], P.paper);
     b.box([CX, y + CH, CZ], [CW + 0.1, 0.12, CD + 0.1], P.slate); // roof cap
-    b.box([CX, y, CZ], [CW + 0.08, 0.22, CD + 0.08], NAVY); // skirt
+    b.box([CX, y, CZ], [CW + 0.08, 0.22, CD + 0.08], k ? BLURPLE : NAVY); // skirt
   }
   b.windows({ at: [CX - 0.8, C0 + 1.0, CZ + CD / 2], face: '+z', cols: 2, rows: 1, w: 0.9, h: 0.8, gapX: 0.35, color: P.warmLight });
   b.box([CX + 1.15, C0 + 0.22, CZ + CD / 2 + 0.03], [0.8, 1.9, 0.08], BLURPLE); // door
@@ -100,11 +100,17 @@ export function build(b) {
   // stair up the side
   const SX = CX + CW / 2 + 0.45;
   const LY = C0 + CH + 0.12; // landing level = upper floor
-  beam(b, [SX, G2 + 0.1, CZ + 1.35], [SX, LY - 0.05, CZ - 0.2], 0.24, P.steel, {});
-  b.box([SX, G2, CZ + 1.35], [0.8, 0.12, 0.3], P.steel); // bottom tread (hides the stringer foot)
+  const S0 = [G2 + 0.1, CZ + 1.35], S1 = [LY - 0.05, CZ - 0.2]; // stringer foot / head (y, z)
+  const sAt = (t) => [S0[0] + (S1[0] - S0[0]) * t, S0[1] + (S1[1] - S0[1]) * t];
+  for (const dx of [-0.34, 0.34]) beam(b, [SX + dx, S0[0], S0[1]], [SX + dx, S1[0], S1[1]], 0.07, P.steel, {}, 0.26); // stringers
+  for (let i = 1; i <= 5; i++) { const [y, z] = sAt(i / 6); b.box([SX, y, z], [0.75, 0.05, 0.28], P.steel, { center: true }); } // treads
+  b.box([SX, G2, CZ + 1.35], [0.8, 0.12, 0.3], P.steel); // bottom tread (hides the stringer feet)
   b.box([SX, LY - 0.15, CZ - 0.6], [0.8, 0.15, 1.0], P.steel); // landing
   b.box([SX + 0.35, G2, CZ - 0.95], [0.08, LY - 0.15 - G2, 0.08], P.steel); // landing post
-  beam(b, [SX + 0.38, G2 + 1.0, CZ + 1.35], [SX + 0.38, LY + 0.85, CZ - 0.2], 0.05, YEL); // handrail
+  const R0 = [G2 + 1.0, CZ + 1.35], R1 = [LY + 0.85, CZ - 0.2]; // handrail (y, z)
+  beam(b, [SX + 0.38, R0[0], R0[1]], [SX + 0.38, R1[0], R1[1]], 0.05, YEL);
+  { const t = 0.04, ry = R0[0] + (R1[0] - R0[0]) * t, [sy, sz] = sAt(t); b.box([SX + 0.38, sy, sz], [0.05, ry - sy, 0.05], YEL); } // rail posts
+  b.box([SX + 0.38, LY, CZ - 0.15], [0.05, R1[0] - LY - 0.04, 0.05], YEL);
   // site floodlight on a pole behind the office, aimed into the site
   b.cyl([-5.2, G2, 1.2], [0.16, 4.6, 0.16], P.steel, { seg: 6 });
   b.group({ at: [-5.2, G2 + 4.6, 1.2], ry: Math.PI / 4 }, (g) => {
@@ -141,10 +147,10 @@ export function build(b) {
 
   b.rig({ pivot: [MX, MT, MZ], spin: 'y', speed: 0.15, ry: -0.5 }, (r) => {
     r.box([0, 0, 0], [1.5, 0.45, 1.5], YEL); // slewing unit
-    r.box([0.5, -0.15, 1.05], [1.0, 1.0, 0.7], P.paper); // operator cab
-    r.box([1.02, 0.25, 1.05], [0.06, 0.5, 0.55], P.coolLight, { mat: 'win' });
+    r.box([0.5, -0.1, 1.05], [1.0, 1.4, 0.7], P.paper); // operator cab
+    r.box([1.02, 0.45, 1.05], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
     r.pyramid([0, 0.45, 0], [0.95, 2.6, 0.95], YEL); // cathead
-    r.sphere([0, 3.0, 0], [0.18, 0.18, 0.18], P.red, { mat: 'blink' });
+    r.sphere([0, 2.94, 0], [0.26, 0.26, 0.26], P.red, { mat: 'blink' });
     // jib: triangular lattice
     const J0 = 0.75, J1 = 5.0, JB = 0.55, JT = 1.2, JW = 0.32;
     for (const z of [-JW, JW]) r.box([(J0 + J1) / 2, JB - 0.07, z], [J1 - J0, 0.14, 0.14], YEL);
@@ -156,9 +162,12 @@ export function build(b) {
       for (const z of [-JW, JW]) beam(r, [xa, JB, z], [xb, JT, 0], 0.09, YEL);
     }
     beam(r, [J1 - 0.3, JT, 0], [J1, JB, 0], 0.08, YEL); // tip
+    r.box([2.0, JB - 0.25, 0], [0.4, 0.2, 0.8], P.warmLight, { mat: 'lit' }); // work light slung under the jib
+    r.sphere([J1 - 0.05, JB + 0.02, 0], [0.24, 0.24, 0.24], P.red, { mat: 'blink' }); // obstruction lights at the tips
     // counter-jib + counterweights + winch
     r.box([-1.95, JB - 0.12, 0], [2.6, 0.22, 0.8], YEL);
     r.box([-2.85, JB - 1.1, 0], [0.7, 1.4, 0.95], P.concrete);
+    r.sphere([-3.25, JB - 0.12, 0], [0.24, 0.24, 0.24], P.red, { mat: 'blink' });
     r.box([-1.75, JB + 0.1, 0], [1.6, 0.5, 0.86], BLURPLE); // banner wrapped on the rail
     // pendant ties from the cathead
     beam(r, [0, 2.9, 0], [3.3, JT, 0], 0.04, P.charcoal);
@@ -177,26 +186,37 @@ export function build(b) {
   b.plan((b) => {
     const FZ = 1.7; // shared front plane
     const vols = [
-      // [x0, x1, z0, z1, y0, h, front mullions, side mullions]
-      [-4.4, 3.0, -4.9, FZ, SL, 3.6, 5, 4],
-      [-3.0, 3.9, -4.3, FZ, SL + 3.6, 3.4, 5, 4],
-      [-1.5, 4.3, -3.6, FZ, SL + 7.0, 3.0, 4, 4],
+      // [x0, x1, z0, z1, y0, h, bays on: front (+z), right (+x), left (-x), back (-z)]
+      [-4.4, 3.0, -4.9, FZ, SL, 3.6, 4, 4, 3, 3],
+      [-3.0, 3.9, -4.3, FZ, SL + 3.6, 3.4, 5, 4, 3, 0],
+      [-1.5, 4.3, -3.6, FZ, SL + 7.0, 3.0, 4, 4, 0, 0],
     ];
-    for (const [x0, x1, z0, z1, y0, h, nf, ns] of vols) {
+    for (const [x0, x1, z0, z1, y0, h, nf, ns, nl, nb] of vols) {
       const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       b.box([cx, y0, cz], [w, h, d], P.white);
       b.box([cx, y0 + h - 0.14, cz], [w + 0.08, 0.14, d + 0.08], P.white); // slab edge
       for (let i = 1; i < nf; i++) b.box([x0 + (w * i) / nf, y0, z1 + 0.03], [0.05, h - 0.14, 0.05], P.white);
       for (let i = 1; i < ns; i++) b.box([x1 + 0.03, y0, z0 + (d * i) / ns], [0.05, h - 0.14, 0.05], P.white);
+      for (let i = 1; i < nl; i++) b.box([x0 - 0.03, y0, z0 + (d * i) / nl], [0.05, h - 0.14, 0.05], P.white);
+      for (let i = 1; i < nb; i++) b.box([x0 + (w * i) / nb, y0, z0 - 0.03], [0.05, h - 0.14, 0.05], P.white);
     }
-    // the diagonal band across the shared front, and a thin pinstripe above it
-    const bandAt = (p0, p1, t) => {
+    // the bold diagonal band slashing corner to corner across all three volumes, standing well
+    // proud of the glass and drawn as three parallel slats so it reads as a hatched stripe, with a
+    // return wrapping round the +x corner of the top volume so the slash still reads from the side
+    const BZ0 = FZ + 0.07; // back face of the band, clear of the mullions and slab edges
+    const B0 = [-4.4, SL + 0.6], B1 = [4.3, SL + 9.4];
+    const bandAt = (p0, p1, t, d) => {
       const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       const a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
-      b.box([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, FZ + 0.16], [L, t, 0.26], P.white, { rot: [0, 0, a], center: true });
+      b.box([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, BZ0 + d / 2], [L, t, d], P.white, { rot: [0, 0, a], center: true });
     };
-    bandAt([-3.6, SL + 2.0], [3.7, SL + 8.9], 1.2);
-    bandAt([-3.3, SL + 3.25], [2.5, SL + 8.75], 0.22);
+    {
+      const L = Math.hypot(B1[0] - B0[0], B1[1] - B0[1]);
+      const u = [(B1[0] - B0[0]) / L, (B1[1] - B0[1]) / L], n = [-u[1], u[0]];
+      const at = (s, o) => [B0[0] + u[0] * s + n[0] * o, B0[1] + u[1] * s + n[1] * o];
+      for (const [o, d] of [[-0.54, 0.8], [0, 1.1], [0.54, 0.8]]) bandAt(at(0, o), at(L, o), 0.42, d); // 1.5 m overall
+    }
+    b.box([4.3 + 0.52, SL + 8.45, (BZ0 + 0.8 + FZ - 2.0) / 2], [0.9, 1.5, BZ0 + 0.8 - FZ + 2.0], P.white); // return on the +x face
     // roof parapet on the top volume
     b.box([1.4, SL + 10.0, -0.95], [5.9, 0.3, 5.4], P.white);
   });

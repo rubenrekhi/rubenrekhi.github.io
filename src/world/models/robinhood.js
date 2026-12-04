@@ -65,6 +65,8 @@ export function build(b) {
   run((GX1 + F) / 2, F, F - GX1, FT); // front-right
   const posts = [[-F, -F], [F, -F], [-F, F], [F, F], [GX0, F], [GX1, F], [2.0, F], [F, 0], [-F, 0], [0, -F]];
   for (const [x, z] of posts) b.box([x, G, z], [0.26, FH + 0.15, 0.26], P.slate);
+  // little warm lamps on a few posts so the hoarding still reads at night
+  for (const [x, z] of [[2.0, F], [F, 0], [-F, 0], [0, -F]]) b.box([x, G + FH + 0.15, z], [0.2, 0.2, 0.2], P.warmLight, { mat: 'lit' });
   for (const x of [GX0, GX1]) b.box([x, G + FH + 0.15, F], [0.2, 0.16, 0.2], '#ffb340', { mat: 'blink' });
   // lime water-filled barriers parked by the open gate
   for (const x of [-1.45, -0.15]) {
@@ -89,13 +91,14 @@ export function build(b) {
   for (let i = 0; i < 3; i++) b.box([2.4 + i * 0.6, G2 + 0.18, 4.05], [0.34, 0.24, 2.8], OXIDE);
   for (let i = 0; i < 2; i++) b.box([2.7 + i * 0.6, G2 + 0.42, 4.05], [0.34, 0.24, 2.8], OXIDE);
   // two pallets of blocks + a pallet of bagged cement
-  for (const [x, z, h] of [[1.05, 4.5, 0.9], [1.05, 3.3, 0.6]]) {
-    b.box([x, G2, z], [1.1, 0.14, 1.1], P.wood);
-    b.box([x, G2 + 0.14, z], [1.0, h, 1.0], h > 0.7 ? P.stone : P.cream);
+  // (kept clear of the tower pad, the beam bearers and the lime barriers)
+  for (const [x, z, h] of [[1.0, 4.6, 0.9], [1.0, 3.5, 0.6]]) {
+    b.box([x, G2, z], [1.0, 0.14, 1.0], P.wood);
+    b.box([x, G2 + 0.14, z], [0.9, h, 0.9], h > 0.7 ? P.stone : P.cream);
   }
-  // pipes stacked on chocks
-  for (const x of [3.6, 5.0]) b.box([x, G2, 1.2], [0.25, 0.16, 1.5], P.woodDark);
-  for (const [z, y] of [[0.75, 0], [1.2, 0], [1.65, 0], [0.97, 0.39], [1.43, 0.39]]) {
+  // pipes stacked on chocks (set forward, clear of the cabin door and its step)
+  for (const x of [3.6, 5.0]) b.box([x, G2, 1.8], [0.25, 0.16, 1.5], P.woodDark);
+  for (const [z, y] of [[1.35, 0], [1.8, 0], [2.25, 0], [1.57, 0.39], [2.03, 0.39]]) {
     b.cyl([4.3, G2 + 0.16 + y + 0.22, z], [0.44, 2.2, 0.44], P.steel, { rot: [0, 0, Math.PI / 2], center: true, seg: 10 });
   }
   // a cement mixer
@@ -122,14 +125,20 @@ export function build(b) {
   b.box([MX, G2, MZ], [2.1, 0.6, 2.1], P.concrete); // footing
   mast(b, MX, MZ, MB, MT, 0.55, 5, CRANE);
   b.box([MX, MT - 0.2, MZ], [1.4, 0.2, 1.4], CRANE); // top collar
+  b.box([MX, MT - 0.7, MZ], [1.34, 0.5, 1.34], LIME); // lime band round the top section
+  // a floodlight on the mast, aimed down into the site
+  b.group({ at: [MX, MT - 0.4, MZ + 0.67], ry: -0.62 }, (g) => {
+    g.box([0, -0.25, 0.15], [0.75, 0.5, 0.3], P.charcoal, { rot: [0.5, 0, 0], center: true });
+    g.box([0, -0.33, 0.32], [0.6, 0.36, 0.06], P.warmLight, { mat: 'lit', rot: [0.5, 0, 0], center: true });
+  });
 
   b.rig({ pivot: [MX, MT, MZ], spin: 'y', speed: -0.12, ry: -2.5 }, (r) => {
     r.box([0, 0, 0], [1.4, 0.4, 1.4], CRANE); // slewing unit
     r.box([-1.35, 0.15, 0], [2.0, 0.45, 1.1], P.warmGray); // machinery deck (counter-jib)
     r.box([-2.05, -0.75, 0], [0.7, 1.5, 1.15], P.concrete); // counterweight
     r.box([-2.05, -0.2, 0], [0.74, 0.3, 1.19], LIME); // its lime band
-    r.box([0.35, -0.3, 0.95], [0.95, 1.0, 0.7], CRANE); // cab
-    r.box([0.84, 0.0, 0.95], [0.06, 0.5, 0.55], P.coolLight, { mat: 'win' });
+    r.box([0.35, -0.3, 0.95], [0.95, 1.4, 0.7], CRANE); // cab
+    r.box([0.84, 0.2, 0.95], [0.06, 0.6, 0.55], P.coolLight, { mat: 'win' });
     r.pyramid([-0.35, 0.4, 0], [0.8, 2.3, 0.9], CRANE); // A-frame
     // the luffing jib, raised steeply so its sweep stays inside the lot
     const a = 1.25, L = 6.3;
@@ -146,7 +155,7 @@ export function build(b) {
     }
     const tip = at(L, 0, 0);
     r.box([tip[0], tip[1] - 0.15, 0], [0.45, 0.35, 0.4], LIME); // jib head
-    r.sphere([tip[0], tip[1] + 0.12, 0], [0.16, 0.16, 0.16], P.red, { mat: 'blink' });
+    r.sphere([tip[0], tip[1] + 0.1, 0], [0.26, 0.26, 0.26], P.red, { mat: 'blink' });
     beam(r, [-0.35, 2.65, 0], [tip[0] - 0.1, tip[1], 0], 0.04, P.charcoal); // luffing rope
     // hoist rope + hook block with a bundle of lime-painted beams
     const HY = -2.6; // hook height (local)
@@ -157,35 +166,38 @@ export function build(b) {
 
   // ---- planned: the slender twisting tower with a feather crown ---------------------------------
   b.plan((b) => {
-    // glass lobby podium
-    b.box([TX, SL, TZ + 0.2], [5.4, 2.4, 5.2], P.white);
-    b.box([TX, SL + 2.4, TZ + 0.2], [5.6, 0.14, 5.4], P.white);
-    const W = 3.6, FLOOR = 1.9, N = 5;
-    const Y0 = SL + 2.54;
-    const TW = 0.11; // twist per floor (rad)
+    // glass lobby podium (one tall 3 m storey)
+    b.box([TX, SL, TZ + 0.2], [5.4, 3.0, 5.2], P.white);
+    b.box([TX, SL + 3.0, TZ + 0.2], [5.6, 0.14, 5.4], P.white);
+    const W = 3.0, FLOOR = 3.0, N = 3; // 3 m storeys, like the city around it
+    const Y0 = SL + 3.14;
+    const TW = 0.16; // twist per floor (rad)
     for (let i = 0; i < N; i++) {
       const y0 = Y0 + i * FLOOR;
       b.box([TX, y0, TZ], [W, FLOOR, W], P.white, { rot: [0, i * TW, 0] });
       b.box([TX, y0 + FLOOR - 0.12, TZ], [W + 0.24, 0.12, W + 0.24], P.white, { rot: [0, i * TW, 0] });
       b.group({ at: [TX, y0, TZ], ry: i * TW }, (g) => {
-        g.box([0, 0, W / 2 + 0.03], [0.05, FLOOR - 0.12, 0.05], P.white); // mullions
-        g.box([W / 2 + 0.03, 0, 0], [0.05, FLOOR - 0.12, 0.05], P.white);
+        for (const s of [-1, 1]) {
+          g.box([s * W / 6, 0, W / 2 + 0.03], [0.05, FLOOR - 0.12, 0.05], P.white); // curtain-wall mullions
+          g.box([W / 2 + 0.03, 0, s * W / 6], [0.05, FLOOR - 0.12, 0.05], P.white);
+        }
       });
     }
-    // the crown: a fan of tapering blades sweeping left like the vane of a feather
+    // the crown: flat paddles fanned in one plane that faces the road, the long middle one the
+    // quill, the shorter ones its vanes, together leaning right like a single feather
     const top = Y0 + N * FLOOR;
-    b.group({ at: [TX, top, TZ], ry: N * TW }, (g) => {
+    b.group({ at: [TX, top, TZ], ry: (N - 1) * TW }, (g) => {
       const blades = [
-        // [x of base, tilt (rad, + leans left), length, depth]
-        [1.3, -0.05, 2.5, 1.5],
-        [0.65, 0.14, 2.85, 2.2],
-        [0.0, 0.33, 3.0, 2.6],
-        [-0.65, 0.52, 2.8, 2.2],
-        [-1.3, 0.72, 2.35, 1.5],
+        // [x of base, tilt (rad, - leans right), length, width]
+        [-0.75, 0.1, 1.7, 0.6],
+        [-0.38, -0.12, 2.15, 0.8],
+        [0.0, -0.35, 2.6, 0.95],
+        [0.38, -0.58, 2.1, 0.8],
+        [0.72, -0.8, 1.6, 0.6],
       ];
-      for (const [x, t, l, d] of blades) {
-        g.box([x - Math.sin(t) * l / 2, Math.cos(t) * l / 2, 0], [0.14, l, d], P.white, { rot: [0, 0, t], center: true });
-      }
+      blades.forEach(([x, t, l, w], k) => {
+        g.box([x - Math.sin(t) * l / 2, Math.cos(t) * l / 2, (k - 2) * 0.18], [w, l, 0.14], P.white, { rot: [0, 0, t], center: true });
+      });
       g.box([0, 0, 0], [W + 0.24, 0.22, W + 0.24], P.white); // roof slab
     });
   });
