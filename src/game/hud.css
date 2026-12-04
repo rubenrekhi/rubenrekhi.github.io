@@ -1,0 +1,1258 @@
+/* Game HUD — mission tracker, minimap, prompts, toasts, speedometer, controls help, touch controls.
+   Built on the site's tokens (src/styles.css) and its glassy .card panels. */
+
+.hud {
+  --hud-top: calc(env(safe-area-inset-top, 0px) + var(--gap));
+  --hud-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--gap));
+  --hud-left: calc(env(safe-area-inset-left, 0px) + var(--gap));
+  --hud-right: calc(env(safe-area-inset-right, 0px) + var(--gap));
+  --hud-bar-h: 0px; /* room left for the link bar above the HUD on narrow screens */
+  --map-size: 200px;
+  --track-w: min(300px, var(--panel-w));
+  --m-accent: var(--accent);
+  --hud-gold: #c98912;
+  --hud-on-accent: #fff;
+  --surge-c: #7fd4ff; /* Surge's electric blue */
+  --surge-ink: #1d86b8; /* the same hue, dark enough for text on a light card */
+  --surge-num: var(--ink);
+
+  /* minimap palette (read by minimap.js) */
+  --map-land: #e1e4d3;
+  --map-edge: rgba(27, 29, 34, 0.3);
+  --map-water: #a7c9df;
+  --map-walk: #efebe1;
+  --map-road: #ffffff;
+  --map-lane: rgba(27, 29, 34, 0.2);
+  --map-lot: #cdc7b9;
+  --map-lot-edge: rgba(27, 29, 34, 0.14);
+  --map-park: #c9d9b2;
+  --map-place: #3a3f4c;
+  --map-player: #1b1c20;
+  --map-halo: #fbf9f4;
+  --map-car: #6b6f7a;
+  --map-egg: #d18d12;
+
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  font: 14px/1.4 var(--sans);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-theme='dark'] .hud {
+  --hud-gold: #f0bf55;
+  --hud-on-accent: #0d1220;
+  --surge-ink: #7fd4ff;
+  --surge-num: #bfe9ff;
+  --map-land: #1c232f;
+  --map-edge: rgba(0, 0, 0, 0.6);
+  --map-water: #23476a;
+  --map-walk: #2a3240;
+  --map-road: #3d4657;
+  --map-lane: rgba(255, 255, 255, 0.16);
+  --map-lot: #333c4c;
+  --map-lot-edge: rgba(255, 255, 255, 0.06);
+  --map-park: #24382c;
+  --map-place: #d9d6cf;
+  --map-player: #eceae4;
+  --map-halo: #12151d;
+  --map-car: #9aa0ad;
+  --map-egg: #f0bf55;
+}
+
+.hud[hidden] {
+  display: none !important;
+}
+html:not(.ready) .hud,
+html:not(.ready) .hud * {
+  visibility: hidden !important; /* never over the loading screen */
+}
+.hud button {
+  pointer-events: auto;
+  -webkit-touch-callout: none;
+}
+.hud kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font: 600 10px/1 var(--mono);
+  letter-spacing: 0;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--card-2);
+}
+.hud svg {
+  display: block;
+  flex: none;
+}
+.hud-kicker {
+  font: 500 10.5px/1.2 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- mission tracker (top right) */
+
+/* compact: [kind ......... actions] / [title ......... distance] / [progress] */
+.hud-tracker {
+  position: absolute;
+  top: calc(var(--hud-top) + var(--hud-bar-h));
+  right: var(--hud-right);
+  width: var(--track-w);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'kind actions'
+    'title dist'
+    'prog prog';
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 8px 9px 14px;
+  pointer-events: auto;
+  overflow: hidden;
+  transition: right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hud-tracker.has-m::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  width: 3px;
+  height: 36px;
+  border-radius: 0 3px 3px 0;
+  background: var(--m-accent);
+}
+.hud-m-kind {
+  grid-area: kind;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-tracker.has-m .hud-m-kind {
+  color: var(--m-accent);
+}
+.hud-m-title {
+  grid-area: title;
+  min-width: 0;
+  margin: 1px 0 0;
+  font: 400 22px/1.15 var(--serif);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-tracker:not(.has-m) .hud-m-title {
+  font-size: 18px;
+  color: var(--ink-2);
+}
+.hud-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.hud-dist {
+  grid-area: dist;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 4px;
+  font: 600 12.5px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.hud-dist i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted);
+}
+.hud-dir {
+  width: 13px;
+  height: 13px;
+  color: var(--m-accent);
+  transition: transform 0.12s linear;
+}
+.hud-dist.here b {
+  color: var(--m-accent);
+}
+
+.hud-actions {
+  grid-area: actions;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hud-ib {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  transition: background 0.15s, color 0.15s;
+}
+.hud-ib:hover,
+.hud-ib[aria-expanded='true'] {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.hud-ib svg {
+  width: 14px;
+  height: 14px;
+}
+.hud-ib kbd {
+  /* a tiny key badge in the corner */
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 0;
+  height: 11px;
+  padding: 0 2px;
+  font-size: 7.5px;
+  border-width: 1px;
+  border-radius: 3px;
+  background: var(--card-solid);
+  color: var(--muted);
+}
+.hud-sound[aria-pressed='true'] .i-off,
+.hud-sound[aria-pressed='false'] .i-on {
+  display: none;
+}
+.hud-sound[aria-pressed='false'] {
+  color: var(--muted);
+}
+.hud-skip {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  font: 600 12px/1 var(--sans);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.hud-skip svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+}
+.hud-skip:hover {
+  background: var(--card-2);
+}
+/* until the player has walked a mission, Skip stays quiet; then it may stand out */
+.hud-tracker.skip-strong .hud-skip {
+  background: var(--ink);
+  color: var(--card-solid);
+  box-shadow: none;
+}
+.hud-tracker.skip-strong .hud-skip svg {
+  color: inherit;
+}
+.hud-tracker.skip-strong .hud-skip:hover {
+  background: var(--accent);
+  color: var(--hud-on-accent);
+}
+
+.hud-prog {
+  grid-area: prog;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+  padding-right: 4px;
+  font: 500 10.5px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.hud-prog b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.hud-prog-m,
+.hud-prog-e {
+  white-space: nowrap;
+}
+.hud-pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 0 1 auto;
+}
+.hud-pips i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  background: var(--card-2);
+}
+.hud-pips i.on {
+  background: var(--ink);
+  box-shadow: none;
+}
+.hud-prog-e {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hud-prog-e svg {
+  width: 10px;
+  height: 10px;
+  color: var(--hud-gold);
+}
+
+/* while the detail panel is open (desktop), shrink to the buttons beside it */
+.hud.reading .hud-tracker {
+  right: calc(var(--panel-w) + var(--gap) * 2);
+  width: auto;
+  display: flex;
+  padding: 6px;
+}
+.hud.reading .hud-tracker::before,
+.hud.reading .hud-m-kind,
+.hud.reading .hud-m-title,
+.hud.reading .hud-dist,
+.hud.reading .hud-prog,
+.hud.reading .hud-skip {
+  display: none;
+}
+.hud.reading .hud-help {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- toasts (top centre) */
+
+.hud-toasts {
+  position: absolute;
+  top: calc(var(--hud-top) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, calc(100% - var(--gap) * 2));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.hud-toast {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  align-items: center;
+  column-gap: 11px;
+  width: max-content;
+  max-width: 100%;
+  padding: 9px 16px 10px 10px;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hud-toast.in {
+  opacity: 1;
+  transform: none;
+}
+.hud-toast.out {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-duration: 0.3s;
+}
+.hud-toast-i {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--card-2);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.hud-toast-i svg {
+  width: 15px;
+  height: 15px;
+}
+.hud-toast.tone-mission .hud-toast-i {
+  background: var(--t-accent, var(--accent));
+  color: var(--hud-on-accent);
+  box-shadow: none;
+}
+.hud-toast.tone-egg .hud-toast-i {
+  background: color-mix(in srgb, var(--hud-gold) 18%, transparent);
+  color: var(--hud-gold);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hud-gold) 40%, transparent);
+}
+.hud-toast-k {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 10px;
+}
+.hud-toast.tone-mission .hud-toast-k {
+  color: var(--t-accent, var(--accent));
+}
+.hud-toast.tone-egg .hud-toast-k {
+  color: var(--hud-gold);
+}
+.hud-toast-t {
+  display: block;
+  font: 600 14px/1.25 var(--sans);
+}
+.hud-toast-t.serif {
+  font: 400 22px/1.05 var(--serif);
+  letter-spacing: -0.005em;
+}
+.hud-toast-b {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.hud-toast-b:empty {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- minimap (bottom left) */
+
+.hud-map {
+  position: absolute;
+  left: var(--hud-left);
+  bottom: var(--hud-bottom);
+  width: var(--map-size);
+  height: var(--map-size);
+  overflow: hidden;
+  pointer-events: none;
+}
+.hud-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hud-map::after {
+  /* a soft inner rim so the map reads as a lens */
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--rule), inset 0 0 18px -6px rgba(16, 24, 40, 0.25);
+  pointer-events: none;
+}
+.hud-map-mode {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  right: 7px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--ink-2);
+  transition: background 0.15s, color 0.15s;
+}
+.hud-map-mode:hover {
+  color: var(--ink);
+  background: var(--card-solid);
+}
+.hud-map-mode svg {
+  width: 15px;
+  height: 15px;
+}
+.hud-map-mode .i-n {
+  font: 700 11px/1 var(--mono);
+}
+.hud-map-mode[aria-pressed='false'] .i-n,
+.hud-map-mode[aria-pressed='true'] .i-h {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- speedometer */
+
+.hud-speedo {
+  position: absolute;
+  left: calc(var(--hud-left) + var(--map-size) + 10px);
+  bottom: var(--hud-bottom);
+  min-width: 118px;
+  padding: 11px 14px 12px;
+  opacity: 0;
+  visibility: hidden;
+  scale: 0.96;
+  transition: opacity 0.5s ease, scale 0.5s ease, visibility 0s linear 0.5s, box-shadow 0.3s;
+}
+.hud[data-mode='car'] .hud-speedo,
+.hud.surging .hud-speedo {
+  opacity: 1;
+  visibility: visible;
+  scale: 1;
+  transition: opacity 0.2s ease, scale 0.2s ease, visibility 0s, box-shadow 0.3s;
+}
+.hud-surge-i {
+  display: none;
+  width: 13px;
+  height: 13px;
+  align-self: center;
+  color: var(--surge-ink);
+}
+/* on foot the speedometer only ever shows for Surge: electric blue instead of the car styling */
+.hud:not([data-mode='car']) .hud-speedo {
+  box-shadow: var(--shadow), inset 0 0 0 1px color-mix(in srgb, var(--surge-c) 70%, transparent),
+    0 0 calc(6px + 22px * var(--surge, 0)) -2px color-mix(in srgb, var(--surge-c) 65%, transparent);
+}
+.hud:not([data-mode='car']) .hud-surge-i {
+  display: block;
+}
+.hud-surge-i svg {
+  width: 100%;
+  height: 100%;
+}
+.hud:not([data-mode='car']) .hud-kmh {
+  color: var(--surge-num);
+}
+.hud:not([data-mode='car']) .hud-speedo .hud-kicker {
+  color: var(--surge-ink);
+}
+.hud:not([data-mode='car']) .hud-gauge i {
+  background: var(--surge-c);
+  box-shadow: 0 0 8px var(--surge-c);
+}
+.hud-speedo-n {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.hud-kmh {
+  font: 600 32px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.hud-speedo .hud-kicker {
+  font-size: 10px;
+}
+.hud-gauge {
+  position: relative;
+  display: block;
+  height: 5px;
+  margin-top: 9px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.hud-gauge i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform 0.12s linear;
+}
+.hud-gauge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--card-solid) calc(10% - 1px) 10%);
+  opacity: 0.8;
+}
+
+/* ---------------------------------------------------------------- prompt (bottom centre) */
+
+.hud-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hud-bottom) + 22px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100% - var(--gap) * 2 - var(--map-size) * 2 - 24px));
+  padding: 7px 15px 7px 7px;
+  font: 500 14px/1.25 var(--sans);
+  animation: hud-rise 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hud-prompt.no-key {
+  padding-left: 15px;
+}
+.hud-prompt kbd {
+  min-width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--card-solid);
+  font-size: 12px;
+}
+.hud-prompt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes hud-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+
+/* ---------------------------------------------------------------- controls help (bottom right) */
+
+.hud-help {
+  position: absolute;
+  right: var(--hud-right);
+  bottom: var(--hud-bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+.hud-help-card {
+  position: relative;
+  width: 232px;
+}
+.hud-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.hud-help-head:hover .hud-kicker {
+  color: var(--ink);
+}
+.hud-help-head svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.hud-help-q {
+  display: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  font: 600 14px/1 var(--mono);
+  color: var(--ink-2);
+}
+.hud-help-q:hover {
+  color: var(--ink);
+}
+/* folded to the "?" chip; hovering or focusing it peeks at the card above it */
+.hud-help.folded .hud-help-card {
+  display: none;
+}
+.hud-help.folded .hud-help-q {
+  display: grid;
+}
+.hud-help.folded:hover .hud-help-card,
+.hud-help.folded:focus-within .hud-help-card {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+}
+.hud-help.folded .hud-help-card::after {
+  /* bridge the gap so the pointer can travel from the chip to the card */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+}
+.hud-help.folded .hud-help-head svg {
+  transform: rotate(180deg);
+}
+.hud-keys {
+  display: none;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0 12px 12px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.hud[data-mode='foot'] .hud-keys-foot,
+.hud[data-mode='car'] .hud-keys-car {
+  display: grid;
+}
+.hud-keys dt {
+  display: flex;
+  gap: 3px;
+}
+.hud-keys dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ---------------------------------------------------------------- missions list */
+
+.hud-missions {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--hud-top) + var(--hud-bar-h));
+  right: var(--hud-right);
+  width: min(var(--panel-w), calc(100% - var(--gap) * 2));
+  max-height: calc(100% - var(--hud-top) - var(--hud-bar-h) - var(--hud-bottom));
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  overflow: hidden;
+  animation: hud-pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes hud-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.hud-missions-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--rule);
+  flex: none;
+}
+.hud-missions-count {
+  font: 500 11px/1 var(--mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.hud-x {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.hud-x:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.hud-x svg {
+  width: 15px;
+  height: 15px;
+}
+.hud-mlist {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.hud-mlist h3 {
+  margin: 12px 10px 4px;
+  font: 500 10px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hud-mrow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  padding: 9px 10px 10px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background 0.15s;
+}
+.hud-mrow:hover,
+.hud-mrow:focus-visible {
+  background: var(--card-2);
+}
+.hud-mrow.active {
+  background: var(--accent-soft);
+}
+.hud-mrow-k {
+  display: block;
+  font: 500 10px/1.2 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hud-mrow-t {
+  display: block;
+  margin-top: 3px;
+  font: 400 21px/1.08 var(--serif);
+  letter-spacing: -0.005em;
+}
+.hud-mrow.done .hud-mrow-t {
+  color: var(--ink-2);
+}
+.hud-mrow-s {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.hud-mrow-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 10.5px/1 var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hud-mrow-st svg {
+  width: 13px;
+  height: 13px;
+}
+.hud-mrow.active .hud-mrow-st {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--hud-on-accent);
+}
+.hud-missions-foot {
+  display: flex;
+  gap: 12px;
+  padding: 9px 18px 11px;
+  border-top: 1px solid var(--rule);
+  font: 500 10.5px/1 var(--mono);
+  color: var(--muted);
+  flex: none;
+}
+.hud-missions-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ---------------------------------------------------------------- touch controls */
+
+.hud-touch {
+  display: none;
+}
+.hud[data-touch] .hud-touch {
+  display: block;
+}
+.hud-zone {
+  /* the stick floats wherever a thumb lands in the left half (below the map and tracker) */
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-stack, 160px) + 10px);
+  bottom: 0;
+  width: 50%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.hud-stick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--card-solid) 38%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 18%, transparent), 0 8px 24px -10px rgba(16, 24, 40, 0.35);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0.55;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.hud-stick.on {
+  opacity: 1;
+}
+.hud-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border-radius: 50%;
+  background: var(--card-solid);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--rule);
+}
+.hud-stick-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 0 2px var(--card-solid), 0 0 8px var(--card-solid);
+  white-space: nowrap;
+  transition: opacity 0.3s;
+}
+.hud-stick.used .hud-stick-hint {
+  opacity: 0;
+}
+
+.hud-pad {
+  position: absolute;
+  right: var(--hud-right);
+  bottom: var(--hud-bottom);
+  width: 196px;
+  height: 176px;
+}
+.hud-tb {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--rule);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
+  color: var(--ink);
+  touch-action: none;
+  transition: transform 0.12s, background 0.12s, color 0.12s, box-shadow 0.2s;
+}
+.hud-tb svg {
+  width: 20px;
+  height: 20px;
+}
+.hud-tb span {
+  font: 600 9px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.hud-tb.down {
+  transform: scale(0.93);
+  background: var(--accent);
+  color: var(--hud-on-accent);
+}
+.hud-tb[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--accent);
+}
+.hud:not([data-mode='car']) .hud-tb[data-act='run'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--surge-c) 16%, var(--card));
+  color: var(--surge-ink);
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--surge-c), 0 0 16px -2px color-mix(in srgb, var(--surge-c) 70%, transparent);
+}
+.hud-tb[data-act='use'] {
+  right: 4px;
+  bottom: 4px;
+  width: 76px;
+  height: 76px;
+}
+.hud-tb[data-act='use'] svg {
+  width: 24px;
+  height: 24px;
+}
+.hud-tb[data-act='use'].ready {
+  box-shadow: var(--shadow), inset 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft);
+  animation: hud-ready 1.6s ease-in-out infinite;
+}
+@keyframes hud-ready {
+  50% {
+    box-shadow: var(--shadow), inset 0 0 0 2px var(--accent), 0 0 0 10px transparent;
+  }
+}
+.hud-tb[data-act='jump'] {
+  right: 92px;
+  bottom: 2px;
+  width: 62px;
+  height: 62px;
+}
+.hud-tb[data-act='run'] {
+  right: 12px;
+  bottom: 92px;
+  width: 56px;
+  height: 56px;
+}
+.hud-tb[data-act='horn'] {
+  right: 82px;
+  bottom: 80px;
+  width: 48px;
+  height: 48px;
+}
+.hud-tb[data-act='horn'] svg {
+  width: 17px;
+  height: 17px;
+}
+.hud-tb .hud-car,
+.hud[data-mode='car'] .hud-tb .hud-foot {
+  display: none;
+}
+.hud[data-mode='car'] .hud-tb .hud-car {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- touch layout: map moves up out of the thumb's way */
+
+.hud[data-touch] {
+  --map-size: 112px;
+  --hud-bar-h: 38px;
+}
+.hud[data-touch] .hud-map {
+  top: calc(var(--hud-top) + var(--hud-bar-h));
+  bottom: auto;
+}
+.hud[data-touch] .hud-map-mode {
+  top: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+}
+.hud[data-touch] .hud-speedo {
+  left: calc(var(--hud-left) + var(--map-size) / 2);
+  top: calc(var(--hud-top) + var(--hud-bar-h) + var(--map-size) - 14px);
+  bottom: auto;
+  transform: translateX(-50%);
+  min-width: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+.hud[data-touch] .hud-speedo-n {
+  gap: 4px;
+}
+.hud[data-touch] .hud-kmh {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.hud[data-touch] .hud-speedo .hud-kicker {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+}
+.hud[data-touch] .hud-gauge,
+.hud[data-touch] .hud-help,
+.hud[data-touch] .hud-missions-foot,
+.hud[data-touch] kbd:not(.hud-word) {
+  display: none;
+}
+.hud-prompt kbd.hud-word {
+  padding: 0 9px;
+  font: 600 10.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hud[data-touch] .hud-prompt:has(.hud-word) {
+  padding-left: 7px;
+}
+.hud[data-touch] .hud-tracker {
+  left: auto;
+  width: min(var(--track-w), calc(100% - var(--hud-left) - var(--hud-right) - var(--map-size) - 10px));
+}
+.hud[data-touch] .hud-prompt {
+  bottom: calc(var(--hud-bottom) + 190px);
+  max-width: calc(100% - var(--gap) * 2);
+  padding-left: 15px;
+}
+.hud[data-touch] .hud-toasts {
+  top: calc(var(--hud-stack, 180px) + 8px);
+}
+
+/* the detail sheet (phones) covers the bottom: get out of its way */
+#app.sheet-open .hud-touch,
+#app.sheet-open .hud-prompt,
+.hud.reading[data-touch] .hud-touch,
+.hud.reading[data-touch] .hud-prompt {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 1060px) {
+  .hud {
+    --map-size: 176px;
+  }
+}
+
+@media (max-width: 900px) {
+  .hud {
+    --hud-bar-h: 38px; /* the link bar becomes a full-width strip */
+  }
+  /* the map is bottom-left here, so toasts take the free corner under the link bar */
+  .hud:not([data-touch]) .hud-toasts {
+    top: calc(var(--hud-top) + var(--hud-bar-h));
+    left: var(--hud-left);
+    transform: none;
+    width: min(380px, calc(100% - var(--track-w) - var(--gap) * 3));
+    align-items: flex-start;
+  }
+  .hud-toast:nth-child(n + 3) {
+    display: none;
+  }
+  .hud:not([data-touch]) .hud-help {
+    display: none;
+  }
+  .hud-missions {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: min(72%, 620px);
+    border-radius: 18px 18px 0 0;
+    background: var(--card-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation-name: hud-sheet;
+  }
+  @keyframes hud-sheet {
+    from {
+      transform: translateY(40px);
+      opacity: 0;
+    }
+  }
+  .hud-missions-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .hud {
+    --map-size: 104px;
+  }
+  .hud:not([data-touch]) .hud-tracker {
+    left: var(--hud-left);
+    width: auto;
+  }
+  .hud:not([data-touch]) .hud-toasts {
+    top: calc(var(--hud-stack, 180px) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - var(--gap) * 2);
+    align-items: center;
+  }
+  /* beside the phone minimap: [kind ... distance] / [title] / [skip ... buttons] / [progress] */
+  .hud-tracker {
+    grid-template-areas:
+      'kind dist'
+      'title title'
+      'actions actions'
+      'prog prog';
+    padding: 9px 9px 9px 12px;
+  }
+  .hud-tracker.has-m::before {
+    top: 11px;
+    height: 30px;
+  }
+  .hud .hud-kicker {
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+  .hud-dist {
+    font-size: 11.5px;
+    padding-right: 2px;
+  }
+  .hud-m-title {
+    font-size: 20px;
+  }
+  .hud-tracker:not(.has-m) .hud-m-title {
+    font-size: 16px;
+  }
+  .hud-actions {
+    justify-self: stretch;
+    margin-top: 7px;
+  }
+  .hud-skip {
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 30px;
+  }
+  .hud-ib {
+    width: 32px;
+    height: 30px;
+  }
+  .hud-tracker:not(.has-m) .hud-missions-btn {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .hud-prog {
+    gap: 7px;
+  }
+  .hud-pips {
+    flex-wrap: nowrap;
+    gap: 2px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .hud-pips i {
+    flex: none;
+    width: 5px;
+    height: 5px;
+  }
+  .hud-toast-t.serif {
+    font-size: 19px;
+  }
+  .hud-toast:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* landscape phones: little height, so tighten everything vertically */
+@media (max-height: 500px) {
+  .hud[data-touch] {
+    --map-size: 92px;
+  }
+  .hud[data-touch] .hud-tracker {
+    width: min(300px, calc(100% - var(--hud-left) - var(--hud-right) - var(--map-size) - 10px));
+  }
+  .hud[data-touch] .hud-prog {
+    display: none;
+  }
+  .hud[data-touch] .hud-prompt {
+    bottom: calc(var(--hud-bottom) + 6px);
+    max-width: calc(100% - 55% - 210px);
+    min-width: 0;
+  }
+  .hud[data-touch] .hud-toasts {
+    /* in the gap between the minimap and the tracker */
+    top: calc(var(--hud-top) + var(--hud-bar-h));
+    left: calc(var(--hud-left) + var(--map-size) + 12px);
+    right: calc(var(--hud-right) + min(300px, 100% - var(--hud-left) - var(--hud-right) - var(--map-size) - 10px) + 12px);
+    width: auto;
+    transform: none;
+  }
+  .hud[data-touch] .hud-toast:nth-child(n + 2) {
+    display: none; /* one at a time: a stack would reach the middle of the screen */
+  }
+  .hud[data-touch] .hud-pad {
+    transform: scale(0.86);
+    transform-origin: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-toast,
+  .hud-toast.in,
+  .hud-toast.out,
+  .hud-missions {
+    transform: none;
+    animation: none;
+  }
+  .hud-prompt {
+    animation: none;
+  }
+  .hud-tb[data-act='use'].ready {
+    animation: none;
+  }
+}

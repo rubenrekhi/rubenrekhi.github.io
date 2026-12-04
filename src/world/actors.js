@@ -20,7 +20,7 @@ import {
   DynamicDrawUsage,
   Color,
 } from 'three';
-import { road, POND, ISLAND } from './layout.js';
+import { road, POND, ISLAND, ROAD_W, SIDEWALK } from './layout.js';
 import { WATER_Y } from './terrain.js';
 import { U } from './materials.js';
 
@@ -88,6 +88,7 @@ export class Ruben {
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.09;
     g.add(blob);
+    this.blob = blob;
 
     // floating "you are here" marker
     const marker = (this.marker = new Mesh(new OctahedronGeometry(0.42, 0), new MeshBasicMaterial({ color: '#4f86ff' })));
@@ -104,6 +105,8 @@ export class Ruben {
     this.v = 0;
     this.phase = 0;
     this.facing = 0;
+    this.manual = false; // the game drives him (pose) instead of the timeline (update)
+    this.wave = 0;
     this.pos = new Vector3();
     this.tan = new Vector3();
   }
@@ -127,8 +130,8 @@ export class Ruben {
     let d = want - this.facing;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     if (speed > 0.05) this.facing += d * Math.min(1, dt * 10);
-    // keep to the right-hand side of the road, like a pedestrian
-    const side = 0.9 * dir;
+    // walk on the right-hand sidewalk, like a pedestrian
+    const side = (ROAD_W / 2 + SIDEWALK * 0.5) * dir;
     this.group.position.set(this.pos.x + this.tan.z * side, 0.05, this.pos.z - this.tan.x * side);
     this.group.rotation.y = this.facing;
 
@@ -144,6 +147,67 @@ export class Ruben {
     this.marker.rotation.y = time * 1.4;
     this.beanie.visible = this.scarf.visible = winter;
     return this.s;
+  }
+
+  /** Hand Ruben to the game (true) or back to the timeline road (false). Game scale is life-size. */
+  setManual(on) {
+    this.manual = on;
+    this.marker.visible = !on;
+    this.body.scale.setScalar(on ? 0.82 : 1.5);
+    this.body.rotation.set(0, 0, 0);
+    this.blob.scale.setScalar(on ? 0.55 : 1);
+    this.group.visible = true;
+    this.wave = 0;
+    this.armR.rotation.z = 0;
+  }
+
+  /** Manual control: put Ruben at (x, y, z) facing `facing`, animated for `speed` m/s. */
+  pose(dt, x, y, z, facing, speed, time, { air = false, winter = false, wade = false, ground = y, squash = 0, lean = 0, tilt = 0, flip = 0 } = {}) {
+    this.group.position.set(x, y + 0.05, z);
+    // squash on landing, stretch while rising; lean into turns and forward with speed
+    const base = 0.82;
+    this.body.scale.set(base * (1 + squash * 0.45), base * (1 - squash), base * (1 + squash * 0.45));
+    this.body.rotation.z = lean;
+    this.body.rotation.x = tilt;
+    this.blob.position.y = ground - y + 0.04; // the shadow stays on the ground while jumping
+    this.blob.visible = !wade;
+    let d = facing - this.facing;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.facing += d * Math.min(1, dt * 14);
+    this.group.rotation.y = this.facing;
+    const stride = air ? 0 : Math.min(1, speed / 4.5);
+    const before = Math.floor(this.phase / Math.PI);
+    this.phase += dt * (3 + Math.min(13, speed * 1.5));
+    const step = !air && stride > 0.3 && Math.floor(this.phase / Math.PI) !== before;
+    const sw = Math.sin(this.phase) * 0.8 * stride;
+    if (air) {
+      this.legL.rotation.x = 0.55;
+      this.legR.rotation.x = -0.35;
+      this.armL.rotation.x = -0.9;
+      this.armR.rotation.x = -0.9;
+    } else {
+      this.legL.rotation.x = sw;
+      this.legR.rotation.x = -sw;
+      this.armL.rotation.x = -sw * 0.9;
+      this.armR.rotation.x = sw * 0.9;
+    }
+    if (this.wave > 0) {
+      this.wave -= dt;
+      this.armR.rotation.x = 0;
+      this.armR.rotation.z = 2.7 + Math.sin(time * 14) * 0.35;
+    } else this.armR.rotation.z = 0;
+    this.body.position.y = air ? 0 : Math.abs(Math.cos(this.phase)) * 0.09 * stride;
+    this.body.position.z = 0;
+    if (flip > 0) {
+      // a forward flip about the hips (double jump)
+      const th = flip * Math.PI * 2;
+      const h = 0.85;
+      this.body.rotation.x = tilt + th;
+      this.body.position.y += h - h * Math.cos(th);
+      this.body.position.z = -h * Math.sin(th);
+    }
+    this.beanie.visible = this.scarf.visible = winter;
+    return step; // a foot just landed (footstep sound)
   }
 }
 
@@ -176,17 +240,27 @@ export class Geese {
       g.add(bk);
       g.scale.setScalar(1.25);
       this.group.add(g);
-      this.birds.push({ g, r: 2.2 + i * 1.6, w: 0.11 + i * 0.035, ph: i * 2.1 });
+      this.birds.push({ g, r: 2.2 + i * 1.6, w: 0.11 + i * 0.035, ph: i * 2.1, a: i * 2.1 });
     }
+    this.scared = 0;
     scene.add(this.group);
+  }
+
+  /** Startle the geese: they paddle off fast and wide for a few seconds. */
+  scatter(s = 4) {
+    this.scared = Math.max(this.scared, s);
   }
 
   update(dt, time) {
     const ice = U.uFreeze.value > 0.5;
+    const fright = Math.min(1, this.scared);
+    this.scared = Math.max(0, this.scared - dt);
     for (const b of this.birds) {
-      const a = b.ph + time * b.w * (ice ? 0.6 : 1);
-      const x = POND.x + Math.cos(a) * b.r;
-      const z = POND.z + Math.sin(a) * b.r * 0.8;
+      b.a += dt * b.w * (ice ? 0.6 : 1) * (1 + fright * 9);
+      const a = b.a;
+      const rr = b.r * (1 + fright * 0.45);
+      const x = POND.x + Math.cos(a) * rr;
+      const z = POND.z + Math.sin(a) * rr * 0.8;
       b.g.position.set(x, WATER_Y - 0.1 + (ice ? 0.12 : Math.sin(time * 2 + b.ph) * 0.03), z);
       b.g.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a) * 0.8) + Math.PI;
     }
@@ -325,7 +399,7 @@ export class Townsfolk {
       p.walk += dt * (3 + speed * 5);
       road.pointAt(s, pos);
       road.tangentAt(s, tan);
-      const lat = 1.65 * p.side;
+      const lat = (ROAD_W / 2 + SIDEWALK * (0.3 + 0.4 * ((i * 0.37) % 1))) * p.side;
       const x = pos.x + tan.z * lat;
       const z = pos.z - tan.x * lat;
       const heading = Math.atan2(tan.x * dir, tan.z * dir);

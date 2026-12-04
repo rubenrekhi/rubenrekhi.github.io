@@ -78,9 +78,9 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   ok(await page.$eval('.pane-detail', (d) => d.hidden), 'back button returns to index');
 
   // project dot click
-  await page.click('.dot[data-select="zeus"]');
+  await page.click('.dot[data-select="sevino"]');
   await page.waitForTimeout(200);
-  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id)) === 'zeus', 'project tick opens Zeus');
+  ok((await page.$eval('.pane-detail .detail', (d) => d.dataset.id)) === 'sevino', 'project tick opens Sevino');
   await page.keyboard.press('Escape');
 
   // a label in the scene
@@ -189,8 +189,7 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   await page.touchscreen.tap(nowBox.x + nowBox.width / 2, nowBox.y + nowBox.height / 2);
   await page.waitForTimeout(800);
   ok(!page.url().includes('/blog/') && (await page.$eval('.head', (h) => h.getAttribute('aria-valuetext'))) === 'Dec 2026', 'tapping "now" goes to now');
-  await page.tap('.id-toggle');
-  ok(await page.$eval('#identity', (p) => p.classList.contains('expanded')), 'identity expands');
+  ok((await page.$$eval('#topbar .topnav a', (a) => a.length)) >= 5, 'top bar shows the links');
   ok((await page.$eval('#panel', (p) => getComputedStyle(p).visibility)) === 'hidden', 'closed sheet is hidden from focus and screen readers');
   // tabbing through the page never scrolls the fixed shell
   for (let i = 0; i < 14; i++) await page.keyboard.press('Tab');
@@ -227,13 +226,13 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   ok(!/planned/.test(await page.$eval('.cap-date', (d) => d.textContent)), 'date pill does not say planned');
   // keyboard: Enter on a row focuses the detail; Escape returns to the row
   await page.keyboard.press('Escape');
-  await page.focus('.pane-index [data-select="zeus"]');
+  await page.focus('.pane-index [data-select="sevino"]');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   ok(await page.evaluate(() => document.activeElement?.classList.contains('d-title')), 'opening a row moves focus to the detail title');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  ok(await page.evaluate(() => document.activeElement?.dataset.select === 'zeus'), 'Escape returns focus to the row');
+  ok(await page.evaluate(() => document.activeElement?.dataset.select === 'sevino'), 'Escape returns focus to the row');
   // a pending "watch it being built" is cancelled by moving time
   await page.click('.pane-index [data-select="jenna"]');
   await page.click('[data-travel="jenna"]');

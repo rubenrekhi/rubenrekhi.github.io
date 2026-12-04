@@ -1,6 +1,6 @@
 // Hydrates the pre-rendered interface and wires it to the 3D city (loaded as a separate chunk).
 import './styles.css';
-import { renderDetail, findItem, renderPostRows, renderPostMarker } from './ui/render.js';
+import { renderDetail, findItem, renderPostRows, renderPostMarker, ACCENT } from './ui/render.js';
 import { landmarks, captions, writing, toYear, yearToLabel, NOW, T0, T1 } from './content.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -28,8 +28,7 @@ const el = {
   app: $('#app'),
   canvas: $('#scene'),
   labels: $('#labels'),
-  identity: $('#identity'),
-  idToggle: $('.id-toggle'),
+  topbar: $('#topbar'),
   panel: $('#panel'),
   back: $('.back'),
   close: $('.close'),
@@ -48,6 +47,7 @@ const el = {
   bubble: $('.bubble'),
   capLive: $('#cap-live'),
   indexBtn: $('[data-act="index"]'),
+  playGame: $('#play-game'),
 };
 
 // ---------------------------------------------------------------- capability check
@@ -93,6 +93,8 @@ function boot() {
   let touched = false; // the visitor used the timeline or index before the world finished loading
   let pendingPlay = false;
   let sheetOpener = null;
+  let game = null; // the playable city (loaded on first Play)
+  let gameLoading = null;
 
   const pct = (x) => ((x - T0) / (T1 - T0)) * 100;
   const isMobile = () => mobileMQ.matches;
@@ -257,7 +259,7 @@ function boot() {
     if (open && !was) sheetOpener = document.activeElement;
     el.panel.classList.toggle('open', open);
     el.app.classList.toggle('sheet-open', open);
-    el.identity.inert = m && open; // slid away under the open sheet
+    el.topbar.inert = m && open; // slid away under the open sheet
     el.timeline.inert = el.caption.inert = m && open; // covered by the sheet
     el.indexBtn.setAttribute('aria-expanded', String(m && open));
     if (m && open && focus) (el.back.hidden ? el.close : el.back).focus({ preventScroll: true });
@@ -270,6 +272,12 @@ function boot() {
   }
 
   function select(id, { from = 'ui', fly = true, history = true } = {}) {
+    const inGame = !!game?.active;
+    if (inGame) {
+      // while playing, the panel only shows the story being read; the camera stays with the player
+      fly = false;
+      history = false;
+    }
     if (id && pendingPlay) queuePlay(false);
     const it = id ? byId.get(id) || findItem(id) : null;
     if (!it) id = null;
@@ -289,7 +297,12 @@ function boot() {
       el.back.hidden = true;
       world?.select(null);
       if (history) setHash('');
-      if (isMobile() && from !== 'ui-index') openSheet(false);
+      if (inGame) {
+        el.app.classList.remove('reading');
+        openSheet(false);
+        game.readClosed();
+        requestAnimationFrame(updateInsets);
+      } else if (isMobile() && from !== 'ui-index') openSheet(false);
       return;
     }
     if (intro) endIntro();
@@ -305,7 +318,7 @@ function boot() {
     const li = byId.get(id);
     if (world && li) {
       // make sure it exists at the current time: if not, move time forward and watch it grow
-      if (t < li.appear) {
+      if (t < li.appear && !inGame) {
         if (playing) pause();
         landOn(li);
       }
@@ -387,13 +400,7 @@ function boot() {
     if (selected) select(null, { from: 'ui-index' });
     openSheet(false);
   });
-  for (const row of $$('.links')) row.addEventListener('focusin', (e) => e.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
-  el.idToggle.addEventListener('click', () => {
-    const open = !el.identity.classList.contains('expanded');
-    el.identity.classList.toggle('expanded', open);
-    el.idToggle.setAttribute('aria-expanded', String(open));
-    updateInsets();
-  });
+  for (const row of $$('.links, .topnav')) row.addEventListener('focusin', (e) => e.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 
   // ---------- events: timeline ----------
   const trackT = (clientX) => {
@@ -604,7 +611,7 @@ function boot() {
     world?.setTimeOfDay(name, immediate);
   }
   for (const b of todButtons) b.addEventListener('click', () => setTod(b.dataset.tod));
-  setTod(root.dataset.tod || 'day', true);
+  setTod(root.dataset.tod || 'dusk', true);
 
   $('[data-act="overview"]').addEventListener('click', () => {
     if (intro) endIntro();
@@ -638,11 +645,70 @@ function boot() {
       else if (intro || playing) endIntro({ jump: true });
       return;
     }
-    if (e.key === ' ' && (tag === 'body' || e.target === el.head || e.target === el.canvas)) {
+    if (!game?.active && !e.repeat && (tag === 'body' || e.target === el.canvas) && /^(Key[WASD]|Space|Enter|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
       e.preventDefault();
-      el.play.click();
+      startGame();
     }
   });
+
+  // ---------- the game ----------
+  async function startGame(mission) {
+    if (!world) {
+      pendingGame = mission || true;
+      return;
+    }
+    let skipTo = false;
+    if (mission && typeof mission === 'object') {
+      skipTo = !!mission.skip;
+      mission = mission.mission;
+    }
+    if (game?.active) return;
+    if (!game) {
+      gameLoading ||= import('./game/game.js').then(({ createGame }) =>
+        createGame(world, {
+          items,
+          reducedMotion,
+          accent: (id) => ACCENT[id] || null,
+          setTod: (name) => setTod(name),
+          getTod: () => root.dataset.tod,
+          onStart: () => {
+            if (intro) endIntro({ jump: true, overview: false });
+            pause();
+            if (selected) select(null, { history: false });
+            openSheet(false);
+            t = T_FULL;
+            world.setTime(T_FULL, { immediate: true, followCam: false });
+            setHash('');
+            el.app.classList.add('game', 'playing');
+            world.vehicles.castShadows = true; // the game redraws shadows every frame
+            requestAnimationFrame(updateInsets);
+          },
+          onStop: () => {
+            el.app.classList.remove('playing', 'reading');
+            world.vehicles.castShadows = false;
+            world.refreshShadows();
+            world.ruben.setManual(true); // he stays off the timeline road: the city is a fixed open world
+            world.ruben.group.visible = false;
+            world.overview(reducedMotion ? 0.01 : 1.6);
+            requestAnimationFrame(updateInsets);
+            el.playGame?.focus({ preventScroll: true });
+          },
+          onRead: (id) => {
+            el.app.classList.add('reading');
+            select(id, { from: 'ui', fly: false, history: false });
+            requestAnimationFrame(updateInsets);
+          },
+          onCloseRead: () => select(null, { from: 'game', history: false }),
+        }),
+      );
+      game = await gameLoading;
+      if (window.__world) window.__game = game;
+    }
+    game.start({ mission: typeof mission === 'string' ? mission : undefined });
+    if (skipTo) game.skip();
+  }
+  let pendingGame = /[?&]play\b/.test(location.search);
+  el.playGame?.addEventListener('click', () => startGame());
 
   addEventListener('hashchange', () => {
     const id = readHash();
@@ -656,7 +722,7 @@ function boot() {
     e.preventDefault();
     location.hash = '';
     history.replaceState(null, '', location.pathname + location.search);
-    $('.mark')?.focus({ preventScroll: true });
+    $('.topnav a')?.focus({ preventScroll: true });
   });
 
   // ---------- view insets: keep the subject centred in the uncovered area ----------
@@ -664,9 +730,23 @@ function boot() {
     if (!world || !el.app.getClientRects().length) return; // the text version is showing instead
     const W = innerWidth;
     const H = innerHeight;
+    if (game?.active || el.app.classList.contains('game')) {
+      // the game (and its title screen): keep Ruben centred in whatever the open story panel leaves uncovered
+      const reading = el.app.classList.contains('reading');
+      const p = el.panel.getBoundingClientRect();
+      const ins = { left: 0, right: 0, top: 0, bottom: 0 };
+      if (reading && p.width && p.height) {
+        if (isMobile()) ins.bottom = Math.min(H * 0.6, H - p.top);
+        else ins.right = W - p.left;
+      }
+      world.setInsets(ins);
+      world.setObstacles([]);
+      return;
+    }
     const tl = el.timeline.getBoundingClientRect();
-    // layout boxes (offset*), not transformed ones: the identity card may be mid-slide
-    const id = { right: el.identity.offsetLeft + el.identity.offsetWidth, bottom: el.identity.offsetTop + el.identity.offsetHeight };
+    // layout boxes (offset*), not transformed ones: the top bar may be mid-slide
+    const nav = $('.topnav', el.topbar);
+    const id = { right: el.topbar.offsetLeft + nav.offsetLeft + nav.offsetWidth, bottom: el.topbar.offsetTop + el.topbar.offsetHeight };
     if (isMobile()) {
       const sheet = el.panel.classList.contains('open') ? el.panel.offsetHeight : 0;
       const bottom = sheet ? sheet : H - tl.top + 36;
@@ -674,16 +754,14 @@ function boot() {
       world.setInsets({ left: 0, right: 0, top: Math.min(top, H * 0.3), bottom: Math.min(bottom, H * 0.72) });
     } else {
       const p = el.panel.getBoundingClientRect();
-      // the identity card covers the left edge of the island when it is tall relative to the view
-      const left = id.bottom > H * 0.38 ? id.right : id.right * 0.5;
-      world.setInsets({ left, right: W - p.left, top: 0, bottom: H - tl.top });
+      world.setInsets({ left: 0, right: W - p.left, top: id.bottom * 0.5, bottom: H - tl.top });
     }
     // labels are not placed half-hidden under the cards
     const box = (n) => {
       const r = n.getBoundingClientRect();
       return [r.left, r.top, r.right, r.bottom];
     };
-    const idBox = [el.identity.offsetLeft, el.identity.offsetTop, id.right, id.bottom];
+    const idBox = [el.topbar.offsetLeft, el.topbar.offsetTop, id.right, id.bottom];
     const obstacles = [box(el.timeline), box($('.tools', el.timeline))];
     if (!(isMobile() && el.panel.classList.contains('open'))) obstacles.push(idBox);
     if (!isMobile()) obstacles.push(box(el.panel));
@@ -719,6 +797,15 @@ function boot() {
   }
 
   function onSelect(id, source) {
+    if (game?.active) {
+      if (id) game.target(id); // clicking a landmark while playing makes it the destination
+      return;
+    }
+    if (el.app.classList.contains('game')) {
+      // title screen: clicking a landmark starts the game with it as the mission
+      if (id && source === 'scene') startGame({ mission: id });
+      return;
+    }
     if (source === 'scene' && !id) {
       if (selected) select(null, { from: 'scene' });
       return;
@@ -738,7 +825,11 @@ function boot() {
   try {
     seen = sessionStorage.getItem('rr-intro') === '1';
   } catch {}
-  const doIntro = !reducedMotion && !deepLink && !seen && hashId !== 'static';
+  // The city is a fixed open world now: fully built, one season, no time-lapse.
+  const doIntro = false;
+  void seen;
+  // the moment everything has been built (future landmarks included)
+  const T_FULL = Math.min(T1 - 1e-3, Math.max(NOW, ...items.map((i) => i.appear || T0)) + 0.06);
 
   renderTime(true);
   if (!doIntro) showCaption(true);
@@ -755,10 +846,24 @@ function boot() {
       onTick,
     });
     if (import.meta.env.DEV || /[?&]debug\b/.test(location.search)) window.__world = world;
-    world.setTimeOfDay(root.dataset.tod || 'day', true);
+    world.setSeasonOverride(world.seasonAt(2026.62)); // late summer, always
+    el.app.classList.add('game');
+    // the title screen's shadow map is static (redrawn only on changes), so moving cars cast none there
+    world.vehicles.castShadows = false;
+    world.setTimeOfDay(root.dataset.tod || 'dusk', true);
     if (labelsBtn.getAttribute('aria-pressed') === 'false') world.setLabels(false);
     updateInsets();
-    if (doIntro && !touched && !selected) {
+    if (true) {
+      // the open world: everything built, the camera slowly circling until they press Play
+      t = T_FULL;
+      world.setTime(T_FULL, { immediate: true, followCam: false });
+      world.ruben.setManual(true);
+      world.ruben.group.visible = false;
+      world.overview(0.01);
+      renderTime(true);
+      const h = readHash();
+      if (known(h) && byId.has(h)) pendingGame = { mission: h, skip: true };
+    } else if (doIntro && !touched && !selected) {
       t = T0;
       world.setTime(T0, { immediate: true, followCam: false });
       renderTime(true);
@@ -794,6 +899,7 @@ function boot() {
       else updateNowButton();
     }
     requestAnimationFrame(() => root.classList.add('ready'));
+    if (pendingGame) startGame(pendingGame);
   };
 
   // Pick up posts published on the blog after this site was last built (same-origin Atom feed).

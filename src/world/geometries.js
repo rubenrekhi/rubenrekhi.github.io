@@ -74,6 +74,91 @@ function pyramidGeometry() {
   return prism(v, t);
 }
 
+// A row of n window panes along X (thin boxes with no back face) filling the unit cube, so one
+// instance glazes a whole storey of a facade: size [facadeWidth, windowHeight, depth].
+// gap: space between panes relative to pane width (small = ribbon glazing, ~1 = punched windows).
+function panesGeometry(n = 4, gap = 0.15) {
+  const pw = 1 / (n + gap * (n - 1));
+  const pos = [];
+  const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const y0 = -0.5;
+  const y1 = 0.5;
+  const z0 = -0.5;
+  const z1 = 0.5;
+  for (let i = 0; i < n; i++) {
+    const x0 = -0.5 + i * pw * (1 + gap);
+    const x1 = x0 + pw;
+    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); // front
+    quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); // top
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]); // bottom
+    quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]); // left
+    quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); // right
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A window surround, front +z, back (wall side) at z = -0.5: two jambs and a head that stand
+// half the depth proud of the wall, and a sill across the full width and depth. The opening is
+// x ±0.36, y -0.44..0.44, so glass of size [w, h] needs a frame of [w / 0.72, h / 0.88, depth].
+function frameGeometry() {
+  const pos = [];
+  const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  // a box without its back face
+  const part = (x0, x1, y0, y1, z0, z1) => {
+    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); // front
+    quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); // top
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]); // bottom
+    quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]); // left
+    quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); // right
+  };
+  part(-0.5, 0.5, -0.5, -0.44, -0.5, 0.5); // sill
+  part(-0.44, -0.36, -0.44, 0.5, -0.5, 0.0); // left jamb
+  part(0.36, 0.44, -0.44, 0.5, -0.5, 0.0); // right jamb
+  part(-0.36, 0.36, 0.42, 0.5, -0.5, 0.0); // head
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// A hollow cylinder (basin wall, planter rim, kerb ring): outer radius 0.5, inner radius
+// 0.5 * k, y -0.5..0.5, with smooth walls and a flat top; open at the bottom and in the middle.
+function ringGeometry(k = 0.85, seg = 24) {
+  const pos = [];
+  const nor = [];
+  const ri = 0.5 * k;
+  const ro = 0.5;
+  const v = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+  const tri = (p, n) => { for (let i = 0; i < 3; i++) { pos.push(...p[i]); nor.push(...n[i]); } };
+  for (let i = 0; i < seg; i++) {
+    const a0 = (i / seg) * Math.PI * 2;
+    const a1 = ((i + 1) / seg) * Math.PI * 2;
+    const n0 = [Math.cos(a0), 0, Math.sin(a0)];
+    const n1 = [Math.cos(a1), 0, Math.sin(a1)];
+    const m0 = n0.map((c) => -c);
+    const m1 = n1.map((c) => -c);
+    const up = [0, 1, 0];
+    // outer wall (faces out)
+    tri([v(ro, a0, -0.5), v(ro, a0, 0.5), v(ro, a1, 0.5)], [n0, n0, n1]);
+    tri([v(ro, a0, -0.5), v(ro, a1, 0.5), v(ro, a1, -0.5)], [n0, n1, n1]);
+    // inner wall (faces in)
+    tri([v(ri, a0, -0.5), v(ri, a1, 0.5), v(ri, a0, 0.5)], [m0, m1, m0]);
+    tri([v(ri, a0, -0.5), v(ri, a1, -0.5), v(ri, a1, 0.5)], [m0, m1, m1]);
+    // top annulus
+    tri([v(ri, a0, 0.5), v(ro, a1, 0.5), v(ro, a0, 0.5)], [up, up, up]);
+    tri([v(ri, a0, 0.5), v(ri, a1, 0.5), v(ro, a1, 0.5)], [up, up, up]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
 const makers = {
   box: () => new BoxGeometry(1, 1, 1),
   cyl: (s = 16) => new CylinderGeometry(0.5, 0.5, 1, s, 1),
@@ -88,6 +173,10 @@ const makers = {
   roof: () => roofGeometry(),
   wedge: () => wedgeGeometry(),
   pyramid: () => pyramidGeometry(),
+  // panes:N → N ribbon panes; panes:1NN → NN punched windows (wide gaps).
+  frame: () => frameGeometry(),
+  ring: (a = 85) => ringGeometry(a / 100),
+  panes: (a = 4) => panesGeometry(a % 100 || 4, a >= 100 ? 0.9 : 0.15),
 };
 
 const cache = new Map();

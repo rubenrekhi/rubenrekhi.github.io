@@ -21,13 +21,18 @@ import {
   Ray,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { U } from './materials.js';
+import { U, applyGroundTextures } from './materials.js';
 import { Environment, seasonAt } from './environment.js';
 import { PrimSystem } from './prims.js';
 import { MODELS } from './models/index.js';
 import { P as PAL } from './models/palette.js';
-import { PLACES, FOOT, road, buildTimeMap, S_NOW } from './layout.js';
-import { buildTerrain } from './terrain.js';
+import { PLACES, FOOT, road, buildTimeMap, S_NOW, HW, HD, STREETS } from './layout.js';
+import { buildTerrain, heightAt } from './terrain.js';
+import { buildCity } from './city.js';
+import { buildCityAssets, lampSpots } from './city-assets.js';
+import { Vehicles } from './vehicles.js';
+import { createPost } from './post.js';
+import { colliders } from './colliders.js';
 import { treesDef, roadFurniture } from './decor.js';
 import { Ruben, Geese, Clouds, Townsfolk } from './actors.js';
 import { NOW, T0, T1 } from '../content.js';
@@ -56,8 +61,8 @@ export function detectWebGL() {
 export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover, onTick }) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(innerWidth, innerHeight) < 700;
-  const dprMax = Math.min(window.devicePixelRatio || 1, coarse ? 2 : 2);
-  let dpr = Math.min(dprMax, coarse ? 1.5 : 1.75);
+  const dprMax = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+  let dpr = Math.min(dprMax, coarse ? 1.25 : 1.75); // phones: real textures + HDRI cost fill rate
 
   const renderer = new WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', alpha: false });
   renderer.setPixelRatio(dpr);
@@ -69,8 +74,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(30, 1, 1, 1200);
-  const env = new Environment(scene, renderer, { shadowSize: small || coarse ? 2048 : 4096, extent: 56 });
+  const camera = new PerspectiveCamera(30, 1, 0.5, 2400);
+  const env = new Environment(scene, renderer, { shadowSize: small || coarse ? 2048 : 4096, extent: Math.ceil(Math.hypot(HW, HD) * 0.92) });
 
   // give the main thread back between the expensive build steps (input stays responsive)
   const yieldNow = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
@@ -90,12 +95,31 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry, presence: 0 });
   }
   await yieldNow();
+  // landmark footprints are solid (the graduation gate only at its two posts, so you can walk through)
+  for (const it of items) {
+    const pl = PLACES[it.id];
+    if (!pl) continue;
+    if (it.id === 'graduation') {
+      for (const side of [-1, 1]) {
+        const ox = Math.cos(pl.ry) * side * pl.w * 0.42;
+        const oz = -Math.sin(pl.ry) * side * pl.w * 0.42;
+        colliders.addCircle(pl.x + ox, pl.z + oz, 0.9, { h: pl.h, kind: 'landmark', id: it.id });
+      }
+    } else colliders.addBox(pl.x, pl.z, pl.w * 0.92, pl.d * 0.92, pl.ry, { h: pl.h, kind: 'landmark', id: it.id });
+  }
+  const cityInfo = buildCity(prims);
+  await yieldNow();
   const timeMap = buildTimeMap(items);
   prims.add(treesDef());
   const furniture = roadFurniture(timeMap);
   for (const f of furniture) prims.add({ ...f, presence: 0 });
   await yieldNow();
   prims.finalize();
+  // decor placed real models after buildCity's pass: build them too, light the pools under every
+  // lamp, and put the scanned asphalt / sidewalk / lawn surfaces on the ground
+  buildCityAssets(city);
+  env.setLampPools?.(lampSpots, { height: 5.4 });
+  applyGroundTextures(scene);
   await yieldNow();
 
   // object-space bounds (for oriented selection brackets and label anchors)
@@ -116,7 +140,12 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
-  const folk = new Townsfolk(scene, { count: small ? 10 : 16, sMax: S_NOW });
+  const folk = new Townsfolk(scene, { count: small ? 14 : 24, sMax: S_NOW });
+  const vehicles = new Vehicles(scene, { parking: cityInfo.parking, streets: STREETS, heightAt, colliders, small });
+  const post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
+  /** Per-frame hooks for the game layer: fn(dt, time) runs before the camera update. */
+  const tickHooks = new Set();
+  let cameraOverride = null; // the game's chase camera takes over the view when set
 
   const tmpV = new Vector3();
 
@@ -140,6 +169,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   camera.lookAt(controls.target);
 
   let follow = false; // camera target tracks Ruben
+  let playerPos = null; // { x, z } while the game is running (traffic stops for the player)
+  let seasonOverride = null; // the game picks one curated season instead of following the timeline
   let fly = null;
   let userDragging = false;
   let atOverview = false; // showing the whole city (re-fitted when the free area changes)
@@ -179,7 +210,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
   /** Let the visitor (and the orbit controls' clamp) reach at least the overview distance. */
   function allowZoomOut(R) {
-    controls.maxDistance = Math.max(320, R * 1.05);
+    controls.maxDistance = Math.max(420, R * 1.05);
   }
 
   // Find the camera distance at which the whole city fits inside the area the panels leave free.
@@ -187,7 +218,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const fitCam = new PerspectiveCamera();
   function fitRadius(target, theta, phi, pad = 0.04, pts = null) {
     if (!pts && !fitPts.length) {
-      for (const [x, z] of [[-42, -28], [42, -28], [-42, 31], [42, 31]]) fitPts.push(new Vector3(x, 0, z));
+      for (const [x, z] of [[-HW + 3, -HD + 3], [HW - 3, -HD + 3], [-HW + 3, HD - 3], [HW - 3, HD - 3]]) fitPts.push(new Vector3(x, 0, z));
       for (const id of byId.keys()) {
         const o = prims.objects.get(id);
         if (!o) continue;
@@ -212,7 +243,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       return true;
     };
     let lo = pts ? 8 : 40;
-    let hi = pts ? 420 : 640;
+    let hi = pts ? 420 : 1100;
     for (let i = 0; i < 16; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;
@@ -220,7 +251,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     }
     // the whole city may pull back further on narrow landscape windows; portrait phones keep it
     // larger and let the island's ends run off the sides
-    return Math.min(hi, pts || W < H ? 300 : 460);
+    return Math.min(hi, pts ? 300 : W < H ? 520 : 820);
   }
 
   function focus(id, { duration = 1.3 } = {}) {
@@ -294,6 +325,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     W = Math.max(1, r.width);
     H = Math.max(1, r.height);
     renderer.setSize(W, H, false);
+    post?.setSize(W, H, renderer.getPixelRatio());
     camera.aspect = W / H;
     applyOffset();
   }
@@ -385,13 +417,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
 
   function updateLabels() {
-    const camDist = camera.position.distanceTo(controls.target);
+    const camDist = cameraOverride ? 40 : camera.position.distanceTo(controls.target);
     const showMinor = camDist < 95;
     placed.length = 0;
     for (const r of obstacles) placed.push(r);
     cand.length = 0;
     const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
-    const meVis = labelsOn && mp.z < 1;
+    const meVis = labelsOn && !ruben.manual && mp.z < 1;
     if (meVis !== meShown) {
       meEl.classList.toggle('off', !meVis);
       meShown = meVis;
@@ -653,12 +685,12 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     }
 
     const sTarget = timeMap.tToS(t);
-    const s = ruben.update(dt, sTarget, time, U.uSnow.value > 0.5);
+    const s = ruben.manual ? sTarget : ruben.update(dt, sTarget, time, U.uSnow.value > 0.5);
     terrain.road.uPaved.value = s;
     applyFurniture(s);
 
     // seasons follow the walker so the weather changes as he walks
-    const season = seasonAt(t);
+    const season = seasonOverride || seasonAt(t);
     const grass = env.setSeason(season);
     terrain.terrainMat.userData.grass.value.copy(grass);
     if (Math.abs(season.leaves - lastLeaves) > 0.02 || Math.abs(season.snow - lastSnow) > 0.05) {
@@ -672,6 +704,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
     folk.update(dt, time, s);
+    const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
+    for (const fn of tickHooks) fn(dt, time, vEvents);
     clouds.update(dt);
     clouds.setOpacity(env.isNight ? 0.55 : 0.94);
 
@@ -681,7 +715,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     }
 
     // camera
-    if (fly) {
+    if (cameraOverride) {
+      cameraOverride(dt, camera);
+    } else if (fly) {
       fly.t += dt / fly.dur;
       const k = easeInOut(Math.min(1, fly.t));
       controls.target.lerpVectors(fly.fromT, fly.toT, k);
@@ -707,9 +743,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     }
     // a slow drift when idle on the overview
     const idle = now - lastInteract > 14000 && !playing && !fly && !selectedId && !reducedMotion;
-    controls.autoRotate = idle;
+    controls.autoRotate = idle && !cameraOverride;
     controls.autoRotateSpeed = 0.35;
-    controls.update(dt);
+    if (!cameraOverride) controls.update(dt);
 
     if (pendingMove) {
       setHover(pick(pendingMove.clientX, pendingMove.clientY));
@@ -721,7 +757,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       selBr.material.opacity = 0.65 + Math.sin(selPulse * 4) * 0.3;
     }
 
-    renderer.render(scene, camera);
+    if (post) {
+      post.setNight?.(U.uNight.value);
+      post.render(dt);
+    } else renderer.render(scene, camera);
     updateLabels();
     const md = onTick?.({ t, playing, s }) || '';
     if (md !== meDateText) meDate.textContent = meDateText = md;
@@ -813,11 +852,68 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     },
     timeMap,
     sNow: S_NOW,
+    // ---- game layer ----
+    scene,
+    camera,
+    canvas,
+    controls,
+    env,
+    terrain,
+    ruben,
+    folk,
+    geese,
+    vehicles,
+    colliders,
+    cityInfo,
+    post,
+    get insets() {
+      return insets;
+    },
+    get labelsOn() {
+      return labelsOn;
+    },
+    addTick(fn) {
+      tickHooks.add(fn);
+      return () => tickHooks.delete(fn);
+    },
+    /** fn(dt, camera) drives the camera each frame; null hands it back to the orbit controls. */
+    setCameraOverride(fn) {
+      cameraOverride = fn;
+      controls.enabled = !fn;
+      if (fn) {
+        fly = null;
+        follow = false;
+        atOverview = false;
+      } else {
+        // resume orbiting around whatever the camera is looking at
+        const dir = new Vector3();
+        camera.getWorldDirection(dir);
+        const tgt = camera.position.clone().addScaledVector(dir, Math.max(10, camera.position.y / Math.max(0.2, -dir.y)));
+        tgt.y = 0;
+        controls.target.copy(tgt);
+      }
+    },
+    /** A fixed season (e.g. seasonAt(2026.62) for late summer), or null to follow the timeline. */
+    setSeasonOverride(s) {
+      seasonOverride = s;
+      shadowCountdown = Math.max(shadowCountdown, 1);
+    },
+    seasonAt,
+    setPlayerPos(p) {
+      playerPos = p;
+    },
+    /** Force a shadow-map refresh on the next frame (after the shadow camera moved). */
+    refreshShadows() {
+      shadowCountdown = Math.max(shadowCountdown, 1);
+    },
+    pickLandmark: (x, y) => pick(x, y),
+    project: (v) => project(v),
     debug: { camera, controls, flyTo, scene, prims, folk },
     renderer,
     destroy() {
       running = false;
       ro.disconnect();
+      post?.dispose();
       canvas.removeEventListener('webglcontextrestored', onRestored);
       renderer.dispose();
     },

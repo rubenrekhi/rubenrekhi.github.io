@@ -24,9 +24,6 @@ const arrow = '<svg class="ar" viewBox="0 0 10 10" aria-hidden="true"><path d="M
 // Colours used for timeline bars, matching each landmark's accent.
 export const ACCENT = {
   waterloo: '#e2b23a',
-  sterimax: '#3f9fb0',
-  enova: '#e0813a',
-  squirll: '#b07a4e',
   jenna: '#6a4cb8',
   shopify: '#7fae3e',
   prime: 'var(--prime-accent)',
@@ -34,8 +31,8 @@ export const ACCENT = {
   robinhood: '#b5e000',
 };
 // Text colour on each bar (white unless listed), chosen for at least 4.5:1 contrast.
-export const ACCENT_FG = { sterimax: '#1b1c20', enova: '#1b1c20', squirll: '#1b1c20', shopify: '#1b1c20', robinhood: '#1b1c20', prime: 'var(--prime-fg)' };
-export const SHORT = { prime: 'Prime Intellect', squirll: 'Squirll', sterimax: 'Sterimax', enova: 'Enova', jenna: 'Jenna AI', shopify: 'Shopify', stripe: 'Stripe', robinhood: 'Robinhood' };
+export const ACCENT_FG = { shopify: '#1b1c20', robinhood: '#1b1c20', prime: 'var(--prime-fg)' };
+export const SHORT = { prime: 'Prime Intellect', jenna: 'Jenna AI', shopify: 'Shopify', stripe: 'Stripe', robinhood: 'Robinhood' };
 
 export function renderLinks(cls = 'links') {
   return `<nav class="${cls}" aria-label="Links">${profile.links
@@ -43,22 +40,10 @@ export function renderLinks(cls = 'links') {
     .join('')}</nav>`;
 }
 
-export function renderIdentity() {
-  return `<header id="identity" class="card">
-  <div class="id-row">
-    <a class="mark" href="/" aria-label="Home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2753cf"/><path d="M24.5 46V31.5c0-6.6 4.9-11.5 11.5-11.5h4.5" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-    <span class="kicker">Portfolio · built as a city</span>
-    <button class="id-toggle" type="button" aria-expanded="false" aria-controls="identity-more" title="More">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-  </div>
-  <h1>${esc(profile.name)}</h1>
-  <div id="identity-more">
-    <p class="headline">${esc(profile.headline)}</p>
-    <p class="now">${esc(profile.now)}</p>
-    ${renderLinks()}
-    <p class="hint"><span class="kbd">drag</span> to orbit · <span class="kbd">scrub</span> the timeline · <span class="kbd">click</span> any building</p>
-  </div>
+export function renderTopbar() {
+  return `<header id="topbar">
+  <h1 class="sr">${esc(profile.name)}</h1>
+  ${renderLinks('topnav')}
 </header>`;
 }
 
@@ -231,9 +216,18 @@ export function renderCaption() {
 <div id="osd" aria-hidden="true"></div>`;
 }
 
-/** The whole interactive shell (identity, panel, caption, timeline). */
+/** The start card over the city: one big Play, and the controls. */
+export function renderPlayGame() {
+  return `<div id="start-card">
+  <button id="play-game" type="button" aria-label="Play"><span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg></span><span class="pg-main">Play</span></button>
+  <p class="sc-keys sc-desk" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <span>·</span> <kbd>Shift</kbd> surge <span>·</span> <kbd>Space</kbd> jump <span>·</span> <kbd>E</kbd> interact</p>
+  <p class="sc-keys sc-touch" aria-hidden="true">Left thumb moves · right thumb looks</p>
+</div>`;
+}
+
+/** The whole interactive shell (top bar, panel, caption, timeline, play button). */
 export function renderApp() {
-  return renderIdentity() + renderPanel() + renderCaption() + renderTimeline();
+  return renderTopbar() + renderPlayGame() + renderPanel() + renderCaption() + renderTimeline();
 }
 
 /** A complete, readable text version of the site (no JS / no WebGL / crawlers). */
@@ -259,6 +253,6 @@ export function renderStatic() {
   <section><h2>Education</h2><article><h3>${esc(education.org)} <span>— ${esc(education.role)}</span></h3><p class="s-meta">Expected December 2027 · Waterloo</p></article></section>
   <section><h2>Projects</h2>${proj}</section>
   <section><h2>Writing</h2><ul>${posts}</ul><p><a href="/blog/">All posts</a></p></section>
-  <footer><p><a class="s-back" href="#">Back to the 3D city</a></p><p class="s-meta">This page is also a 3D city that grows as you scrub through the timeline. It needs JavaScript and WebGL.</p></footer>
+  <footer><p><a class="s-back" href="#">Back to the 3D city</a></p><p class="s-meta">This page is also a 3D open-world city you can explore as a game. It needs JavaScript and WebGL.</p></footer>
 </div>`;
 }

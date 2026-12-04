@@ -21,7 +21,7 @@ await page.waitForFunction(() => document.documentElement.classList.contains('re
 await page.evaluate(
   ({ tod, t }) => {
     document.querySelector(`[data-tod=${tod}]`).click();
-    for (const s of ['#panel', '#timeline', '#caption', '#osd', '#identity', '.lbl-me']) {
+    for (const s of ['#panel', '#timeline', '#caption', '#osd', '#topbar', '.lbl-me']) {
       const el = document.querySelector(s);
       if (el) el.style.display = 'none';
     }
@@ -33,9 +33,7 @@ await page.evaluate(
     const card = document.createElement('div');
     card.className = 'card';
     card.style.cssText = 'position:absolute;left:36px;bottom:36px;width:430px;padding:26px 28px 24px;z-index:50';
-    card.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><span class="mark" style="width:24px;height:24px">${
-      document.querySelector('.mark').innerHTML
-    }</span><span class="kicker">Portfolio · built as a city</span></div>
+    card.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><span style="width:24px;height:24px;display:block"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2753cf"/><path d="M24.5 46V31.5c0-6.6 4.9-11.5 11.5-11.5h4.5" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
       <div style="font:400 64px/0.95 var(--serif);letter-spacing:-0.012em;margin:16px 0 12px">Ruben Rekhi</div>
       <div style="font-size:19px;line-height:1.4;color:var(--ink)">I build agents, the harnesses they run in, and the environments that train them.</div>
       <div style="margin-top:14px;font:500 12px/1.5 var(--mono);color:var(--muted)">Prime Intellect · Waterloo CS · Stripe and Robinhood ’27</div>`;

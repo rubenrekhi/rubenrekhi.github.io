@@ -1,14 +1,111 @@
-// Where everything goes. The road IS the timeline: it starts at Waterloo, runs through every job
-// and project in date order, passes "now", becomes a gravel construction track through the
-// planned 2027 sites, and ends at the graduation gate back beside the campus.
+// Where everything goes. The timeline road IS the timeline: it starts at Waterloo, runs past each
+// landmark in date order, passes "now", becomes a gravel construction track through the planned
+// 2027 sites, and ends at the graduation gate back beside the campus.
+//
+// Around it sits a whole city: a ring boulevard near the island edge, connector streets between
+// the ring and the timeline road, and districts of procedural buildings (see city.js).
+//
+// Shared contract (other modules rely on these exports):
+//   K, ISLAND, HW, HD, ROAD_W, SIDEWALK, RING_W, STREET_W
+//   road              the timeline road path (pointAt / tangentAt / project / length / pts)
+//   RING              the ring boulevard path (closed loop)
+//   STREETS           [{ id, path, width, kind: 'timeline' | 'ring' | 'street', closed }]
+//   nearestStreet(x, z) -> { street, s, dist }
+//   PLACES, FOOT, S_NOW, S_FUTURE, buildTimeMap, rng
+//   CREEK, CREEK2, POND, CREEK_W
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { NOW, T0, T1 } from '../content.js';
 
-export const ISLAND = { w: 100, d: 74 }; // x ±50, z ±37
-export const ROAD_W = 4.4;
+/** Core scale: the original 100 × 74 maquette's road, creek and pond are spread out by this much. */
+export const K = 1.6;
+export const ISLAND = { w: 190, d: 140 }; // x ±95, z ±70
+export const HW = ISLAND.w / 2;
+export const HD = ISLAND.d / 2;
+export const ROAD_W = 6.6; // timeline road: two lanes
+export const SIDEWALK = 1.8; // each side of every road
+export const RING_W = 7.2;
+export const STREET_W = 6.6;
 
-// Road centreline control points (x, z). Front pass runs left→right near the camera, a wide
-// turn on the right, the back pass runs right→left, then the future hooks back to the campus.
+// ---------------------------------------------------------------- paths
+
+/**
+ * A path with the same API as the timeline road, from any curve-like sampler or polyline.
+ * pts: dense, evenly spaced Vector3 samples. closed: the end joins the start.
+ */
+function pathFromSamples(pts, closed = false) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const length = cum[cum.length - 1];
+  const wrap = (s) => (closed ? ((s % length) + length) % length : Math.min(length, Math.max(0, s)));
+  const seg = (s) => {
+    // binary search the cumulative table
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= s) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const pointAt = (s, out = new Vector3()) => {
+    s = wrap(s);
+    const i = seg(s);
+    const j = Math.min(i + 1, pts.length - 1);
+    const span = cum[j] - cum[i] || 1;
+    return out.copy(pts[i]).lerp(pts[j], (s - cum[i]) / span);
+  };
+  const tangentAt = (s, out = new Vector3()) => {
+    s = wrap(s);
+    const i = Math.min(seg(s), pts.length - 2);
+    return out.copy(pts[i + 1]).sub(pts[i]).setY(0).normalize();
+  };
+  const project = (x, z) => {
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const vx = b.x - a.x;
+      const vz = b.z - a.z;
+      const L2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / L2));
+      const dx = a.x + vx * t - x;
+      const dz = a.z + vz * t - z;
+      const d = dx * dx + dz * dz;
+      if (d < bd) {
+        bd = d;
+        best = cum[i] + Math.sqrt(L2) * t;
+      }
+    }
+    return { s: best, dist: Math.sqrt(bd) };
+  };
+  return { pts, length, closed, step: length / Math.max(1, pts.length - 1), pointAt, tangentAt, project };
+}
+
+/** Evenly resample a polyline [[x, z], ...] every `step` metres. */
+function polyline(points, step = 0.75, closed = false) {
+  const P = points.map(([x, z]) => new Vector3(x, 0, z));
+  if (closed) P.push(P[0].clone());
+  const out = [P[0].clone()];
+  let carry = 0;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1];
+    const b = P[i];
+    const L = a.distanceTo(b);
+    let d = step - carry;
+    while (d <= L) {
+      out.push(a.clone().lerp(b, d / L));
+      d += step;
+    }
+    carry = L - (d - step);
+  }
+  const last = P[P.length - 1];
+  if (out[out.length - 1].distanceTo(last) > 1e-3) out.push(last.clone());
+  return out;
+}
+
+/** The timeline road: a centripetal Catmull-Rom through the original control points, scaled by K. */
 const PTS = [
   [-33, 22],
   [-20, 23.5],
@@ -26,99 +123,123 @@ const PTS = [
   [-33, -12],
   [-39, -2],
   [-38, 8],
-];
+].map(([x, z]) => [x * K, z * K]);
 
 export const road = (() => {
   const curve = new CatmullRomCurve3(PTS.map(([x, z]) => new Vector3(x, 0, z)), false, 'centripetal');
-  const N = 900;
-  const pts = curve.getSpacedPoints(N);
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  const length = cum[cum.length - 1];
-  const step = length / N;
-  const pointAt = (s, out = new Vector3()) => {
-    const u = Math.min(1, Math.max(0, s / length));
-    return out.copy(curve.getPointAt(u));
-  };
-  const tangentAt = (s, out = new Vector3()) => {
-    const u = Math.min(0.9999, Math.max(0.0001, s / length));
-    return out.copy(curve.getTangentAt(u)).setY(0).normalize();
-  };
-  /** nearest arc length for a world point (brute force over samples; used offline) */
-  const project = (x, z) => {
-    let best = 0;
-    let bd = Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const d = (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2;
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
-    }
-    return { s: best * step, dist: Math.sqrt(bd) };
-  };
-  return { curve, pts, length, step, pointAt, tangentAt, project };
+  const N = 1400;
+  const path = pathFromSamples(curve.getSpacedPoints(N), false);
+  // smooth evaluation straight from the curve (the samples are only used for projection)
+  const pointAt = (s, out = new Vector3()) => out.copy(curve.getPointAt(Math.min(1, Math.max(0, s / path.length))));
+  const tangentAt = (s, out = new Vector3()) =>
+    out.copy(curve.getTangentAt(Math.min(0.9999, Math.max(0.0001, s / path.length)))).setY(0).normalize();
+  return { ...path, curve, pointAt, tangentAt };
 })();
+
+/** Ring boulevard: a rounded rectangle 9–11 m inside the island edge. */
+export const RING = (() => {
+  const ax = 84;
+  const az = 61;
+  const r = 20;
+  // corners joined by straight edges: front edge (−x → +x), right edge (+z → −z),
+  // back edge (+x → −x), left edge (−z → +z)
+  const corner = (cx, cz, from, to) => {
+    const out = [];
+    for (let i = 0; i <= 12; i++) {
+      const a = from + ((to - from) * i) / 12;
+      out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+    return out;
+  };
+  const loop = [
+    ...corner(-ax + r, az - r, Math.PI, Math.PI / 2), // front-left: from left edge into the front edge
+    ...corner(ax - r, az - r, Math.PI / 2, 0), // front-right
+    ...corner(ax - r, -az + r, 0, -Math.PI / 2), // back-right
+    ...corner(-ax + r, -az + r, -Math.PI / 2, -Math.PI), // back-left
+  ];
+  return pathFromSamples(polyline(loop, 0.75, true), true);
+})();
+
+/**
+ * Connector streets between the ring and the timeline road. Straight runs, placed in gaps between
+ * landmarks (checked against PLACES below). Each starts on the ring and ends on the timeline road.
+ */
+const CONNECTOR_STARTS = [
+  { id: 'front-west', from: [-30, 61], dir: [0, -1] },
+  { id: 'front-east', from: [40, 61], dir: [0, -1] },
+  { id: 'back-west', from: [-36, -61], dir: [0, 1] },
+  { id: 'back-east', from: [28.5, -61], dir: [0, 1] },
+  { id: 'east', from: [84, -2], dir: [-1, 0] },
+  { id: 'west', from: [-84, -1], dir: [1, 0] },
+];
+/** March from the ring inward until the timeline road's centreline. */
+const CONNECTORS = CONNECTOR_STARTS.map(({ id, from, dir }) => {
+  let [x, z] = from;
+  for (let i = 0; i < 400; i++) {
+    if (road.project(x, z).dist < 0.15) break;
+    x += dir[0] * 0.1;
+    z += dir[1] * 0.1;
+  }
+  return { id, pts: [from, [x, z]] };
+});
+
+export const STREETS = [
+  { id: 'timeline', path: road, width: ROAD_W, kind: 'timeline', closed: false },
+  { id: 'ring', path: RING, width: RING_W, kind: 'ring', closed: true },
+  ...CONNECTORS.map((c) => ({ id: c.id, path: pathFromSamples(polyline(c.pts, 0.75), false), width: STREET_W, kind: 'street', closed: false })),
+];
+
+/** The street nearest to a point, with arc length and distance to its centreline. */
+export function nearestStreet(x, z) {
+  let best = null;
+  for (const st of STREETS) {
+    const p = st.path.project(x, z);
+    if (!best || p.dist < best.dist) best = { street: st, s: p.s, dist: p.dist };
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- landmarks
 
 // Footprint (w × d) and height of each model, matching the briefs the models were built to.
 export const FOOT = {
   waterloo: [18, 13, 16],
   graduation: [10, 5, 9],
-  poems: [8, 8, 7],
-  hashtable: [7, 6, 4],
-  sterimax: [12, 10, 11],
-  enova: [14, 12, 16],
-  chess: [10, 10, 4],
-  jobbot: [7, 6, 5],
-  squirll: [10, 10, 10],
   jenna: [10, 10, 18],
-  hris: [6, 6, 6],
   sevino: [11, 9, 10],
   prime: [16, 12, 14],
   studio3d: [5, 5, 4],
   studio: [10, 9, 9],
-  funnel: [7, 7, 9],
   stripe: [12, 12, 16],
   robinhood: [12, 12, 16],
-  emos: [8, 8, 14],
   contact: [6, 6, 22],
-  zeus: [10, 8, 9],
-  swedata: [9, 8, 8],
   blog: [6, 5, 5],
   shopify: [12, 10, 11],
 };
 
-// s: metres along the road. side: 'out' = right of travel (towards the island edge on the
-// front/back passes), 'in' = left of travel (towards the middle). gap: extra setback.
+// s: metres along the ORIGINAL (unscaled) road; multiplied by K below. side: 'out' = right of
+// travel (towards the island edge on the front/back passes), 'in' = left of travel (towards the
+// middle). gap: extra setback from the sidewalk.
 const SLOTS = {
-  sterimax: { s: 13, side: 'in' },
-  poems: { s: 12, side: 'out' },
-  hashtable: { s: 23, side: 'out' },
-  enova: { s: 29, side: 'in' },
-  chess: { s: 34, side: 'out' },
-  jobbot: { s: 45.5, side: 'out' },
-  squirll: { s: 46, side: 'in' },
-  jenna: { s: 59, side: 'in', gap: 0.5 },
-  hris: { s: 55, side: 'out' },
-  shopify: { s: 72, side: 'out', gap: 0.2 },
-  sevino: { s: 82, side: 'in', gap: 1 },
-  emos: { s: 92, side: 'out' },
-  zeus: { s: 99, side: 'in', gap: 0.5 },
-  studio: { s: 104, side: 'out' },
-  prime: { s: 119, side: 'out', gap: 0.4 },
-  funnel: { s: 111, side: 'in' },
-  studio3d: { s: 121, side: 'in', gap: 0.4 },
-  swedata: { s: 133, side: 'in' },
-  blog: { s: 145, side: 'in', gap: 0.2 },
-  contact: { s: 143, side: 'out', gap: 1.5 },
+  jenna: { s: 24, side: 'in', gap: 0.5 },
+  shopify: { s: 46, side: 'out', gap: 0.2 },
+  sevino: { s: 64, side: 'in', gap: 1 },
+  studio: { s: 88, side: 'in', gap: 0.5 },
+  prime: { s: 113, side: 'out', gap: 0.4 },
+  studio3d: { s: 124, side: 'in', gap: 0.4 },
+  blog: { s: 141, side: 'in', gap: 0.2 },
+  contact: { s: 136, side: 'out', gap: 1.5 },
   stripe: { s: 163, side: 'in', gap: 0.6 },
   robinhood: { s: 170, side: 'out', gap: -0.4 },
 };
 
-// Hand-placed landmarks (start and end of the road).
+// Hand-placed landmarks (start of the road).
 const MANUAL = {
-  waterloo: { x: -40.5, z: 14.5, ry: Math.PI / 2 }, // faces +x, toward the start of the road
+  waterloo: { x: -40.5 * K - 3, z: 14.5 * K + 4, ry: Math.PI / 2 }, // faces +x, toward the start of the road
 };
+
+/** Distance from a road centreline to the front of a building on it. */
+export const SETBACK = ROAD_W / 2 + SIDEWALK + 0.8;
 
 export function placements() {
   const out = {};
@@ -126,37 +247,38 @@ export function placements() {
   const t = new Vector3();
   for (const [id, slot] of Object.entries(SLOTS)) {
     const [w, d] = FOOT[id];
-    road.pointAt(slot.s, p);
-    road.tangentAt(slot.s, t);
+    const s = slot.s * K;
+    road.pointAt(s, p);
+    road.tangentAt(s, t);
     // right-hand normal of travel direction (x,z): (−t.z, t.x) is left; (t.z, −t.x) is right
     const sign = slot.side === 'out' ? 1 : -1;
     const nx = -t.z * sign;
     const nz = t.x * sign;
-    const off = ROAD_W / 2 + 1.1 + (slot.gap || 0) + d / 2;
+    const off = SETBACK + (slot.gap || 0) + d / 2;
     const x = p.x + nx * off;
     const z = p.z + nz * off;
     // model front (+z local) must face the road: direction (−nx, −nz)
     const ry = Math.atan2(-nx, -nz);
-    out[id] = { id, x, z, ry, s: slot.s, w, d };
+    out[id] = { id, x, z, ry, s, w, d, h: FOOT[id][2] };
   }
   for (const [id, m] of Object.entries(MANUAL)) {
     const [w, d] = FOOT[id];
-    out[id] = { id, ...m, s: 0, w, d };
+    out[id] = { id, ...m, s: 0, w, d, h: FOOT[id][2] };
   }
   // Graduation gate stands across the end of the road, facing back along it.
   {
     const s = road.length - 1.5;
     road.pointAt(s, p);
     road.tangentAt(s, t);
-    const [w, d] = FOOT.graduation;
-    out.graduation = { id: 'graduation', x: p.x + t.x * 1.5, z: p.z + t.z * 1.5, ry: Math.atan2(-t.x, -t.z), s: road.length, w, d };
+    const [w, d, h] = FOOT.graduation;
+    out.graduation = { id: 'graduation', x: p.x + t.x * 1.5, z: p.z + t.z * 1.5, ry: Math.atan2(-t.x, -t.z), s: road.length, w, d, h };
   }
   return out;
 }
 
 export const PLACES = placements();
-export const S_NOW = 151;
-export const S_FUTURE = S_NOW + 2; // gravel starts here
+export const S_NOW = 150 * K;
+export const S_FUTURE = S_NOW + 3; // gravel starts here
 
 /**
  * Time ↔ road mapping. Each landmark pins its date to its spot on the road, so the walker
@@ -174,8 +296,8 @@ export function buildTimeMap(items) {
     else if (t > lt + 1e-4) pairs.push([t, ls + 0.5]);
   }
   pairs.push([NOW, S_NOW]);
-  pairs.push([2027.0, S_FUTURE + 8]);
-  pairs.push([2027.6, road.length - 12]);
+  pairs.push([2027.0, S_FUTURE + 8 * K]);
+  pairs.push([2027.6, road.length - 12 * K]);
   pairs.push([T1 - 0.05, road.length - 2]);
   pairs.push([T1, road.length - 2]);
   // enforce monotonic
@@ -200,20 +322,24 @@ export function rng(seed = 1) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-// Water: a creek from the back edge, through a pond in the middle band, out over the front edge.
+// ---------------------------------------------------------------- water
+
+// A creek from the back edge, through a pond in the middle (Central Park), out over the front edge.
 export const CREEK = [
-  [12, -37.5],
-  [11, -28],
-  [8.5, -21],
-  [7, -12],
-  [5.5, -5],
+  [12 * K, -HD - 0.5],
+  [12 * K, -37.5 * K],
+  [11 * K, -28 * K],
+  [8.5 * K, -21 * K],
+  [7 * K, -12 * K],
+  [5.5 * K, -5 * K],
 ];
-export const POND = { x: 3.5, z: 2.5, r: 7.5 };
+export const POND = { x: 3.5 * K, z: 2.5 * K, r: 7.5 * K };
 export const CREEK2 = [
-  [1.5, 8.5],
-  [0.5, 15],
-  [1.5, 22],
-  [0.5, 30],
-  [1, 37.5],
+  [1.5 * K, 8.5 * K],
+  [0.5 * K, 15 * K],
+  [1.5 * K, 22 * K],
+  [0.5 * K, 30 * K],
+  [1 * K, 37.5 * K],
+  [1 * K, HD + 0.5],
 ];
-export const CREEK_W = 4.2;
+export const CREEK_W = 5.6;

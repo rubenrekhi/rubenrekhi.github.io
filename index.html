@@ -29,10 +29,9 @@
       {"@context":"https://schema.org","@type":"Person","name":"Ruben Rekhi","url":"https://rubenrekhi.github.io/","jobTitle":"ML Research Resident","worksFor":{"@type":"Organization","name":"Prime Intellect"},"affiliation":{"@type":"CollegeOrUniversity","name":"University of Waterloo"},"sameAs":["https://x.com/RubenRekhi","https://github.com/rubenrekhi","https://huggingface.co/rubenrekhi","https://www.linkedin.com/in/rubenrekhi"]}
     </script>
     <script>
-      // Pick the theme before first paint so there is no flash. Mirrors todFromClock().
+      // The city is a fixed open world, always at golden hour. Set before first paint so there is no flash.
       (function () {
-        var h = new Date().getHours() + new Date().getMinutes() / 60;
-        var tod = h >= 7 && h < 16.5 ? 'day' : (h >= 16.5 && h < 19.5) || (h >= 5.5 && h < 7) ? 'dusk' : 'night';
+        var tod = 'dusk';
         var d = document.documentElement;
         d.dataset.tod = tod;
         d.dataset.theme = tod === 'night' ? 'dark' : 'light';
