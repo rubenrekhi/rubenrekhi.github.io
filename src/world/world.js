@@ -170,7 +170,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const fitCam = new PerspectiveCamera();
   function fitRadius(target, theta, phi, pad = 0.04, pts = null) {
     if (!pts && !fitPts.length) {
-      for (const [x, z] of [[-46, -30], [46, -30], [-46, 33], [46, 33], [0, 36], [0, -33]]) fitPts.push(new Vector3(x, 0, z));
+      for (const [x, z] of [[-42, -28], [42, -28], [-42, 31], [42, 31]]) fitPts.push(new Vector3(x, 0, z));
       for (const id of byId.keys()) {
         const o = prims.objects.get(id);
         if (!o) continue;

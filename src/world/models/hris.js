@@ -73,8 +73,8 @@ export function build(b) {
   b.sphere([-2.42, 1.4, 2.42], [1.12, 1.2, 1.12], P.leaf, { mat: 'leaf' });
   b.sphere([-1.65, 0.2, 2.6], [0.7, 0.55, 0.7], P.leafDark, { mat: 'leaf' });
   // a visitor admiring the chart
-  b.capsule([-0.2, 0.25, 1.35], [0.4, 1.15, 0.32], P.slate);
-  b.sphere([-0.2, 1.36, 1.35], [0.28, 0.3, 0.28], '#e8c3a0');
+  b.capsule([1.02, 0.2, 1.45], [0.4, 1.15, 0.32], P.slate);
+  b.sphere([1.02, 1.31, 1.45], [0.28, 0.3, 0.28], '#e8c3a0');
   b.sphere([2.4, 0.2, 1.35], [0.85, 0.7, 0.85], P.leafDark, { mat: 'leaf' });
   // bench facing the sculpture
   b.box([1.75, 0.2, 2.35], [1.7, 0.42, 0.55], P.paper);

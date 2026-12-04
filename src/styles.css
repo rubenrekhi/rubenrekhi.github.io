@@ -1394,3 +1394,7 @@ html.lowfx .card {
     opacity: 0;
   }
 }
+:root[data-theme='dark'] .bar[data-select='prime'] {
+  --c: #d9d6cf;
+  color: #12151d;
+}
