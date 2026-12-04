@@ -638,7 +638,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05); // the first rAF stamp can predate `last`
     last = now;
     const time = (now - startTime) / 1000;
     U.uTime.value = time;

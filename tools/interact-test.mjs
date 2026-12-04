@@ -86,20 +86,28 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   // a label in the scene
   await page.click('[data-act="overview"]');
   await page.waitForTimeout(2500);
-  // a label whose centre is not covered by a panel
-  const lblIndex = await page.evaluate(() =>
-    [...document.querySelectorAll('.lbl.on .lbl-t')].findIndex((t) => {
-      const r = t.getBoundingClientRect();
-      return t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    }),
-  );
-  const lbl = lblIndex >= 0 ? (await page.$$('.lbl.on .lbl-t'))[lblIndex] : null;
-  if (lbl) {
-    const name = await lbl.textContent();
-    await lbl.click({ force: true });
+  // a label whose centre is not covered by a panel (labels follow the camera, so click where it is now)
+  let lblHit = null;
+  for (let i = 0; i < 5 && !lblHit?.id; i++) {
+    const at = await page.evaluate(() => {
+      for (const t of document.querySelectorAll('.lbl.on .lbl-t')) {
+        const r = t.getBoundingClientRect();
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        if (x > 0 && y > 0 && x < innerWidth && y < innerHeight && t.contains(document.elementFromPoint(x, y))) return { x, y, name: t.textContent };
+      }
+      return null;
+    });
+    if (!at) {
+      await page.waitForTimeout(500);
+      continue;
+    }
+    await page.mouse.click(at.x, at.y);
     await page.waitForTimeout(300);
-    const id = await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null);
-    ok(!!id, `clicking the "${name}" label opens its detail (${id})`);
+    lblHit = { name: at.name, id: await page.$eval('.pane-detail .detail', (d) => d.dataset.id).catch(() => null) };
+  }
+  if (lblHit) {
+    ok(!!lblHit.id, `clicking the "${lblHit.name}" label opens its detail (${lblHit.id})`);
     await page.keyboard.press('Escape');
   } else ok(false, 'a scene label is visible');
 
@@ -158,6 +166,29 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   await page.tap('.close');
   await page.waitForTimeout(500);
   ok(!(await page.$eval('#panel', (p) => p.classList.contains('open'))), 'close button closes the sheet');
+  // ticks too close to tell apart fold into a cluster, which opens the index
+  const tickGap = await page.evaluate(() => {
+    const ds = [...document.querySelectorAll('.lane-proj .dot')].filter((d) => !d.hidden).map((d) => d.getBoundingClientRect());
+    let m = Infinity;
+    for (const a of ds) for (const b of ds) if (a !== b && Math.round(a.top) === Math.round(b.top)) m = Math.min(m, Math.abs(a.left - b.left));
+    return m;
+  });
+  ok(tickGap >= 10, `ticks in a row are at least 10px apart on phones (${tickGap.toFixed(1)}px)`);
+  const cluster = await page.$('.lane-proj .dot.cluster');
+  if (cluster) {
+    await cluster.tap();
+    await page.waitForTimeout(500);
+    ok(await page.$eval('#panel', (p) => p.classList.contains('open')), 'a tick cluster opens the index');
+    await page.tap('.close');
+    await page.waitForTimeout(500);
+  }
+  // the "now" label goes to now (it never opens the blog post marked next to it)
+  await page.focus('.head');
+  await page.keyboard.press('Home');
+  const nowBox = await page.locator('.nowmark span').boundingBox();
+  await page.touchscreen.tap(nowBox.x + nowBox.width / 2, nowBox.y + nowBox.height / 2);
+  await page.waitForTimeout(800);
+  ok(!page.url().includes('/blog/') && (await page.$eval('.head', (h) => h.getAttribute('aria-valuetext'))) === 'Dec 2026', 'tapping "now" goes to now');
   await page.tap('.id-toggle');
   ok(await page.$eval('#identity', (p) => p.classList.contains('expanded')), 'identity expands');
   ok((await page.$eval('#panel', (p) => getComputedStyle(p).visibility)) === 'hidden', 'closed sheet is hidden from focus and screen readers');
@@ -219,6 +250,11 @@ async function open(ctxOpts, { skip = true, hash = '' } = {}) {
   await page.waitForTimeout(150);
   ok(await page.$eval('#static', (s) => getComputedStyle(s).display !== 'none'), 'skip link shows the text version');
   ok(await page.$eval('#app', (s) => getComputedStyle(s).display === 'none'), 'and hides the 3D view');
+  await page.click('#static h1');
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(400);
+  ok((await page.evaluate(() => scrollY)) > 0, 'Space scrolls the text version');
+  ok(!(await page.$eval('#timeline', (t) => t.classList.contains('playing'))), 'and does not start the hidden time-lapse');
   await page.click('.s-back');
   await page.waitForTimeout(150);
   ok(await page.$eval('#app', (s) => getComputedStyle(s).display !== 'none'), '"Back to the 3D city" returns');

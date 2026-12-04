@@ -139,7 +139,10 @@ function boot() {
   function renderTime(force = false) {
     const month = Math.floor(t * 12 + 1e-6);
     const left = `${pct(t).toFixed(2)}%`;
-    if (left !== renderTime.left) el.head.style.left = renderTime.left = left;
+    if (left !== renderTime.left) {
+      el.head.style.left = renderTime.left = left;
+      el.bubble.style.transform = `translate(-${pct(t).toFixed(1)}%, -100%)`;
+    }
     const status = nearNow() ? 'now' : t > NOW ? 'planned' : '';
     updateNowButton();
     if (month === lastMonth && status === renderTime.status && !force) return;
@@ -158,6 +161,14 @@ function boot() {
     const txt = intro || (playing && tour) ? 'Skip to now' : !playing && !nearNow() ? 'Back to now' : '';
     if (el.skip.hidden !== !txt) el.skip.hidden = !txt;
     if (txt && el.skip.textContent !== txt) el.skip.textContent = txt;
+  }
+
+  /** A Play pressed while the city is still loading: show it as playing, start it once the city is ready. */
+  function queuePlay(on) {
+    pendingPlay = on;
+    if (world) return;
+    el.timeline.classList.toggle('playing', on);
+    el.play.setAttribute('aria-label', on ? 'Pause the time-lapse' : 'Play the time-lapse');
   }
 
   function setPlaying(p) {
@@ -179,6 +190,7 @@ function boot() {
   function setTime(nt, opts = {}) {
     clearTimeout(travelTimer);
     if (!world) touched = true;
+    if (pendingPlay) queuePlay(false);
     t = clamp(nt, T0, T1 - 1e-4);
     world?.setTime(t, { followCam: !selected, ...opts });
     renderTime();
@@ -186,7 +198,8 @@ function boot() {
 
   function play({ to, from, follow = true, rate } = {}) {
     if (!world) {
-      touched = pendingPlay = true;
+      touched = true;
+      queuePlay(!pendingPlay); // a second click before the city is ready means "stop"
       return;
     }
     clearTimeout(travelTimer);
@@ -207,6 +220,7 @@ function boot() {
 
   function pause() {
     clearTimeout(travelTimer);
+    if (pendingPlay) queuePlay(false);
     world?.pause();
     tour = false;
     setPlaying(false);
@@ -256,6 +270,7 @@ function boot() {
   }
 
   function select(id, { from = 'ui', fly = true, history = true } = {}) {
+    if (id && pendingPlay) queuePlay(false);
     const it = id ? byId.get(id) || findItem(id) : null;
     if (!it) id = null;
     if (id === selected && id) {
@@ -372,6 +387,7 @@ function boot() {
     if (selected) select(null, { from: 'ui-index' });
     openSheet(false);
   });
+  for (const row of $$('.links')) row.addEventListener('focusin', (e) => e.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
   el.idToggle.addEventListener('click', () => {
     const open = !el.identity.classList.contains('expanded');
     el.identity.classList.toggle('expanded', open);
@@ -389,12 +405,14 @@ function boot() {
   function itemAt(e) {
     const direct = e.target.closest('.bar, a');
     if (direct) return direct;
+    if (e.target.closest('.nowmark')) return null; // the "now" label scrubs to now
     const r = lane.getBoundingClientRect();
     const coarse = e.pointerType === 'touch' || e.pointerType === 'pen';
     if (e.clientY < r.top - 4 || e.clientY > r.bottom + (coarse ? 14 : 6)) return e.target.closest('[data-select]');
     let best = null;
     let bd = coarse ? 16 : 9;
     for (const d of $$('.dot', lane)) {
+      if (d.hidden || (d.classList.contains('dot-post') && !d.classList.contains('cluster'))) continue;
       const b = d.getBoundingClientRect();
       const dist = Math.hypot(b.left + b.width / 2 - e.clientX, (b.top + b.height / 2 - e.clientY) * 0.5);
       if (dist < bd) {
@@ -405,20 +423,56 @@ function boot() {
     return best;
   }
 
-  /** Stack ticks that are too close to tell apart (by pixels, so it holds on every width) into two rows. */
+  /**
+   * Stack ticks that are too close to tell apart (by pixels, so it holds on every width) into two rows.
+   * A tick with no room in either row folds into a cluster with its neighbour; the cluster opens the
+   * index, which lists them all.
+   */
   function packDots() {
     const w = el.track.clientWidth;
     if (!w) return;
     const gap = isMobile() ? 13 : 11;
     const last = [];
+    const head = [];
     const ds = $$('.dot', lane)
       .map((d) => ({ d, x: (parseFloat(d.style.left) / 100) * w }))
       .sort((a, b) => a.x - b.x);
+    for (const { d } of ds) {
+      if (!d.dataset.title) d.dataset.title = d.title;
+      d.hidden = false;
+      d.classList.remove('cluster');
+      d._members = null;
+    }
     for (const { d, x } of ds) {
-      const j = last[0] === undefined || x - last[0] >= gap ? 0 : last[1] === undefined || x - last[1] >= gap ? 1 : last[0] <= last[1] ? 0 : 1;
+      const j = last[0] === undefined || x - last[0] >= gap ? 0 : last[1] === undefined || x - last[1] >= gap ? 1 : -1;
+      if (j < 0) {
+        const h = head[last[0] >= last[1] ? 0 : 1];
+        h.classList.add('cluster');
+        (h._members = h._members || [h]).push(d);
+        d.hidden = true;
+        continue;
+      }
       last[j] = x;
+      head[j] = d;
       if (d.style.getPropertyValue('--j') !== String(j)) d.style.setProperty('--j', j);
     }
+    for (const { d } of ds) {
+      if (d.hidden) continue;
+      const names = (d._members || [d]).map((m) => m.dataset.title.split(' · ')[0].replace(/^Blog: /, ''));
+      const label = d._members ? `${names.join(', ')}: open the index` : null;
+      if (label) d.setAttribute('aria-label', label);
+      else d.removeAttribute('aria-label');
+      d.title = label || d.dataset.title;
+    }
+  }
+
+  /** Open the index at the section that lists a cluster's ticks (Projects, or Writing for posts only). */
+  function showCluster(d) {
+    const posts = (d._members || [d]).every((m) => m.classList.contains('dot-post'));
+    if (selected) select(null, { from: 'ui-index' });
+    if (isMobile()) openSheet(true, { focus: true });
+    $(posts ? '#h-wri' : '#h-proj')?.scrollIntoView({ block: 'start' });
+    el.app.scrollTop = 0; // only the index itself should scroll
   }
   packDots();
   if ('ResizeObserver' in window) new ResizeObserver(packDots).observe(el.track);
@@ -437,7 +491,8 @@ function boot() {
     // capture only once it is a drag, so a plain click still lands on the bar / dot under it
     if (!onItem) {
       el.track.setPointerCapture(e.pointerId);
-      beginScrub(e.clientX);
+      const now = e.target.closest('.nowmark');
+      beginScrub(now ? now.getBoundingClientRect().left : e.clientX);
     }
   });
   el.track.addEventListener('pointermove', (e) => {
@@ -474,7 +529,10 @@ function boot() {
       downItem = null;
       const s = recent || e.target.closest('[data-select], a');
       if (!s) return;
-      if (s.dataset.select) {
+      if (s.classList.contains('cluster')) {
+        e.preventDefault();
+        showCluster(s);
+      } else if (s.dataset.select) {
         e.preventDefault();
         select(s.dataset.select, { from: 'track' });
       } else if (s.href && !e.target.closest('a')) {
@@ -509,6 +567,7 @@ function boot() {
   }
 
   el.track.addEventListener('keydown', (e) => {
+    if (e.target !== el.head) return;
     const step = e.shiftKey ? 1 : 1 / 12;
     let nt = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nt = t + step;
@@ -569,6 +628,7 @@ function boot() {
   // keyboard
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!el.app.getClientRects().length) return; // the text version is showing: let it scroll
     const tag = (e.target.tagName || '').toLowerCase();
     if (e.key === 'Escape') {
       if (selected) {
@@ -589,6 +649,7 @@ function boot() {
     if (known(id)) select(id, { history: false });
     else if (!id) select(null, { history: false });
     else if (id === 'static' && playing) pause(); // the text version is showing
+    if (id !== 'static') requestAnimationFrame(updateInsets);
   });
   // "Back to the 3D city" from the text version (shown via the skip link)
   $('.s-back')?.addEventListener('click', (e) => {
@@ -600,7 +661,7 @@ function boot() {
 
   // ---------- view insets: keep the subject centred in the uncovered area ----------
   function updateInsets() {
-    if (!world) return;
+    if (!world || !el.app.getClientRects().length) return; // the text version is showing instead
     const W = innerWidth;
     const H = innerHeight;
     const tl = el.timeline.getBoundingClientRect();
@@ -725,7 +786,12 @@ function boot() {
         if (known(h)) select(h, { history: false });
       }
       if (!selected || !byId.has(selected)) world.overview(0.01);
-      if (pendingPlay) play();
+      const queued = pendingPlay;
+      pendingPlay = false;
+      el.timeline.classList.remove('playing');
+      el.play.setAttribute('aria-label', 'Play the time-lapse');
+      if (queued && !selected) play();
+      else updateNowButton();
     }
     requestAnimationFrame(() => root.classList.add('ready'));
   };

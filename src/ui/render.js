@@ -27,7 +27,7 @@ export const ACCENT = {
   sterimax: '#3f9fb0',
   enova: '#e0813a',
   squirll: '#b07a4e',
-  jenna: '#7a5bc8',
+  jenna: '#6a4cb8',
   shopify: '#7fae3e',
   prime: 'var(--prime-accent)',
   stripe: '#635bff',
