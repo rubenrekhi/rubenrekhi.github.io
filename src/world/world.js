@@ -657,6 +657,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       frameN = 0;
     }
   }
+  // compile the shaders up front (in parallel where supported) so the first frames do not stall
+  try {
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 5000))]);
+    }
+  } catch {
+    /* fall back to compiling on first render */
+  }
+  last = performance.now();
   requestAnimationFrame(frame);
 
   document.addEventListener('visibilitychange', () => {

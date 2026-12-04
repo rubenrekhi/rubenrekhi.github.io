@@ -8,6 +8,7 @@ import { P } from './palette.js';
 export const meta = { footprint: [7, 7], height: 9, title: 'Requirement Funnel' };
 
 const STEEL = '#c8d0d8';
+const BODY = '#f1ede4';
 const DARK = P.charcoal;
 const DOCS = [P.paper, '#f6e7a8', '#cfe3f5', '#f5d3d8', P.paper, '#dfeccb'];
 const RINGS = ['#d9604f', '#e98a3c', '#e9bd3f', '#93c060', '#4db3a0', '#4f93d6', '#6670c9', '#9466bf'];
@@ -36,32 +37,27 @@ export function build(b) {
 
   // ---- the funnel ------------------------------------------------------------------------------------
   const FX = 0, FZ = -0.3;
-  const Y0 = 3.4; // tip of the cone
-  const H = 3.5; // cone height
-  const R = 2.45; // mouth radius
+  const Y0 = 3.75; // tip of the cone
+  const H = 3.3; // cone height
+  const R = 2.5; // mouth radius
   const YT = Y0 + H;
   const rAt = (y) => (R * (y - Y0)) / H;
-  b.cone([FX, YT - H / 2, FZ], [2 * R, H, 2 * R], STEEL, { rot: [Math.PI, 0, 0], center: true, seg: 28, mat: 'shiny' });
-  b.cyl([FX, YT - 0.28, FZ], [2 * R + 0.14, 0.22, 2 * R + 0.14], STEEL, { seg: 28, mat: 'shiny' }); // rolled lip (below the rim)
+  b.cone([FX, YT - H / 2, FZ], [2 * R, H, 2 * R], BODY, { rot: [Math.PI, 0, 0], center: true, seg: 28 });
+  b.cyl([FX, YT - 0.3, FZ], [2 * R + 0.16, 0.24, 2 * R + 0.16], DARK, { seg: 28 }); // rolled lip (below the rim)
   b.cyl([FX, YT, FZ], [2 * R - 0.22, 0.04, 2 * R - 0.22], DARK, { seg: 28 }); // the dark mouth
   b.dome([FX + 0.1, YT + 0.02, FZ - 0.1], [2 * R - 1.1, 0.5, 2 * R - 1.2], P.paper); // heap of paper inside
-  // long spout
-  const SP0 = 1.95;
-  b.cyl([FX, SP0, FZ], [0.6, Y0 + 0.48 - SP0, 0.6], STEEL, { seg: 16, mat: 'shiny' });
-  b.cyl([FX, SP0 - 0.08, FZ], [0.72, 0.14, 0.72], DARK, { seg: 16 });
+  b.cyl([FX, Y0 + 0.35, FZ], [2 * rAt(Y0 + 0.6) + 0.1, 0.25, 2 * rAt(Y0 + 0.6) + 0.1], DARK, { seg: 20 }); // collar
 
-  // eight filter rings
-  RINGS.forEach((c, i) => {
-    const y = 4.55 + i * 0.27;
-    const r = rAt(y + 0.1) + 0.04;
-    b.cyl([FX, y, FZ], [2 * r, 0.1, 2 * r], c, { seg: 28 });
-  });
-  // collar + splayed legs
-  const CY = 4.05;
-  const rc = rAt(CY + 0.26) + 0.06;
-  b.cyl([FX, CY, FZ], [2 * rc, 0.26, 2 * rc], DARK, { seg: 20 });
+  // the spout: a column of eight coloured filter stages
+  const FY0 = 1.62, FH = 0.2, FG = 0.055;
+  b.cyl([FX, FY0 - 0.1, FZ], [0.62, Y0 + 0.5 - FY0, 0.62], STEEL, { seg: 16, mat: 'shiny' }); // core pipe
+  RINGS.forEach((c, i) => b.cyl([FX, FY0 + i * (FH + FG), FZ], [1.02, FH, 1.02], c, { seg: 20 }));
+  b.cyl([FX, FY0 - 0.2, FZ], [0.78, 0.12, 0.78], DARK, { seg: 16 }); // nozzle
+
+  // splayed legs from the collar
+  const rc = rAt(Y0 + 0.6) * 0.7;
   for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-    const top = [FX + sx * rc * 0.66, CY + 0.13, FZ + sz * rc * 0.66];
+    const top = [FX + sx * rc, Y0 + 0.47, FZ + sz * rc];
     const foot = [FX + sx * 2.2, G, FZ + sz * 2.2];
     along(b, 'box', foot, top, [0.15, 0.15], DARK);
     b.box([foot[0], G, foot[2]], [0.4, 0.08, 0.4], DARK);
@@ -92,8 +88,8 @@ export function build(b) {
   const air = [
     [[-1.35, M + 1.0, FZ + 0.6], [0.9, 0.6, 0.5], 0],
     [[1.2, M + 1.3, FZ - 0.1], [-0.5, 1.2, 0.8], 1],
-    [[0.15, M + 1.6, FZ + 0.9], [0.3, -0.8, -1.0], 2],
-    [[-0.5, M + 1.75, FZ - 0.8], [1.2, 0.2, -0.3], 3],
+    [[0.15, M + 1.75, FZ + 0.9], [0.3, -0.8, -1.0], 2],
+    [[-0.5, M + 1.55, FZ - 0.8], [1.2, 0.2, -0.3], 3],
     [[0.95, M + 0.85, FZ + 1.45], [0.6, 0.4, 0.3], 5],
   ];
   for (const [c, r, k] of air) sheet(b, c, r, DOCS[k], 1.15);
