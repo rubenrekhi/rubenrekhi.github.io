@@ -274,14 +274,15 @@ function buildRoad() {
         '#include <color_fragment>',
         `if (vArc > uPaved + 0.02) discard;
          float edge = step(0.86, abs(vSide));
-         vec3 paved = vec3(0.90, 0.86, 0.78);
+         vec3 paved = vec3(0.72, 0.69, 0.64);
          // flagstone joints
          float joint = step(0.92, fract(vArc * 0.55)) * (1.0 - edge);
          paved *= 1.0 - joint * 0.06;
-         vec3 curb = vec3(0.74, 0.70, 0.64);
+         vec3 curb = vec3(0.86, 0.83, 0.77);
          vec3 gravel = vec3(0.70, 0.64, 0.55) + 0.05 * sin(vArc * 7.0 + vSide * 9.0);
          vec3 c = vArc > uNow ? gravel : mix(paved, curb, edge);
-         float snow = uSnow * (vArc > uNow ? 0.85 : 0.35 + edge * 0.5);
+         // the paved road is kept clear; snow banks up on the curbs
+         float snow = uSnow * (vArc > uNow ? 0.85 : 0.12 + edge * 0.7);
          c = mix(c, uSnowColor, snow);
          // the freshly paved edge glows briefly
          float fresh = smoothstep(uPaved - 3.0, uPaved, vArc);

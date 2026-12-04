@@ -18,6 +18,7 @@ import {
   Quaternion,
   Euler,
   DynamicDrawUsage,
+  Color,
 } from 'three';
 import { road, POND, ISLAND } from './layout.js';
 import { WATER_Y } from './terrain.js';
@@ -245,5 +246,110 @@ export class Clouds {
   setOpacity(o) {
     this.mesh.material.opacity = o;
     this.mesh.visible = o > 0.02;
+  }
+}
+
+/**
+ * A few townsfolk strolling up and down the finished part of the road, so the city feels lived
+ * in. Four instanced meshes in total; people only appear once their stretch has been paved.
+ */
+export class Townsfolk {
+  constructor(scene, { count = 16, sMax = 150 } = {}) {
+    const k = 1.25;
+    this.k = k;
+    const geoBody = new BoxGeometry(0.46 * k, 0.74 * k, 0.3 * k);
+    const geoLeg = new BoxGeometry(0.17 * k, 0.84 * k, 0.2 * k);
+    geoLeg.translate(0, -0.42 * k, 0); // pivot at the hip
+    const geoHead = new IcosahedronGeometry(0.21 * k, 1);
+    const m = new MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+    this.body = new InstancedMesh(geoBody, m, count);
+    this.head = new InstancedMesh(geoHead, m, count);
+    this.legs = new InstancedMesh(geoLeg, mat('#3a3e49'), count * 2);
+    for (const im of [this.body, this.head, this.legs]) {
+      im.instanceMatrix.setUsage(DynamicDrawUsage);
+      im.frustumCulled = false;
+      scene.add(im);
+    }
+    const coats = ['#c8553d', '#2f6f8f', '#e0b04a', '#5b8c5a', '#8a6bd6', '#d98aa0', '#4a5568', '#b07a4e', '#3f9fb0', '#e07a5f'];
+    const skins = ['#f1c7a5', '#e0ac85', '#b97d57', '#8a5a3c', '#f5d3b8'];
+    let seed = 7;
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const tmp = new Color();
+    this.people = [];
+    for (let i = 0; i < count; i++) {
+      const range = 4 + r() * 7;
+      const slot = (sMax - 24) / count;
+      const p = {
+        s0: 12 + slot * (i + 0.5 + (r() - 0.5) * 0.6),
+        range,
+        v: 0.9 + r() * 0.6,
+        ph: r() * Math.PI * 2,
+        side: r() < 0.5 ? -1 : 1,
+        walk: r() * 6,
+        shown: 0,
+      };
+      this.people.push(p);
+      this.body.setColorAt(i, tmp.set(coats[i % coats.length]));
+      this.head.setColorAt(i, tmp.set(skins[Math.floor(r() * skins.length)]));
+    }
+    this.m = new Matrix4();
+    this.m2 = new Matrix4();
+    this.q = new Quaternion();
+    this.e = new Euler();
+    this.v = new Vector3();
+    this.sc = new Vector3();
+    this.pos = new Vector3();
+    this.tan = new Vector3();
+    this.zero = new Matrix4().makeScale(0, 0, 0);
+  }
+
+  update(dt, time, paved) {
+    const { k, m, m2, q, e, v, sc, pos, tan } = this;
+    for (let i = 0; i < this.people.length; i++) {
+      const p = this.people[i];
+      // appear (grow) once the whole stretch they walk is paved
+      const want = paved > p.s0 + p.range + 2 ? 1 : 0;
+      p.shown += Math.sign(want - p.shown) * Math.min(Math.abs(want - p.shown), dt * 1.5);
+      if (p.shown <= 0.001) {
+        this.body.setMatrixAt(i, this.zero);
+        this.head.setMatrixAt(i, this.zero);
+        this.legs.setMatrixAt(i * 2, this.zero);
+        this.legs.setMatrixAt(i * 2 + 1, this.zero);
+        continue;
+      }
+      const a = p.ph + (time * p.v) / p.range;
+      const s = p.s0 + p.range * Math.sin(a);
+      const vel = Math.cos(a) * p.v;
+      const dir = vel >= 0 ? 1 : -1;
+      const speed = Math.abs(vel);
+      p.walk += dt * (3 + speed * 5);
+      road.pointAt(s, pos);
+      road.tangentAt(s, tan);
+      const lat = 1.65 * p.side;
+      const x = pos.x + tan.z * lat;
+      const z = pos.z - tan.x * lat;
+      const heading = Math.atan2(tan.x * dir, tan.z * dir);
+      const stride = Math.min(1, speed / 0.8);
+      const sw = Math.sin(p.walk) * 0.55 * stride;
+      const bob = Math.abs(Math.cos(p.walk)) * 0.05 * stride;
+      const g = p.shown;
+      q.setFromEuler(e.set(0, heading, 0));
+      sc.set(g, g, g);
+      const hip = 0.06 + 0.84 * k * g + bob;
+      m.compose(v.set(x, hip + 0.37 * k * g, z), q, sc);
+      this.body.setMatrixAt(i, m);
+      m.compose(v.set(x, hip + (0.74 + 0.2) * k * g, z), q, sc);
+      this.head.setMatrixAt(i, m);
+      for (const [j, side] of [[0, -1], [1, 1]]) {
+        const lx = Math.cos(heading) * 0.12 * k * side * g;
+        const lz = -Math.sin(heading) * 0.12 * k * side * g;
+        m.compose(v.set(x + lx, hip, z + lz), q, sc);
+        m.multiply(m2.makeRotationX(side < 0 ? sw : -sw));
+        this.legs.setMatrixAt(i * 2 + j, m);
+      }
+    }
+    this.body.instanceMatrix.needsUpdate = true;
+    this.head.instanceMatrix.needsUpdate = true;
+    this.legs.instanceMatrix.needsUpdate = true;
   }
 }

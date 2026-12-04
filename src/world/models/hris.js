@@ -69,9 +69,9 @@ export function build(b) {
   // low hedge boxes behind, round shrubs at the corners
   b.box([0, 0.2, -2.45], [5.4, 0.35, 0.8], P.concrete);
   for (const x of [-2.0, -0.7, 0.6, 1.9]) b.sphere([x, 0.45, -2.45], [1.15, 0.85, 0.85], x > 0 ? P.leafDark : P.leaf, { mat: 'leaf' });
-  b.cyl([-2.3, 0.2, 2.1], [0.16, 1.3, 0.16], P.trunk, { seg: 6 });
-  b.sphere([-2.3, 1.2, 2.1], [1.3, 1.35, 1.3], P.leaf, { mat: 'leaf' });
-  b.sphere([-1.75, 0.2, 2.55], [0.7, 0.55, 0.7], P.leafDark, { mat: 'leaf' });
+  b.cyl([-2.42, 0.2, 2.42], [0.16, 1.5, 0.16], P.trunk, { seg: 6 });
+  b.sphere([-2.42, 1.4, 2.42], [1.12, 1.2, 1.12], P.leaf, { mat: 'leaf' });
+  b.sphere([-1.65, 0.2, 2.6], [0.7, 0.55, 0.7], P.leafDark, { mat: 'leaf' });
   // a visitor admiring the chart
   b.capsule([-0.2, 0.25, 1.35], [0.4, 1.15, 0.32], P.slate);
   b.sphere([-0.2, 1.36, 1.35], [0.28, 0.3, 0.28], '#e8c3a0');

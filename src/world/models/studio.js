@@ -8,7 +8,8 @@ import { P } from './palette.js';
 
 export const meta = { footprint: [10, 9], height: 9, title: 'AI 3D Design Studio' };
 
-const WALL = '#f3efe6';
+const WALL = P.brick;
+const TRIM = '#efe9de';
 const ROOF = P.roofSlate;
 const ORANGE = '#ee8a2c'; // a nod to Blender
 const PORCELAIN = '#f7f5f0';
@@ -35,7 +36,7 @@ export function build(b) {
   const XC = (X0 + X1) / 2, W = X1 - X0, ZC = (Z0 + Z1) / 2, Dp = Z1 - Z0;
   const WH = 4.5; // wall top
   const T = 0.3; // wall thickness
-  const DX0 = -0.7, DX1 = 2.3, DH = 3.4; // garage opening
+  const DX0 = -0.5, DX1 = 2.5, DH = 3.7; // garage opening
   // back + side walls
   b.box([XC, G, Z0 + T / 2], [W, WH - G, T], WALL);
   b.box([X0 + T / 2, G, ZC], [T, WH - G, Dp], WALL);
@@ -47,16 +48,16 @@ export function build(b) {
   b.box([XC, WH - 0.3, ZC], [W - 0.1, 0.3, Dp - 0.1], P.stone); // ceiling slab
   b.box([XC, G, ZC], [W - 0.2, 0.04, Dp - 0.2], P.concrete); // workshop floor
   // orange door frame + half-raised roller door
-  b.box([DX0 - 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], ORANGE);
-  b.box([DX1 + 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], ORANGE);
-  b.box([(DX0 + DX1) / 2, DH, Z1 + 0.04], [DX1 - DX0 + 0.4, 0.2, 0.12], ORANGE);
-  b.box([(DX0 + DX1) / 2, DH - 0.7, Z1 - 0.2], [DX1 - DX0, 0.7, 0.1], P.concrete);
-  for (const y of [DH - 0.5, DH - 0.25]) b.box([(DX0 + DX1) / 2, y, Z1 - 0.13], [DX1 - DX0, 0.05, 0.04], P.warmGray);
+  b.box([DX0 - 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], TRIM);
+  b.box([DX1 + 0.1, G, Z1 + 0.04], [0.2, DH - G + 0.1, 0.12], TRIM);
+  b.box([(DX0 + DX1) / 2, DH, Z1 + 0.04], [DX1 - DX0 + 0.4, 0.2, 0.12], TRIM);
+  b.box([(DX0 + DX1) / 2, DH - 0.6, Z1 - 0.2], [DX1 - DX0, 0.6, 0.1], P.steel);
+  for (const y of [DH - 0.45, DH - 0.22]) b.box([(DX0 + DX1) / 2, y, Z1 - 0.13], [DX1 - DX0, 0.05, 0.04], P.slate);
 
   // the glowing video wall inside (code pane + live viewport streaming a playable scene)
   const SZ = Z0 + T + 0.03;
   const SX = (DX0 + DX1) / 2;
-  b.box([SX, 0.95, SZ], [3.6, 2.5, 0.06], P.ink); // bezel
+  b.box([SX, 0.75, SZ], [3.6, 2.7, 0.06], P.ink); // bezel
   b.box([SX - 0.95, 1.05, SZ + 0.04], [1.5, 2.3, 0.04], '#24324a', { mat: 'lit' }); // code pane
   const code = [[0.9, '#7fd7ff'], [1.1, '#ffd27a'], [0.6, '#ff8ab0'], [1.0, '#9be37a'], [0.7, '#7fd7ff'], [1.15, '#ffd27a']];
   code.forEach(([w, c], i) => b.box([SX - 1.55 + w / 2, 3.0 - i * 0.3, SZ + 0.07], [w, 0.09, 0.03], c, { mat: 'lit' }));
@@ -68,12 +69,19 @@ export function build(b) {
   b.box([SX, G, Z0 + 1.5], [2.4, 0.75, 0.8], P.wood);
   b.box([SX - 0.5, G + 0.75, Z0 + 1.4], [0.7, 0.45, 0.06], P.screen, { mat: 'lit' });
   b.box([SX + 0.45, G + 0.75, Z0 + 1.4], [0.7, 0.45, 0.06], '#ffd27a', { mat: 'lit' });
-  b.box([SX, G, Z0 + 2.4], [0.55, 0.5, 0.55], P.charcoal);
 
-  // tall studio windows
-  b.windows({ at: [(X0 + DX0) / 2 - 0.1, 0.9, Z1], face: '+z', cols: 2, rows: 1, w: 1.15, h: 2.9, gapX: 0.6, color: P.warmLight });
+  // painted lintel band at the top of the brick walls
+  b.box([XC, WH - 0.28, Z1 + 0.04], [W + 0.08, 0.28, 0.08], TRIM);
+  b.box([XC, WH - 0.28, Z0 - 0.04], [W + 0.08, 0.28, 0.08], TRIM);
+  b.box([X0 - 0.04, WH - 0.28, ZC], [0.08, 0.28, Dp], TRIM);
+  b.box([X1 + 0.04, WH - 0.28, ZC], [0.08, 0.28, Dp], TRIM);
+  // tall studio windows with pale frames
+  const WX = (X0 + DX0) / 2 - 0.1;
+  for (const dx of [-0.875, 0.875]) b.box([WX + dx, 0.75, Z1 + 0.03], [1.4, 3.2, 0.06], TRIM);
+  b.windows({ at: [WX, 0.9, Z1 + 0.06], face: '+z', cols: 2, rows: 1, w: 1.15, h: 2.9, gapX: 0.6, color: P.warmLight });
   b.windows({ at: [X0, 1.1, ZC], face: '-x', cols: 2, rows: 1, w: 1.1, h: 2.4, gapX: 0.6, color: P.warmLight });
-  b.windows({ at: [X1, 1.1, ZC - 0.6], face: '+x', cols: 1, rows: 1, w: 1.2, h: 2.4, color: P.warmLight });
+  b.box([X1 + 0.03, 0.95, ZC - 0.6], [0.06, 2.7, 1.45], TRIM);
+  b.windows({ at: [X1 + 0.06, 1.1, ZC - 0.6], face: '+x', cols: 1, rows: 1, w: 1.2, h: 2.4, color: P.warmLight });
   b.box([X1 + 0.05, G, ZC + 1.15], [0.1, 2.3, 1.0], ORANGE); // side door
   b.windows({ at: [XC, 1.4, Z0], face: '-z', cols: 4, rows: 1, w: 1.1, h: 1.8, gapX: 0.6, color: P.warmLight });
 
@@ -91,25 +99,26 @@ export function build(b) {
   }
 
   // ---- the giant Utah teapot -------------------------------------------------------------------------
-  const TX = -2.2, TZ = 2.2;
-  b.cyl([TX, G, TZ], [3.9, 0.85, 3.9], P.white, { seg: 28 });
-  b.cyl([TX, G + 0.62, TZ], [3.96, 0.08, 3.96], WIRE, { seg: 28 });
-  const TY = G + 0.85;
-  b.cyl([TX, TY, TZ], [2.0, 0.22, 2.0], PORCELAIN, { seg: 24 }); // foot
-  const BY = TY + 1.2; // body centre
-  b.sphere([TX, BY, TZ], [3.4, 2.3, 3.4], PORCELAIN, { center: true, detail: 2, mat: 'shiny' });
-  b.cyl([TX, BY - 0.07, TZ], [3.5, 0.14, 3.5], WIRE, { seg: 32 }); // the wireframe-blue ring
-  b.cyl([TX, BY + 0.93, TZ], [1.95, 0.1, 1.95], PORCELAIN, { seg: 24 }); // lid rim
-  b.dome([TX, BY + 0.98, TZ], [1.8, 0.55, 1.8], PORCELAIN, { mat: 'shiny' });
-  b.cyl([TX, BY + 1.45, TZ], [0.16, 0.18, 0.16], PORCELAIN, { seg: 10 });
-  b.sphere([TX, BY + 1.58, TZ], [0.4, 0.32, 0.4], PORCELAIN, { mat: 'shiny' }); // knob
+  const TX = -2.1, TZ = 2.3;
+  b.cyl([TX, G, TZ], [3.4, 0.12, 3.4], P.concrete, { seg: 28 });
+  b.cyl([TX, G + 0.12, TZ], [3.1, 0.58, 3.1], P.white, { seg: 28 });
+  b.cyl([TX, G + 0.5, TZ], [3.16, 0.07, 3.16], WIRE, { seg: 28 });
+  const TY = G + 0.7;
+  b.cyl([TX, TY, TZ], [2.1, 0.22, 2.1], PORCELAIN, { seg: 24 }); // foot
+  const BY = TY + 1.25; // body centre
+  b.sphere([TX, BY, TZ], [3.6, 2.4, 3.6], PORCELAIN, { center: true, detail: 3, mat: 'shiny' });
+  b.cyl([TX, BY - 0.08, TZ], [3.7, 0.16, 3.7], WIRE, { seg: 32, mat: 'lit' }); // the wireframe-blue ring
+  b.cyl([TX, BY + 0.97, TZ], [2.05, 0.1, 2.05], PORCELAIN, { seg: 24 }); // lid rim
+  b.dome([TX, BY + 1.02, TZ], [1.9, 0.58, 1.9], PORCELAIN, { mat: 'shiny' });
+  b.cyl([TX, BY + 1.55, TZ], [0.17, 0.18, 0.17], PORCELAIN, { seg: 10 });
+  b.sphere([TX, BY + 1.68, TZ], [0.42, 0.34, 0.42], PORCELAIN, { mat: 'shiny' }); // knob
   // spout: a tapered S rising to the right
-  const s0 = [TX + 1.15, BY - 0.5, TZ], s1 = [TX + 2.25, BY + 0.35, TZ], s2 = [TX + 2.75, BY + 1.15, TZ];
-  along(b, 'frustum', s0, s1, [0.95, 0.95], PORCELAIN, { seg: 16 });
-  along(b, 'cyl', [s1[0] - 0.08, s1[1] - 0.1, TZ], s2, [0.44, 0.44], PORCELAIN, { seg: 14 });
-  along(b, 'cyl', [s2[0] - 0.03, s2[1] - 0.05, TZ], [s2[0] + 0.07, s2[1] + 0.1, TZ], [0.56, 0.56], PORCELAIN, { seg: 14 });
+  const s0 = [TX + 1.2, BY - 0.55, TZ], s1 = [TX + 2.4, BY + 0.35, TZ], s2 = [TX + 2.9, BY + 1.2, TZ];
+  along(b, 'frustum', s0, s1, [1.0, 1.0], PORCELAIN, { seg: 16 });
+  along(b, 'cyl', [s1[0] - 0.08, s1[1] - 0.1, TZ], s2, [0.46, 0.46], PORCELAIN, { seg: 14 });
+  along(b, 'cyl', [s2[0] - 0.03, s2[1] - 0.05, TZ], [s2[0] + 0.07, s2[1] + 0.1, TZ], [0.58, 0.58], PORCELAIN, { seg: 14 });
   // handle
-  b.torus([TX - 1.95, BY + 0.1, TZ], [1.5, 1.65, 0.34], PORCELAIN, { center: true });
+  b.torus([TX - 2.05, BY + 0.1, TZ], [1.6, 1.75, 0.36], PORCELAIN, { center: true });
 
   // axis gizmo (x red, y green, z blue)
   const g0 = [0.45, G, 2.85];

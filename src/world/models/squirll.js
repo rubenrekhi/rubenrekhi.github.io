@@ -138,22 +138,22 @@ export function build(b) {
   b.group({ at: [SX, 1.14, SZ + 0.15], ry: -0.38 }, (b) => {
     const k = 1.2; // statue scale
     const sp = (x, y, z, w, h, d, c) => b.sphere([x * k, y * k, z * k], [w * k, h * k, d * k], c);
-    // big bushy tail: sweeps up behind the back and curls forward over the head
-    const tail = [
-      [0.1, -0.6, 0.9],
-      [0.5, -0.92, 1.05],
-      [1.05, -1.08, 1.15],
-      [1.7, -1.06, 1.15],
-      [2.3, -0.86, 1.05],
-      [2.75, -0.5, 0.95],
-      [2.98, -0.08, 0.8],
-      [2.86, 0.3, 0.58],
-    ];
-    tail.forEach(([y, z, s], i) => sp(0, y, z, s * 1.05, s, s, FUR_L));
-    // fluff tufts on the outer edge of the curl
-    sp(0, 1.3, -1.5, 0.6, 0.6, 0.55, FUR_L);
-    sp(0, 2.35, -1.3, 0.6, 0.6, 0.55, FUR_L);
-    sp(0, 3.25, -0.55, 0.55, 0.55, 0.5, FUR_L);
+    // big bushy tail: a dense chain of fluffy balls along a smooth curve that sweeps up behind
+    // the back and curls forward over the head (Catmull-Rom through a few control points)
+    const ctl = [[0.35, -0.5], [0.4, -0.62], [1.2, -1.12], [2.1, -1.18], [2.85, -0.78], [3.15, -0.18], [2.95, 0.28], [2.62, 0.32], [2.5, 0.3]];
+    const cr = (p0, p1, p2, p3, t) => {
+      const t2 = t * t, t3 = t2 * t;
+      return [0, 1].map((i) => 0.5 * (2 * p1[i] + (-p0[i] + p2[i]) * t + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * t2 + (-p0[i] + 3 * p1[i] - 3 * p2[i] + p3[i]) * t3));
+    };
+    const NT = 13;
+    for (let j = 0; j < NT; j++) {
+      const u = (j / (NT - 1)) * (ctl.length - 3);
+      const i = Math.min(ctl.length - 4, Math.floor(u));
+      const [y, z] = cr(ctl[i], ctl[i + 1], ctl[i + 2], ctl[i + 3], u - i);
+      const f = j / (NT - 1);
+      const w = 0.78 + 0.42 * Math.sin(Math.min(1, f * 1.6) * Math.PI * 0.5) - 0.62 * Math.max(0, f - 0.6) / 0.4 * 0.9;
+      b.sphere([0, y * k, z * k], [w * 1.1 * k, w * k, w * k], j === NT - 1 ? P.cream : FUR_L, { center: true });
+    }
     // haunches + feet
     sp(0, 0, 0, 1.15, 0.85, 1.05, FUR);
     sp(-0.28, 0, 0.42, 0.34, 0.2, 0.5, FUR_D);

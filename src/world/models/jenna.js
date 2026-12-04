@@ -81,6 +81,7 @@ export function build(b) {
   const bw = 1.0, gap = 0.15, bz = TZ - 0.25;
   const bx0 = -((hs.length - 1) * (bw + gap)) / 2 - 0.1;
   b.box([bx0 + 2 * (bw + gap), TER, bz], [hs.length * (bw + gap) + 0.1, 0.18, bw + 0.4], VIOLET_D); // base rail
+  b.box([bx0 + 2 * (bw + gap), TER + 0.05, bz + (bw + 0.4) / 2 + 0.01], [hs.length * (bw + gap), 0.07, 0.04], '#c9b6ff', { mat: 'lit' }); // LED strip
   hs.forEach((h, i) => {
     const x = bx0 + i * (bw + gap);
     b.box([x, TER + 0.18, bz], [bw, h, bw], BARS[i]);
@@ -121,6 +122,11 @@ export function build(b) {
   for (const [x, z, c] of [[-0.3, 3.3, VIOLET], [0.5, 2.6, ROSE], [3.0, 2.9, P.slate]]) {
     b.capsule([x, 0.25, z], [0.42, 1.2, 0.34], c);
     b.sphere([x, 1.42, z], [0.3, 0.32, 0.3], '#e8c3a0');
+  }
+  // side trees
+  for (const [x, z, s] of [[-4.2, -1.6, 1.5], [4.25, -3.2, 1.3], [4.2, -0.6, 1.0]]) {
+    b.cyl([x, 0.2, z], [0.18, s * 0.9, 0.18], P.trunk, { seg: 6 });
+    b.sphere([x, s * 0.7, z], [s, s * 1.1, s], P.leaf, { mat: 'leaf' });
   }
   // path to the doors
   b.box([1.4, 0.2, 2.55], [1.8, 0.09, 2.0], P.concrete, { mat: 'road' });

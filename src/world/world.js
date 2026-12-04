@@ -28,7 +28,7 @@ import { P as PAL } from './models/palette.js';
 import { PLACES, FOOT, road, buildTimeMap, S_NOW } from './layout.js';
 import { buildTerrain } from './terrain.js';
 import { treesDef, roadFurniture } from './decor.js';
-import { Ruben, Geese, Clouds } from './actors.js';
+import { Ruben, Geese, Clouds, Townsfolk } from './actors.js';
 import { NOW, T0, T1 } from '../content.js';
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -108,6 +108,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
+  const folk = new Townsfolk(scene, { count: small ? 10 : 16, sMax: S_NOW });
 
   const tmpV = new Vector3();
 
@@ -584,6 +585,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     prims.spin(dt);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
+    folk.update(dt, time, s);
     clouds.update(dt);
     clouds.setOpacity(env.isNight ? 0.55 : 0.94);
 
@@ -700,7 +702,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     },
     timeMap,
     sNow: S_NOW,
-    debug: { camera, controls, flyTo, scene, prims },
+    debug: { camera, controls, flyTo, scene, prims, folk },
     renderer,
     destroy() {
       running = false;
