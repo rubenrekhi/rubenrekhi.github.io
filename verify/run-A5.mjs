@@ -9,7 +9,7 @@ const play = async (page) => {
 };
 
 if (only === 'all' || only === 'missions') {
-  const { page, ctx, errors } = await open(b, { w: 640, h: 360 });
+  const { page, ctx, errors } = await open(b, { w: 320, h: 180 });
   await play(page);
   const order = ['waterloo', 'jenna', 'shopify', 'sevino', 'studio', 'prime', 'studio3d', 'stripe', 'robinhood'];
   const rows = [];
