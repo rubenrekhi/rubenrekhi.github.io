@@ -1,0 +1,28 @@
+{
+ "old105dac3/phone390x664": {
+  "calls": 329,
+  "tris": 1552076,
+  "people": 14,
+  "geometries": 155
+ },
+ "old105dac3/desktop1280x720": {
+  "calls": 346,
+  "tris": 1730985,
+  "people": 24,
+  "geometries": 145
+ },
+ "main/phone390x664": {
+  "calls": 585,
+  "tris": 2235036,
+  "people": 14,
+  "rigged": true,
+  "geometries": 175
+ },
+ "main/desktop1280x720": {
+  "calls": 1151,
+  "tris": 3278273,
+  "people": 42,
+  "rigged": true,
+  "geometries": 166
+ }
+}
