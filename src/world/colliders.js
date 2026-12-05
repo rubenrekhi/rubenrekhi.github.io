@@ -12,6 +12,15 @@
 
 const CELL = 8;
 
+/**
+ * Prop kinds the surge can smash through. Breakable is a property of the collider (set from its kind
+ * unless `breakable` is passed explicitly to addBox / addCircle), so new props only need a kind here.
+ * Taller things (crane legs, towers) never break.
+ */
+export const BREAKABLE_KINDS = new Set(['lamp', 'tree', 'bench', 'bin', 'hydrant', 'bollard', 'furniture']);
+const MAX_BREAK_H = 7;
+const isBreakable = (kind, h, breakable) => (breakable ?? BREAKABLE_KINDS.has(kind)) && h <= MAX_BREAK_H;
+
 function key(ix, iz) {
   return ix * 73856093 ^ iz * 19349663;
 }
@@ -46,14 +55,41 @@ class Colliders {
     return o;
   }
 
-  addBox(x, z, w, d, ry = 0, { h = 10, kind = 'building', id = null } = {}) {
-    const hw = w / 2;
-    const hd = d / 2;
-    return this._insert({ type: 'box', x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), ry, R: Math.hypot(hw, hd), h, kind, id });
+  /** Take an obstacle out of play (smashed). `restore(o)` puts it back. */
+  remove(o) {
+    const i = this.all.indexOf(o);
+    if (i < 0) return false;
+    this.all.splice(i, 1);
+    this._cells(o, (cell) => {
+      const j = cell.indexOf(o);
+      if (j >= 0) cell.splice(j, 1);
+    });
+    return true;
   }
 
-  addCircle(x, z, r, { h = 4, kind = 'post', id = null } = {}) {
-    return this._insert({ type: 'circle', x, z, r, R: r, h, kind, id });
+  restore(o) {
+    if (!this.all.includes(o)) this._insert(o);
+  }
+
+  _cells(o, fn) {
+    const x0 = Math.floor((o.x - o.R) / CELL);
+    const x1 = Math.floor((o.x + o.R) / CELL);
+    const z0 = Math.floor((o.z - o.R) / CELL);
+    const z1 = Math.floor((o.z + o.R) / CELL);
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+      const cell = this.grid.get(key(ix, iz));
+      if (cell) fn(cell);
+    }
+  }
+
+  addBox(x, z, w, d, ry = 0, { h = 10, kind = 'building', id = null, breakable } = {}) {
+    const hw = w / 2;
+    const hd = d / 2;
+    return this._insert({ type: 'box', x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), ry, R: Math.hypot(hw, hd), h, kind, id, breakable: isBreakable(kind, h, breakable) });
+  }
+
+  addCircle(x, z, r, { h = 4, kind = 'post', id = null, breakable } = {}) {
+    return this._insert({ type: 'circle', x, z, r, R: r, h, kind, id, breakable: isBreakable(kind, h, breakable) });
   }
 
   query(x, z, r) {

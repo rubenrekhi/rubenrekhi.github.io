@@ -1165,7 +1165,7 @@ function park(prims, r) {
     }
   });
   for (const [x, z, ry] of benches) colliders.addBox(x, z, 1.7, 0.6, ry, { h: 0.6, kind: 'bench' });
-  for (const [x, z] of lamps) colliders.addCircle(x, z, 0.2, { h: 4, kind: 'post' });
+  for (const [x, z] of lamps) colliders.addCircle(x, z, 0.2, { h: 4, kind: 'lamp' });
   if (statueOk) colliders.addCircle(statue[0], statue[1], 0.9, { h: 3.5, kind: 'statue' });
   for (const [x, z] of picnic) colliders.addBox(x, z, 2.0, 1.6, 0.4, { h: 0.8, kind: 'furniture' });
   void W;
