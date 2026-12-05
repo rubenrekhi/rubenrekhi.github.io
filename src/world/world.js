@@ -282,6 +282,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
 
   // ---- labels -----------------------------------------------------------------------------
+  // where a tower's label may go when its spot is taken: down the tower first, then to either side
+  const SLIDE_SPOTS = [[0, 0], [0, 30], [0, 60], [0, 90], [-1, 0], [1, 0], [-1, 30], [1, 30], [-1, 60], [1, 60]];
   const labels = [];
   function addLabel(id, text, kind) {
     const el = document.createElement('button');
@@ -359,16 +361,21 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     for (const l of cand) {
       // keep the pill on screen near the edges (its stem stays on the building)
       l.dx = l.px >= 0 && l.px <= W ? MathUtils.clamp(l.px, l.w / 2 + 6, W - l.w / 2 - 6) - l.px : 0;
-      const x0 = l.px + l.dx - l.w / 2;
-      // if the spot is taken, slide the label down its tower (the stem still points at the building)
+      // if the spot is taken, slide the label down its tower, then sideways (the stem still points at the building)
       l.oy = 0;
-      for (const k of l.prio === 0 || !l.slide ? [0] : [0, 30, 60, 90]) {
+      const dx0 = l.dx;
+      const side = l.w * 0.6 + 4;
+      const spots = l.prio === 0 ? [[0, 0]] : l.slide ? SLIDE_SPOTS : [[0, 0], [-1, 0], [1, 0]];
+      for (const [sx, k] of spots) {
+        const dx = sx ? MathUtils.clamp(l.px + dx0 + sx * side, l.w / 2 + 6, W - l.w / 2 - 6) - l.px : dx0;
+        const x0 = l.px + dx - l.w / 2;
         const y1 = l.py + k - 13;
         const y0 = y1 - l.h;
         if (l.prio === 0 || free(x0, y0, x0 + l.w, y1)) {
           placed.push([x0, y0, x0 + l.w, y1]);
           l.next = true;
           l.oy = k;
+          l.dx = dx;
           break;
         }
       }
