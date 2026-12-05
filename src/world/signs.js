@@ -92,8 +92,11 @@ const DESIGNS = {
     c.fillText('Jenna AI', 650, H / 2 + 8);
   },
   sevino(c) {
-    fill(c, '#f4ecdf');
-    text(c, 'Sevino', '#7a1f3d', 'italic 700 170px Georgia, "Times New Roman", serif', W / 2, H / 2 + 8);
+    fill(c, '#5c1230');
+    c.fillStyle = '#f4d58d';
+    c.fillRect(0, 0, W, 14);
+    c.fillRect(0, H - 14, W, 14);
+    text(c, 'Sevino', '#fff4e0', 'italic 900 190px Georgia, "Times New Roman", serif', W / 2, H / 2 + 8);
   },
   waterloo(c) {
     fill(c, '#111');
