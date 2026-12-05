@@ -850,7 +850,6 @@ export function streetFurnitureDefs() {
   }
   // stop signs where connectors meet the ring and the paved timeline road
   for (const j of JUNCTIONS) {
-    if (!j.paved) continue;
     const c = j.conn;
     const half = c.width / 2;
     const L = c.path.length;
