@@ -1,0 +1,2 @@
+[PASS] 8.8a: JS disabled: #static visible=true, text length=4638, missing keywords=[] screenshot 8.8-no-js.png
+[PASS] 8.8b: WebGL disabled (webgl available=false): #static visible=true, text length=4638, missing=[], page errors=0 screenshot 8.8-no-webgl.png
