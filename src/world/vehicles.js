@@ -2842,11 +2842,13 @@ export class Vehicles {
     // headlight pool on the road, and the beams (not for the car you drive: that one has real lights)
     const sh = Math.sin(car.heading);
     const ch = Math.cos(car.heading);
-    const beams = n > 0.04 && lit && !air;
+    // lamp light only lands on the ground: the pool sits on the road under the car, and nothing is drawn while airborne
+    const gyL = car.air ? this._ground(car.x, car.z) : car.y;
+    const beams = n > 0.04 && lit && !air && car.y - gyL < 0.6;
     if (beams) {
       _q.setFromAxisAngle(_t.set(0, 1, 0), car.heading);
       const L = this._beamReach(car, car === this.driven ? 13 : 10);
-      _m.compose(_v.set(car.x + sh * (car.hl - 0.2), car.y + 0.06, car.z + ch * (car.hl - 0.2)), _q, _s.set(car.def.wid * 1.8, 1, L));
+      _m.compose(_v.set(car.x + sh * (car.hl - 0.2), gyL + 0.06, car.z + ch * (car.hl - 0.2)), _q, _s.set(car.def.wid * 1.8, 1, L));
       this.pools.setMatrixAt(car.id, _m);
       this.pools.setColorAt(car.id, _c.setRGB(1.0, 0.82, 0.55).multiplyScalar(0.34 * n));
     } else this.pools.setMatrixAt(car.id, ZERO);
@@ -2865,10 +2867,10 @@ export class Vehicles {
     }
 
     if (car.kind === 'sports' && car.secret) {
-      if (air) this.glow.setMatrixAt(0, ZERO);
+      if (air || car.y - gyL > 0.6) this.glow.setMatrixAt(0, ZERO);
       else {
         _q.setFromAxisAngle(_t.set(0, 1, 0), car.heading);
-        _m.compose(_v.set(car.x, car.y + 0.07, car.z), _q, _s.set(car.def.wid + 2.2, 1, car.def.len + 2.6));
+        _m.compose(_v.set(car.x, gyL + 0.07, car.z), _q, _s.set(car.def.wid + 2.2, 1, car.def.len + 2.6));
         this.glow.setMatrixAt(0, _m);
         this.glow.setColorAt(0, _c.setRGB(0.55, 0.85, 0.0).multiplyScalar(0.12 + 0.55 * n * (car.boosting ? 1.6 : 1)));
       }
