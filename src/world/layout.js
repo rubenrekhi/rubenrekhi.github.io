@@ -24,6 +24,24 @@ export const SIDEWALK = 1.8; // each side of every road
 export const RING_W = 7.2;
 export const STREET_W = 6.6;
 
+/** The playable area: a few metres outside the outer ring road (RING2 ends ~141.6 / 101.6). */
+export const PLAY_X = HW - 5.5;
+export const PLAY_Z = HD - 5.5;
+/**
+ * Slide a point along the playable boundary. `v` (optional {vx, vz}) loses only its outward part, so
+ * pushing into an edge or corner slides along it. Returns true if it moved the point.
+ */
+export function clampPlay(p, v = null, margin = 0) {
+  const lx = PLAY_X - margin;
+  const lz = PLAY_Z - margin;
+  let hit = false;
+  if (p.x > lx) { p.x = lx; if (v && v.vx > 0) v.vx = 0; hit = true; }
+  else if (p.x < -lx) { p.x = -lx; if (v && v.vx < 0) v.vx = 0; hit = true; }
+  if (p.z > lz) { p.z = lz; if (v && v.vz > 0) v.vz = 0; hit = true; }
+  else if (p.z < -lz) { p.z = -lz; if (v && v.vz < 0) v.vz = 0; hit = true; }
+  return hit;
+}
+
 // ---------------------------------------------------------------- paths
 
 /**

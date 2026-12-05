@@ -30,7 +30,7 @@ import { P as PAL } from './models/palette.js';
 import { PLACES, FOOT, road, HW, HD, STREETS } from './layout.js';
 import { buildTerrain, heightAt } from './terrain.js';
 import { buildCity } from './city.js';
-import { buildCityAssets, lampSpots } from './city-assets.js';
+import { buildCityAssets, lampSpots, setLowShadowDetail, setCityChunked } from './city-assets.js';
 import { Vehicles } from './vehicles.js';
 import { createPost } from './post.js';
 import { colliders } from './colliders.js';
@@ -61,6 +61,7 @@ export function detectWebGL() {
 export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover }) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(innerWidth, innerHeight) < 700;
+  setLowShadowDetail(small || coarse);
   const dprMax = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
   let dpr = Math.min(dprMax, coarse ? 1.25 : 1.75); // phones: real textures + HDRI cost fill rate
 
@@ -529,7 +530,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     signs.update(U.uNight.value);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
-    folk.update(dt, time, playerPos);
+    setCityChunked(!!playerPos);
+    folk.update(dt, time, playerPos, camera.position);
     const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
     for (const fn of tickHooks) fn(dt, time, vEvents);
     clouds.update(dt);

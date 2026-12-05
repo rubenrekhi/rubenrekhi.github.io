@@ -21,10 +21,14 @@ import {
   Box3,
   LoopOnce,
   Color,
+  BufferGeometry,
+  BufferAttribute,
+  SkinnedMesh,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { road, POND, ISLAND, ROAD_W, SIDEWALK } from './layout.js';
+import { road, POND, ISLAND, ROAD_W, SIDEWALK, clampPlay } from './layout.js';
 import { WATER_Y } from './terrain.js';
 import { U } from './materials.js';
 
@@ -369,27 +373,52 @@ export class Townsfolk {
     const clipSet = { idle: pick('Idle_Neutral', 'Idle'), walk: pick('Walk'), hit: pick('HitRecieve', 'HitRecieve_2') };
     const box = new Box3().setFromObject(gltf.scene, true);
     const sc = FOLK_H / Math.max(0.01, box.max.y - box.min.y);
-    const matCache = new Map();
+    // One draw call per person: every sub-mesh (they all share the same joints) is merged into a
+    // single SkinnedMesh; the materials' colours become per-vertex colours, one palette per person.
+    const srcMeshes = [];
+    gltf.scene.traverse((o) => o.isSkinnedMesh && srcMeshes.push(o));
+    const parts = srcMeshes.map((o) => {
+      const g = new BufferGeometry();
+      for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, o.geometry.getAttribute(n));
+      g.setIndex(o.geometry.index);
+      return g;
+    });
+    // glTF primitives of one mesh are separate SkinnedMeshes here; geometry groups need no unmerging
+    const base = srcMeshes.length ? mergeGeometries(parts) : null;
+    const folkMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+    const tint = new Color();
     for (const p of this.people) {
       const model = skeletonClone(gltf.scene);
-      model.traverse((o) => {
-        if (!o.isMesh) return;
-        o.frustumCulled = false;
-        o.castShadow = true;
-        const src = o.material;
-        const pal = FOLK_RECOLOR[src.name];
-        const idx = pal ? (p.look * 7 + src.name.length * 3) % pal.length : 0;
-        const key = src.name + ':' + (pal ? idx : '');
-        if (!matCache.has(key)) {
-          const m = src.clone();
-          if (pal) m.color.set(pal[idx]);
-          m.roughness = 0.8;
-          m.metalness = 0;
-          m.emissive?.set('#000000');
-          matCache.set(key, m);
+      const meshes = [];
+      model.traverse((o) => o.isSkinnedMesh && meshes.push(o));
+      if (base && meshes.length === srcMeshes.length) {
+        const col = new Float32Array(base.getAttribute('position').count * 3);
+        let at = 0;
+        for (let mi = 0; mi < meshes.length; mi++) {
+          const src = meshes[mi].material;
+          const pal = FOLK_RECOLOR[src.name];
+          tint.copy(src.color);
+          if (pal) tint.set(pal[(p.look * 7 + src.name.length * 3) % pal.length]);
+          const n = srcMeshes[mi].geometry.getAttribute('position').count;
+          for (let i = 0; i < n; i++, at += 3) {
+            col[at] = tint.r;
+            col[at + 1] = tint.g;
+            col[at + 2] = tint.b;
+          }
         }
-        o.material = matCache.get(key);
-      });
+        const g = new BufferGeometry();
+        for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, base.getAttribute(n));
+        g.setIndex(base.index);
+        g.setAttribute('color', new BufferAttribute(col, 3));
+        const m0 = meshes[0];
+        const one = new SkinnedMesh(g, folkMat);
+        p.mesh = one;
+        one.frustumCulled = false;
+        one.castShadow = true;
+        m0.parent.add(one);
+        one.bind(m0.skeleton, m0.bindMatrix);
+        for (const mm of meshes) mm.removeFromParent();
+      }
       const inner = new Group();
       model.scale.setScalar(sc);
       model.position.y = -box.min.y * sc;
@@ -446,7 +475,8 @@ export class Townsfolk {
     return { x: p.x, y: FOLK_H * 0.8, z: p.z, i };
   }
 
-  update(dt, time, player = null) {
+  update(dt, time, player = null, eye = null) {
+    this.animated = 0;
     const { k, m, m2, q, e, v, sc, pos, tan } = this;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
@@ -470,11 +500,14 @@ export class Townsfolk {
       const z = pos.z - tan.x * lat + p.kz;
       p.x = x;
       p.z = z;
+      if (clampPlay(p, null, 1)) { p.kx = p.kz = 0; }
       const heading = Math.atan2(tan.x * dir, tan.z * dir);
       const A = p.actor;
       if (A) {
-        const dist = player ? Math.hypot(player.x - x, player.z - z) : 0;
-        A.group.visible = dist < LOD_HIDE;
+        // no player (title view): judge by the camera instead, and only skip the animation
+        const ref = player || eye;
+        const dist = ref ? Math.hypot(ref.x - x, (ref.y ?? 0) * (player ? 0 : 1) - 0.04, ref.z - z) : 0;
+        A.group.visible = !player || dist < LOD_HIDE;
         if (!A.group.visible) continue;
         A.group.position.set(x, 0.04, z);
         // turn to face away from the blow's origin while reeling? keep walking heading, smoothed
@@ -490,7 +523,10 @@ export class Townsfolk {
           A.act.idle?.setEffectiveWeight(1 - w);
           if (A.act.walk) A.act.walk.timeScale = Math.max(0.5, speed / 1.0);
           A.mixer.update(dt);
+          this.animated++;
         }
+        // only people near the player cast shadows (the shadow box is ~50 m wide)
+        if (p.mesh) p.mesh.castShadow = !player || dist < 34;
         continue;
       }
       const stride = Math.min(1, speed / 0.8);

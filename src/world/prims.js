@@ -307,7 +307,12 @@ export class PrimSystem {
     }
 
     for (const o of this.order) this.write(o);
-    for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of this.meshes) {
+      m.instanceMatrix.needsUpdate = true;
+      // a real bounding sphere: one-off pieces (landmarks) drop out of the camera and shadow passes
+      m.computeBoundingSphere();
+      m.frustumCulled = true;
+    }
   }
 
   spin(dt) {
