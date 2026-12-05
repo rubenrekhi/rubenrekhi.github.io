@@ -681,7 +681,7 @@ export function roadFurniture(timeMap) {
         if (!occ.testCircle(bn.x, bn.z, 0.35, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
           occ.markCircle(bn.x, bn.z, 0.35, OCC.FURN);
           items.push(() => placeModel('bin', bn.x, y, bn.z, ry, WORLD));
-          if (paved) colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'post' });
+          if (paved) colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'bin' });
         }
       }
     }
@@ -692,7 +692,7 @@ export function roadFurniture(timeMap) {
       if (free(sh) && dry(hp) && !occ.testCircle(hp.x, hp.z, 0.4, OCC.LANDMARK | OCC.FURN)) {
         occ.markCircle(hp.x, hp.z, 0.4, OCC.FURN);
         items.push(() => placeModel('hydrant', hp.x, y, hp.z, ry, WORLD));
-        if (paved) colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
+        if (paved) colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'hydrant' });
       }
     }
     // a street tree in a pit half-way to the next lamp on this side
@@ -784,7 +784,7 @@ export function streetFurnitureDefs() {
           if (okAt(bb, 0.35, OCC.LANDMARK | OCC.FURN | OCC.BUILDING)) {
             occ.markCircle(bb.x, bb.z, 0.35, OCC.FURN);
             bins.push([bb.x, bb.z]);
-            colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'post' });
+            colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
           }
         }
         if (n % 3 === 1) {
@@ -794,7 +794,7 @@ export function streetFurnitureDefs() {
             if (okAt(hp, 0.4)) {
               occ.markCircle(hp.x, hp.z, 0.4, OCC.FURN);
               hydrants.push([hp.x, hp.z, Math.atan2(-nx, -nz), r() < 0.7 ? '#c8302a' : '#e0b12a']);
-              colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
+              colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'hydrant' });
             }
           }
         }
@@ -834,7 +834,7 @@ export function streetFurnitureDefs() {
     colliders.addBox(a.x - Math.sin(ry) * 0.55, a.z - Math.cos(ry) * 0.55, 3.2, 0.25, ry, { h: 2.5, kind: 'wall' });
     const bb = along(ring.path, s + 2.4, rh + SIDEWALK - 0.4);
     bins.push([bb.x, bb.z]);
-    colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'post' });
+    colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
   }
   // stop signs where connectors meet the ring and the paved timeline road
   for (const j of JUNCTIONS) {
