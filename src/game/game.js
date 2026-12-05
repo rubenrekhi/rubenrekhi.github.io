@@ -4,7 +4,7 @@
 import { Vector3 } from 'three';
 import { TREE_FADE, smashProps } from '../world/city-assets.js';
 import { smashPrims } from '../world/prims.js';
-import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, road, nearestStreet, rng } from '../world/layout.js';
+import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, road, nearestStreet, rng, clampPlay } from '../world/layout.js';
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
@@ -128,10 +128,10 @@ function groundAt(x, z) {
 function squareSpots() {
   const spots = [
     { x: POND.x, y: 0.25, z: POND.z }, // the middle of the goose pond
-    { x: HW - 4, y: 1.1, z: HD - 4 },
-    { x: -HW + 4, y: 1.1, z: -HD + 4 },
-    { x: -HW + 4, y: 1.1, z: HD - 4 },
-    { x: HW - 4, y: 3.4, z: -HD + 4 }, // needs a jump
+    { x: HW - 7.5, y: 1.1, z: HD - 7.5 },
+    { x: -HW + 7.5, y: 1.1, z: -HD + 7.5 },
+    { x: -HW + 7.5, y: 1.1, z: HD - 7.5 },
+    { x: HW - 7.5, y: 3.4, z: -HD + 7.5 }, // needs a jump
   ];
   const r = rng(2027);
   let tries = 0;
@@ -514,6 +514,7 @@ export function createGame(world, opts) {
       }
       P.x = nx;
       P.z = nz;
+      clampPlay(P, P, 0.4); // the edge of the playable area: slide along it, never fall off
     }
     const sp = Math.hypot(P.vx, P.vz);
 

@@ -58,7 +58,7 @@ import {
 import { buildCarType, wheelGeometry, loadCarModels, KINDS, PAINTS } from './car-models.js';
 import { U } from './materials.js';
 import { surfaceAt, WATER_Y } from './terrain.js';
-import { HW, HD, rng } from './layout.js';
+import { HW, HD, rng, clampPlay } from './layout.js';
 
 /** World m/s → km/h-equivalent for the speedometer (the world is ~1.5× human scale). */
 const KMH = 3.6 / 1.5;
@@ -1664,6 +1664,7 @@ export class Vehicles {
     }
     car.x = pose.x;
     car.z = pose.z;
+    clampPlay(car, null, 2.4);
     car.heading = wrapAngle(prevH + wrapAngle(pose.h - prevH) * damp(12, dt));
     const sh = Math.sin(car.heading);
     const ch = Math.cos(car.heading);
@@ -2207,6 +2208,7 @@ export class Vehicles {
     car.heading = wrapAngle(car.heading + r * dt);
     car.x += car.vx * dt;
     car.z += car.vz * dt;
+    clampPlay(car, car, 2.4);
     if (braking && !hb) {
       // brakes stop the car, they don't reverse it
       const nF = car.vx * sh + car.vz * ch;
