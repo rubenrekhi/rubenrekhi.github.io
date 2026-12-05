@@ -1,0 +1,21 @@
+{
+ "kinds": {
+  "landmark": 13,
+  "wall": 157,
+  "lamp*": 143,
+  "bin*": 59,
+  "hydrant*": 41,
+  "tree*": 123,
+  "bollard*": 139,
+  "post": 48,
+  "quay": 1,
+  "building": 172,
+  "fountain": 1,
+  "furniture*": 7,
+  "bench*": 11,
+  "fence": 99,
+  "hedge": 33,
+  "tree": 55
+ },
+ "errors": []
+}

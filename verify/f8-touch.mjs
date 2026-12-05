@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import { launch, open, rec, snap } from './lib-final.mjs';
+const INIT = fs.readFileSync('verify/lib-B.mjs', 'utf8').match(/INIT = `([\s\S]*?)`;/)[1];
+const b = await launch();
+const { page, errors } = await open(b, { mobile: true, play: true, init: INIT });
+await page.evaluate(() => { const W = window.__world, G = window.__game; const p = W.folk.people.filter((q) => q.actor?.group.visible).sort((a, c) => Math.hypot(a.x - G.P.x, a.z - G.P.z) - Math.hypot(c.x - G.P.x, c.z - G.P.z))[0]; window.T = { p }; const dx = G.P.x - p.x, dz = G.P.z - p.z, d = Math.hypot(dx, dz) || 1; const nx = p.x + dx / d * 0.9, nz = p.z + dz / d * 0.9; G.P.x = nx; G.P.z = nz; G.P.facing = Math.atan2(p.x - nx, p.z - nz); G.cam.yaw = G.P.facing; G.cam.snap = true; window.__spy.text.length = 0; window.__spy.audio.length = 0; });
+await page.waitForTimeout(800);
+const box = await page.locator('[data-act=punch]').boundingBox();
+await page.evaluate(() => { window.T.sh = 0; const G = window.__game; const f = () => { window.T.sh = Math.max(window.T.sh, G.cam.shake); requestAnimationFrame(f); }; f(); });
+await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+await page.waitForTimeout(4000);
+const r = await page.evaluate(() => ({ hitT: window.T.p.hitT, kx: window.T.p.kx, words: window.__spy.text.map((t) => t[1]), audio: window.__spy.audio.length, shake: window.T.sh }));
+await snap(page, '5.1-phone-touch-punch');
+rec('5.1-touch', r.words.length && r.audio >= 2 ? 'PASS' : 'FAIL', `tap on [data-act=punch] (${Math.round(box.width)}x${Math.round(box.height)} px) in 390x664 touch context, NPC adjacent: word spawned=${JSON.stringify(r.words)}, audio nodes=${r.audio}, NPC hitT/knock now ${r.hitT.toFixed(2)}/${r.kx.toFixed(2)}, max cam shake ${r.shake.toFixed(2)}, console errors ${errors.length}`, '5.1-phone-touch-punch.png');
+await b.close();

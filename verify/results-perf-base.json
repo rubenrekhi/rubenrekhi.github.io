@@ -1,0 +1,30 @@
+{
+ "titleA": {
+  "calls": 50.25,
+  "tris": 211947.25,
+  "animated": null,
+  "skinned": 0,
+  "npcs": 14
+ },
+ "titleB": {
+  "calls": 50.25,
+  "tris": 211947.25,
+  "animated": null,
+  "skinned": 0,
+  "npcs": 14
+ },
+ "streetA": {
+  "calls": 103.75,
+  "tris": 753195.25,
+  "animated": null,
+  "skinned": 10,
+  "npcs": 14
+ },
+ "streetB": {
+  "calls": 103.75,
+  "tris": 753195.25,
+  "animated": null,
+  "skinned": 10,
+  "npcs": 14
+ }
+}
