@@ -220,6 +220,9 @@ export function buildCityAssets(root) {
     }
     const group = new Group();
     group.name = 'city-assets';
+    chunked.name = 'city-assets-cells';
+    chunked.visible = false;
+    root.add(chunked);
     for (const [file, items] of byFile) {
       let scene;
       try {
@@ -239,7 +242,7 @@ export function buildCityAssets(root) {
         }
       }
       const white = new Color(1, 1, 1);
-      for (const { part, list } of buckets.values()) {
+      const mk = (part, list, target) => {
         const mesh = new InstancedMesh(part.geometry, part.material, list.length);
         const tint = TINTABLE.test(part.material.name || '') && list.some((it) => it.tint);
         for (let i = 0; i < list.length; i++) {
@@ -249,13 +252,29 @@ export function buildCityAssets(root) {
         mesh.userData.items = list;
         mesh.userData.part = part;
         meshes.push(mesh);
-        mesh.castShadow = true;
+        mesh.name = `${file}:${part.material.name}`;
+        mesh.castShadow = !(lowShadow && DETAIL.test(mesh.name));
         mesh.receiveShadow = true;
         mesh.computeBoundingSphere();
-        mesh.name = `${file}:${part.material.name}`;
-        group.add(mesh);
+        target.add(mesh);
+      };
+      for (const { part, list } of buckets.values()) {
+        // whole-city meshes for the overview (fewest draw calls) ...
+        mk(part, list, group);
+        // ... and a copy split into ~90 m cells for the game view, where each cell has its own
+        // bounding sphere so the camera and the shadow box cull everything that isn't near
+        const cells = new Map();
+        for (const it of list) {
+          const e = it.m.elements;
+          const k = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(it);
+        }
+        for (const l of cells.values()) mk(part, l, chunked);
       }
     }
+    whole = group;
+    group.visible = !chunked.visible;
     root.add(group);
     return group;
   })();
@@ -272,6 +291,21 @@ export function placedCounts() {
   return { ...placed };
 }
 
+/** Small details that don't need to cast shadows on phones (each costs a draw call in the shadow pass). */
+const CHUNK = 90;
+const chunked = new Group();
+let whole = null;
+/** Game view: draw the per-cell copy (culls); overview: the whole-city meshes (fewer calls). */
+export function setCityChunked(on) {
+  chunked.visible = on;
+  if (whole) whole.visible = !on;
+}
+const DETAIL = /street_lamp|trim|facade_objects|bench|bin|hydrant|bollard|bark|leaves/;
+let lowShadow = false;
+export function setLowShadowDetail(on) {
+  lowShadow = !!on;
+  for (const m of meshes) m.castShadow = !(lowShadow && DETAIL.test(m.name));
+}
 const ZERO = new Matrix4().makeScale(0, 0, 0);
 /** Props whose instances can be smashed (hidden) when their collider breaks. */
 const SMASHABLE = new Set(['lamp', 'bench', 'bin', 'hydrant', 'oak_a', 'oak_b', 'ash_a', 'ash_b', 'pine_a', 'pine_b']);

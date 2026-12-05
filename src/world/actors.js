@@ -412,6 +412,7 @@ export class Townsfolk {
         g.setAttribute('color', new BufferAttribute(col, 3));
         const m0 = meshes[0];
         const one = new SkinnedMesh(g, folkMat);
+        p.mesh = one;
         one.frustumCulled = false;
         one.castShadow = true;
         m0.parent.add(one);
@@ -524,6 +525,8 @@ export class Townsfolk {
           A.mixer.update(dt);
           this.animated++;
         }
+        // only people near the player cast shadows (the shadow box is ~50 m wide)
+        if (p.mesh) p.mesh.castShadow = !player || dist < 34;
         continue;
       }
       const stride = Math.min(1, speed / 0.8);
