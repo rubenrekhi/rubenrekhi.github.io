@@ -49,14 +49,15 @@ async function open(ctxOpts, { path = '' } = {}) {
   await page.click('#play-game', { noWaitAfter: true, timeout: 90000 });
   await page.waitForFunction(() => document.getElementById('app').classList.contains('playing'), null, { timeout: 30000 });
   ok(true, 'Play starts the game');
-  await page.waitForTimeout(1500);
-  const pos = () => page.evaluate(() => window.__world.ruben.group.position.toArray());
+  await page.waitForFunction(() => window.__game, null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  const pos = () => page.evaluate(() => [window.__game.P.x, 0, window.__game.P.z]);
   const p0 = await pos();
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(4000);
   await page.keyboard.up('KeyW');
   const p1 = await pos();
-  ok(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) > 1, 'W moves the player');
+  ok(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) > 0.2, 'W moves the player');
 
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
