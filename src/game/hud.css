@@ -980,6 +980,19 @@ html:not(.ready) .hud * {
   width: 62px;
   height: 62px;
 }
+.hud-tb[data-act='punch'] {
+  right: 88px;
+  bottom: 128px;
+  width: 48px;
+  height: 48px;
+}
+.hud-tb[data-act='punch'] svg {
+  width: 17px;
+  height: 17px;
+}
+.hud[data-mode='car'] .hud-tb[data-act='punch'] {
+  display: none;
+}
 .hud-tb[data-act='run'] {
   right: 12px;
   bottom: 92px;

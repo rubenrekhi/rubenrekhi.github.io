@@ -113,6 +113,13 @@ export const education = {
   points: [],
 };
 
+/** Skills, drawn from the experience and projects above; punched out of townsfolk in the game. */
+export const skills = [
+  'Python', 'TypeScript', 'JavaScript', 'Three.js', 'React', 'FastAPI', 'SwiftUI', 'Blender', 'bpy',
+  'Reinforcement learning', 'RL environments', 'Agentic judges', 'Multi-agent systems', 'Claude', 'Redis', 'ARQ',
+  'Langfuse', 'SSE', 'Vercel Sandbox', 'Prime sandboxes', 'Plaid', 'Alpaca', 'Evals', 'Benchmarks',
+];
+
 /** Projects, newest first. */
 export const projects = [
   {
