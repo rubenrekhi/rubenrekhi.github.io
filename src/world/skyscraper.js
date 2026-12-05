@@ -32,7 +32,8 @@ export function tiers(cfg) {
 export function towerSign(cfg) {
   const t = tiers(cfg)[0];
   const cz = cfg.z + t.d / 2 + 0.16;
-  return { x: cfg.x, y: t.y + t.h * 0.8, z: cz, w: Math.min(11, t.w * 0.86) };
+  // a big billboard, wider than the face, so it reads from the title overview and the street
+  return { x: cfg.x, y: t.y + t.h * 0.78, z: cz + 0.4, w: cfg.signW || Math.max(20, t.w * 2) };
 }
 
 function oneTower(b, cfg, cx, cz, w, d, h, { faces = ['+z', '-z', '+x', '-x'], crown = cfg.crown } = {}) {

@@ -141,7 +141,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
-  const folk = new Townsfolk(scene, { count: small ? 22 : 42, sMax: road.length, streets: STREETS });
+  const folk = new Townsfolk(scene, { count: small ? 14 : 42, sMax: road.length, streets: STREETS });
   folk.load(`${import.meta.env.BASE_URL}models/ruben.glb`).catch((err) => console.warn('Townsfolk model failed; keeping boxes', err));
   const vehicles = new Vehicles(scene, { parking: cityInfo.parking, streets: STREETS, heightAt, colliders, small });
   const post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
@@ -304,7 +304,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const lb = local.get(it.id);
     if (!o || !lb) continue;
     const sg = MODELS[it.model || it.id]?.meta?.sign; // towers: label sits at the logo sign, not the spire
-    const anchor = new Vector3((lb.min.x + lb.max.x) / 2, sg ? sg.y + 4 : lb.max.y + 1.2, (lb.min.z + lb.max.z) / 2).applyMatrix4(o.world);
+    const anchor = new Vector3((lb.min.x + lb.max.x) / 2, sg ? sg.y - 7 : lb.max.y + 1.2, (lb.min.z + lb.max.z) / 2).applyMatrix4(o.world);
     const major = it.kind === 'work' || it.kind === 'edu' || it.id === 'contact' || it.id === 'blog';
     labels.push({ id: it.id, el: addLabel(it.id, it.title, major ? 'major' : 'minor'), anchor, major, x: -1e4, y: -1e4, vis: false });
   }

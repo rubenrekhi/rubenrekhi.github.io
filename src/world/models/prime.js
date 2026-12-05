@@ -6,7 +6,7 @@
 import { P } from './palette.js';
 import { skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { x: 0, z: -2.5, w: 14, d: 6, h: 92, tiers: 3, twin: true, gap: 4, crown: 'spire', skin: '#1d1a33', led: '#7c5cff', glow: '#e0d9ff' };
+const TOWER = { x: 0, z: -2.5, w: 14, d: 6, h: 92, tiers: 3, twin: true, gap: 4, signW: 24, crown: 'spire', skin: '#1d1a33', led: '#7c5cff', glow: '#e0d9ff' };
 export const meta = { footprint: [16, 12], height: 14, title: 'Prime Intellect' , sign: towerSign(TOWER) };
 
 const BLK = P.primeBlack;

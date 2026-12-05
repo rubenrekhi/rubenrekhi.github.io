@@ -1388,8 +1388,12 @@ export function buildCity(prims) {
   const halls = lots.filter((l) => l.kind === 'hall');
   if (halls.length) halls[Math.floor(halls.length / 2)].clock = true;
 
+  // phones: leave out the small infill lots (shops, fills) in the new outer band: each lot is its
+  // own set of draw calls, and they are far from the action
+  const lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700;
   const out = [];
   for (const lot of lots) {
+    if (lite && !insideRing(lot.x, lot.z) && (lot.kind === 'shop' || (lot.fill && lot.kind !== 'tower'))) continue;
     const S = solidsFor(lot);
     let info = null;
     prims.add({
