@@ -9,7 +9,7 @@ for (const n of ['createOscillator','createBufferSource']) {
   const o = C.prototype[n]; C.prototype[n] = function(...a){ window.__spy.audio.push([performance.now(), n]); return o.apply(this,a); };
 }
 const ft = CanvasRenderingContext2D.prototype.fillText;
-CanvasRenderingContext2D.prototype.fillText = function(t,...a){ if (String(this.font).startsWith('700 84px')) window.__spy.text.push([performance.now(), t]); return ft.call(this,t,...a); };
+CanvasRenderingContext2D.prototype.fillText = function(t,...a){ if (/84px/.test(String(this.font))) window.__spy.text.push([performance.now(), t]); return ft.call(this,t,...a); };
 const fs = Float32Array.prototype.set;
 Float32Array.prototype.set = function(a, off){ if (window.__spy.rec && Array.isArray(a) && a.length===3) window.__spy.sets.push([performance.now(), off|0, a[0],a[1],a[2]]); return fs.call(this,a,off); };
 `;
