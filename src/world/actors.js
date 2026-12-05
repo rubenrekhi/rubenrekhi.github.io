@@ -1,4 +1,4 @@
-// Things that move: Ruben (the timeline's playhead, walking the road), the Waterloo geese in
+// Things that move: Ruben (the procedural stand-in the game poses until his model loads), the Waterloo geese in
 // the pond, and clouds drifting over the island.
 import {
   Group,
@@ -10,7 +10,6 @@ import {
   CylinderGeometry,
   ConeGeometry,
   CircleGeometry,
-  OctahedronGeometry,
   IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
@@ -40,9 +39,8 @@ function part(geo, material, x, y, z) {
 export class Ruben {
   constructor(scene) {
     const g = (this.group = new Group());
-    const scale = 1.5;
     const body = (this.body = new Group());
-    body.scale.setScalar(scale);
+    body.scale.setScalar(0.82); // life-size
     g.add(body);
 
     const jeans = mat('#2e3546');
@@ -92,81 +90,24 @@ export class Ruben {
     );
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.09;
+    blob.scale.setScalar(0.55);
     g.add(blob);
     this.blob = blob;
 
-    // floating "you are here" marker
-    const marker = (this.marker = new Mesh(new OctahedronGeometry(0.42, 0), new MeshBasicMaterial({ color: '#4f86ff' })));
-    marker.scale.set(1, 1.5, 1);
-    marker.position.y = 4.6;
-    g.add(marker);
-
+    g.visible = false; // the game shows him when it starts
     g.traverse((o) => {
-      if (o.isMesh && o !== blob && o !== marker) o.castShadow = false;
+      if (o.isMesh && o !== blob) o.castShadow = false;
     });
     scene.add(g);
 
-    this.s = 0;
-    this.v = 0;
     this.phase = 0;
     this.facing = 0;
-    this.manual = false; // the game drives him (pose) instead of the timeline (update)
     this.wave = 0;
     this.pos = new Vector3();
     this.tan = new Vector3();
   }
 
-  /** Move toward road position sTarget; returns current s. */
-  update(dt, sTarget, time, winter) {
-    // critically damped follow so big jumps become a brisk walk/run
-    const k = 9;
-    const a = k * k * (sTarget - this.s) - 2 * k * this.v;
-    this.v += a * dt;
-    this.s += this.v * dt;
-    if (Math.abs(sTarget - this.s) < 0.002 && Math.abs(this.v) < 0.01) {
-      this.s = sTarget;
-      this.v = 0;
-    }
-    road.pointAt(this.s, this.pos);
-    road.tangentAt(this.s, this.tan);
-    const speed = Math.abs(this.v);
-    const dir = this.v >= 0 ? 1 : -1;
-    const want = Math.atan2(this.tan.x * dir, this.tan.z * dir);
-    let d = want - this.facing;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    if (speed > 0.05) this.facing += d * Math.min(1, dt * 10);
-    // walk on the right-hand sidewalk, like a pedestrian
-    const side = (ROAD_W / 2 + SIDEWALK * 0.5) * dir;
-    this.group.position.set(this.pos.x + this.tan.z * side, 0.05, this.pos.z - this.tan.x * side);
-    this.group.rotation.y = this.facing;
-
-    const stride = Math.min(1, speed / 4);
-    this.phase += dt * (4 + Math.min(10, speed * 0.9));
-    const sw = Math.sin(this.phase) * 0.7 * stride;
-    this.legL.rotation.x = sw;
-    this.legR.rotation.x = -sw;
-    this.armL.rotation.x = -sw * 0.9;
-    this.armR.rotation.x = sw * 0.9;
-    this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.08 * stride;
-    this.marker.position.y = 4.7 + Math.sin(time * 2.2) * 0.18;
-    this.marker.rotation.y = time * 1.4;
-    this.beanie.visible = this.scarf.visible = winter;
-    return this.s;
-  }
-
-  /** Hand Ruben to the game (true) or back to the timeline road (false). Game scale is life-size. */
-  setManual(on) {
-    this.manual = on;
-    this.marker.visible = !on;
-    this.body.scale.setScalar(on ? 0.82 : 1.5);
-    this.body.rotation.set(0, 0, 0);
-    this.blob.scale.setScalar(on ? 0.55 : 1);
-    this.group.visible = true;
-    this.wave = 0;
-    this.armR.rotation.z = 0;
-  }
-
-  /** Manual control: put Ruben at (x, y, z) facing `facing`, animated for `speed` m/s. */
+  /** Put Ruben at (x, y, z) facing `facing`, animated for `speed` m/s. */
   pose(dt, x, y, z, facing, speed, time, { air = false, winter = false, wade = false, ground = y, squash = 0, lean = 0, tilt = 0, flip = 0 } = {}) {
     this.group.position.set(x, y + 0.05, z);
     // squash on landing, stretch while rising; lean into turns and forward with speed
@@ -376,7 +317,6 @@ export class Townsfolk {
         ph: r() * Math.PI * 2,
         side: r() < 0.5 ? -1 : 1,
         walk: r() * 6,
-        shown: 0,
         x: 0,
         z: 0,
         look: Math.floor(r() * 1000),
@@ -464,7 +404,7 @@ export class Townsfolk {
     let best = null;
     let bd = reach;
     this.people.forEach((p, i) => {
-      if (p.shown < 0.95 || p.hitT > 0.35) return;
+      if (p.hitT > 0.35) return;
       const dx = p.x - x;
       const dz = p.z - z;
       const d = Math.hypot(dx, dz);
@@ -487,23 +427,10 @@ export class Townsfolk {
     return { x: p.x, y: FOLK_H * 0.8, z: p.z, i };
   }
 
-  update(dt, time, paved, player = null) {
+  update(dt, time, player = null) {
     const { k, m, m2, q, e, v, sc, pos, tan } = this;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
-      // appear (grow) once the whole stretch they walk is paved
-      const want = paved > p.s0 + p.range + 2 ? 1 : 0;
-      p.shown += Math.sign(want - p.shown) * Math.min(Math.abs(want - p.shown), dt * 1.5);
-      if (p.shown <= 0.001) {
-        if (p.actor) p.actor.group.visible = false;
-        else {
-          this.body.setMatrixAt(i, this.zero);
-          this.head.setMatrixAt(i, this.zero);
-          this.legs.setMatrixAt(i * 2, this.zero);
-          this.legs.setMatrixAt(i * 2 + 1, this.zero);
-        }
-        continue;
-      }
       p.hitT = Math.max(0, p.hitT - dt);
       const dec = Math.exp(-dt * 4);
       p.kx *= dec;
@@ -524,7 +451,6 @@ export class Townsfolk {
       p.x = x;
       p.z = z;
       const heading = Math.atan2(tan.x * dir, tan.z * dir);
-      const g = p.shown;
       const A = p.actor;
       if (A) {
         const dist = player ? Math.hypot(player.x - x, player.z - z) : 0;
@@ -535,7 +461,7 @@ export class Townsfolk {
         let dh = heading - A.group.rotation.y;
         dh = Math.atan2(Math.sin(dh), Math.cos(dh));
         A.group.rotation.y += dh * Math.min(1, dt * 8);
-        A.group.scale.setScalar(g);
+        A.group.scale.setScalar(1);
         const fall = p.hitT > 0 ? Math.sin(Math.min(1, p.hitT / 0.8) * Math.PI) * 0.35 : 0;
         A.inner.rotation.x = -fall * (dir > 0 ? 1 : 1); // lean back while knocked
         if (dist < LOD_ANIM) {
@@ -551,15 +477,15 @@ export class Townsfolk {
       const sw = Math.sin(p.walk) * 0.55 * stride;
       const bob = Math.abs(Math.cos(p.walk)) * 0.05 * stride;
       q.setFromEuler(e.set(0, heading, 0));
-      sc.set(g, g, g);
-      const hip = 0.06 + 0.84 * k * g + bob;
-      m.compose(v.set(x, hip + 0.37 * k * g, z), q, sc);
+      sc.set(1, 1, 1);
+      const hip = 0.06 + 0.84 * k + bob;
+      m.compose(v.set(x, hip + 0.37 * k, z), q, sc);
       this.body.setMatrixAt(i, m);
-      m.compose(v.set(x, hip + (0.74 + 0.2) * k * g, z), q, sc);
+      m.compose(v.set(x, hip + (0.74 + 0.2) * k, z), q, sc);
       this.head.setMatrixAt(i, m);
       for (const [j, side] of [[0, -1], [1, 1]]) {
-        const lx = Math.cos(heading) * 0.12 * k * side * g;
-        const lz = -Math.sin(heading) * 0.12 * k * side * g;
+        const lx = Math.cos(heading) * 0.12 * k * side;
+        const lz = -Math.sin(heading) * 0.12 * k * side;
         m.compose(v.set(x + lx, hip, z + lz), q, sc);
         m.multiply(m2.makeRotationX(side < 0 ? sw : -sw));
         this.legs.setMatrixAt(i * 2 + j, m);

@@ -1,10 +1,6 @@
 // The primitive system. Models are written against a tiny builder API (box, cyl, roof, ...);
 // every primitive in the city ends up in a handful of InstancedMeshes keyed by
 // geometry + material, so the whole world renders in roughly 20 draw calls.
-//
-// Objects grow out of the ground when their "presence" goes 0 -> 1 and sink back when it goes
-// 1 -> 0. Presence is a pure function of a single number, so scrubbing time backwards simply
-// plays the growth in reverse.
 import {
   Matrix4,
   Vector3,
@@ -14,21 +10,16 @@ import {
   Group,
   InstancedMesh,
   Mesh,
-  LineSegments,
-  BufferGeometry,
-  Float32BufferAttribute,
-  EdgesGeometry,
   Box3,
   MeshDepthMaterial,
   RGBADepthPacking,
   DynamicDrawUsage,
 } from 'three';
 import { geometry } from './geometries.js';
-import { materials, U, makeGhostLine, makeGhostReveal } from './materials.js';
+import { materials, U } from './materials.js';
 
 const _m = new Matrix4();
 const _m2 = new Matrix4();
-const _m3 = new Matrix4();
 const _q = new Quaternion();
 const _e = new Euler();
 const _v = new Vector3();
@@ -42,13 +33,6 @@ const FACE = {
   '-x': { n: [-1, 0, 0], u: [0, 0, 1] },
 };
 
-export const easeOutBack = (t) => {
-  const c1 = 1.5;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-};
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
-
 /**
  * Builder handed to each model's build(b) function.
  * Coordinates are metres in the model's local space: origin at the centre of its footprint on
@@ -60,7 +44,6 @@ export class Builder {
   constructor(obj) {
     this.obj = obj;
     this.target = obj.prims;
-    this.planned = false;
     this.xform = new Matrix4();
   }
 
@@ -77,7 +60,6 @@ export class Builder {
       mat: opts.mat || 'std',
       color: new Color(color === undefined ? '#cccccc' : color),
       m,
-      planned: this.planned || !!opts.plan,
     };
     this.target.push(prim);
     return prim;
@@ -142,14 +124,6 @@ export class Builder {
     rig.base = prevX.clone().multiply(_m.makeTranslation(pivot[0], pivot[1], pivot[2])).multiply(_m2.makeRotationY(ry));
     this.obj.rigs.push(rig);
     return rig;
-  }
-
-  /** Parts that are planned but not built yet: drawn as a glowing blueprint. */
-  plan(fn) {
-    const prev = this.planned;
-    this.planned = true;
-    fn(this);
-    this.planned = prev;
   }
 }
 
@@ -224,15 +198,14 @@ let activeSystem = null;
 
 /**
  * Hide the solid prims centred within r of (x, z) (a smashed bollard / lamp). Returns { count, restore() }.
- * Only for fully shown objects (street furniture); a smashed prim stays hidden across write().
+ * A smashed prim stays hidden across write().
  */
 export function smashPrims(x, z, r) {
   const hidden = [];
   if (activeSystem) {
     for (const o of activeSystem.order) {
-      if (o.presence < 1) continue;
       for (const p of o.prims) {
-        if (p.planned || p.gone || !p.world) continue;
+        if (p.gone || !p.world) continue;
         const e = p.world.elements;
         if (Math.hypot(e[12] - x, e[14] - z) > r) continue;
         p.gone = true;
@@ -261,12 +234,10 @@ export class PrimSystem {
     this.objects = new Map();
     this.order = [];
     this.meshes = [];
-    this.dirtyMeshes = new Set();
-    this.changed = false; // anything moved this frame (shadow map needs refresh)
   }
 
   /**
-   * def: { id, build(b), x, z, ry, presence?: 0..1 }
+   * def: { id, build(b), x, z, ry }
    */
   add(def) {
     const obj = {
@@ -277,13 +248,8 @@ export class PrimSystem {
       x: def.x || 0,
       z: def.z || 0,
       ry: def.ry || 0,
-      presence: def.presence ?? 0,
-      target: def.presence ?? 0,
-      speed: def.speed ?? 1.4,
-      shown: -1,
       box: new Box3(),
       height: 1,
-      hasPlan: false,
     };
     obj.world = new Matrix4().compose(
       new Vector3(obj.x, 0, obj.z),
@@ -312,13 +278,6 @@ export class PrimSystem {
     }
     if (obj.box.isEmpty()) obj.box.setFromCenterAndSize(new Vector3(obj.x, 0.5, obj.z), new Vector3(1, 1, 1));
     obj.height = Math.max(0.5, obj.box.max.y);
-    // Stagger: lower parts grow first, with a little jitter so it feels organic.
-    let k = 0;
-    for (const p of all) {
-      const h = clamp01(p.anchor.y / obj.height);
-      p.delay = h * 0.55 + ((k++ * 0.618) % 1) * 0.08;
-    }
-    obj.hasPlan = obj.prims.some((p) => p.planned);
     this.objects.set(obj.id, obj);
     this.order.push(obj);
     return obj;
@@ -327,7 +286,7 @@ export class PrimSystem {
   finalize() {
     // Solid prims of every object share global instanced meshes.
     const solid = [];
-    for (const o of this.order) for (const p of o.prims) if (!p.planned) solid.push(p);
+    for (const o of this.order) for (const p of o.prims) solid.push(p);
     this.meshes = instance(solid, this.root);
 
     // Rigs get their own little group so they can spin.
@@ -347,75 +306,12 @@ export class PrimSystem {
       }
     }
 
-    // Planned prims: merged blueprint fill + edges per object, revealed bottom-up.
-    for (const o of this.order) {
-      if (!o.hasPlan) continue;
-      const reveal = { value: -1 };
-      const fillPos = [];
-      const linePos = [];
-      for (const p of o.prims) {
-        if (!p.planned) continue;
-        const g = geometry(p.geo);
-        const src = g.index ? g.toNonIndexed() : g;
-        const a = src.attributes.position;
-        for (let i = 0; i < a.count; i++) {
-          _v.fromBufferAttribute(a, i).applyMatrix4(p.world);
-          fillPos.push(_v.x, _v.y, _v.z);
-        }
-        const e = edgesFor(p.geo);
-        const ea = e.attributes.position;
-        for (let i = 0; i < ea.count; i++) {
-          _v.fromBufferAttribute(ea, i).applyMatrix4(p.world);
-          linePos.push(_v.x, _v.y, _v.z);
-        }
-      }
-      const fg = new BufferGeometry();
-      fg.setAttribute('position', new Float32BufferAttribute(fillPos, 3));
-      const lg = new BufferGeometry();
-      lg.setAttribute('position', new Float32BufferAttribute(linePos, 3));
-      const fill = new Mesh(fg, makeGhostReveal(reveal));
-      const lines = new LineSegments(lg, makeGhostLine(reveal));
-      fill.renderOrder = 2;
-      lines.renderOrder = 3;
-      fill.frustumCulled = lines.frustumCulled = false;
-      this.root.add(fill, lines);
-      o.plan = { reveal, fill, lines };
-    }
-
     for (const o of this.order) this.write(o);
     for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
   }
 
-  setTarget(id, t, immediate = false) {
-    const o = this.objects.get(id);
-    if (!o) return;
-    o.target = t;
-    if (immediate) o.presence = t;
-  }
-
-  /** Advance presences; returns true if anything changed (so shadows need a refresh). */
-  update(dt) {
-    let changed = false;
-    for (const o of this.order) {
-      if (o.presence !== o.target) {
-        const step = dt * o.speed;
-        o.presence = o.target > o.presence ? Math.min(o.target, o.presence + step) : Math.max(o.target, o.presence - step * 1.6);
-      }
-      if (o.presence !== o.shown) {
-        this.write(o);
-        changed = true;
-      }
-    }
-    if (this.dirtyMeshes.size) {
-      for (const m of this.dirtyMeshes) m.instanceMatrix.needsUpdate = true;
-      this.dirtyMeshes.clear();
-    }
-    return changed;
-  }
-
   spin(dt) {
     for (const o of this.order) {
-      if (o.presence <= 0) continue;
       for (const r of o.rigs) {
         if (!r.speed) continue;
         r.spinner.rotation[r.spin] += r.speed * dt;
@@ -424,52 +320,15 @@ export class PrimSystem {
   }
 
   write(o) {
-    const P = o.presence;
-    for (const p of o.prims) {
-      if (p.planned || p.gone) continue;
-      const t = clamp01((P - p.delay) / 0.38);
-      if (t <= 0) {
-        _m.makeScale(0, 0, 0);
-      } else if (t >= 1) {
-        _m.copy(p.world);
-      } else {
-        const e = easeOutBack(t);
-        const xz = 0.45 + 0.55 * Math.min(1, e);
-        // scale around the anchor (bottom centre of the prim)
-        _m.makeTranslation(p.anchor.x, p.anchor.y, p.anchor.z)
-          .multiply(_m2.makeScale(xz, e, xz))
-          .multiply(_m3.makeTranslation(-p.anchor.x, -p.anchor.y, -p.anchor.z))
-          .multiply(p.world);
-      }
-      p.mesh.setMatrixAt(p.index, _m);
-      this.dirtyMeshes.add(p.mesh);
-    }
+    for (const p of o.prims) if (!p.gone) p.mesh.setMatrixAt(p.index, p.world);
     for (const r of o.rigs) {
-      const t = clamp01((P - 0.55) / 0.45);
-      const e = t <= 0 ? 0 : t >= 1 ? 1 : easeOutBack(t);
-      r.pivotGroup.matrix.copy(r.world).multiply(_m.makeScale(e || 1e-5, e || 1e-5, e || 1e-5));
+      r.pivotGroup.matrix.copy(r.world);
       r.pivotGroup.matrixWorldNeedsUpdate = true;
-      r.pivotGroup.visible = e > 0;
     }
-    if (o.plan) {
-      o.plan.reveal.value = P <= 0 ? -1 : P * (o.height + 0.5);
-      o.plan.fill.visible = o.plan.lines.visible = P > 0;
-    }
-    o.shown = P;
   }
 
   /** World-space bounding box of an object. */
   bounds(id) {
     return this.objects.get(id)?.box;
   }
-}
-
-const edgeCache = new Map();
-function edgesFor(key) {
-  let e = edgeCache.get(key);
-  if (!e) {
-    e = new EdgesGeometry(geometry(key), 28);
-    edgeCache.set(key, e);
-  }
-  return e;
 }

@@ -16,9 +16,6 @@ import {
   MeshStandardMaterial,
   MeshPhysicalMaterial,
   MeshBasicMaterial,
-  LineBasicMaterial,
-  AdditiveBlending,
-  DoubleSide,
   DataTexture,
   RedFormat,
   RGBAFormat,
@@ -46,7 +43,6 @@ export const U = {
   uNight: { value: 0 }, // 0..1 window glow
   uGlass: { value: new Color('#3c4a5a') },
   uSnowColor: { value: new Color('#f3f6fa') },
-  uGhost: { value: new Color('#5fb4ff') },
   // sky + sun, kept in step by the Environment
   uSkyTop: { value: new Color('#6fa6dc') },
   uSkyHorizon: { value: new Color('#e3eef5') },
@@ -1091,59 +1087,6 @@ export function pbrSurface(material, kind = 'asphalt') {
   };
   material.needsUpdate = true;
   return material;
-}
-
-/** Blueprint (planned, not yet built) — translucent fill. */
-export function makeGhostFill() {
-  const m = new MeshBasicMaterial({
-    color: U.uGhost.value,
-    transparent: true,
-    opacity: 0.1,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    side: DoubleSide,
-    forceSinglePass: true, // one draw for both faces (no back-then-front split)
-  });
-  return m;
-}
-
-/** Blueprint edges with a slow scan line and a height-based reveal. */
-export function makeGhostLine(reveal) {
-  const m = new LineBasicMaterial({ color: U.uGhost.value, transparent: true, opacity: 0.85, depthWrite: false });
-  m.onBeforeCompile = (shader) => {
-    addUniforms(shader, ['uTime']);
-    shader.uniforms.uReveal = reveal;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uReveal;\nvarying vec3 vWP;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         if ( vWP.y > uReveal ) discard;
-         float scan = smoothstep( 0.9, 1.0, 1.0 - abs( fract( vWP.y * 0.08 - uTime * 0.25 ) - 0.5 ) * 2.0 );
-         diffuseColor.rgb += scan * 0.9;
-         diffuseColor.a *= 0.55 + scan * 0.45;`,
-      );
-  };
-  m.customProgramCacheKey = () => 'ghostline';
-  return m;
-}
-
-export function makeGhostReveal(reveal) {
-  const m = makeGhostFill();
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uReveal = reveal;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uReveal;\nvarying vec3 vWP;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif ( vWP.y > uReveal ) discard;');
-  };
-  m.customProgramCacheKey = () => 'ghostfill';
-  return m;
 }
 
 /** Material kinds available to model builders. */

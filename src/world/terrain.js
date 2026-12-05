@@ -4,8 +4,7 @@
 // Streets: every street in STREETS is an asphalt ribbon with lane markings drawn procedurally in
 // the shader (edge lines, a dashed centre line, a double yellow line on the ring), raised
 // sidewalks with curbs on both sides, zebra crossings and stop lines at the junctions where the
-// connectors meet the ring and the timeline road. The timeline road is paved up to uPaved (the
-// walker's position) and drawn as a blueprint beyond it; past S_NOW it is a gravel track.
+// connectors meet the ring and the timeline road.
 //
 // Exports used elsewhere: heightAt, waterDist, WATER_Y, buildTerrain, plus surfaceAt (height of
 // the walkable / drivable surface: road, sidewalk, bridge deck or ground), ROAD_Y, CURB_H,
@@ -27,7 +26,7 @@ import {
   CatmullRomCurve3,
 } from 'three';
 import { U, makeWater } from './materials.js';
-import { ISLAND, ROAD_W, SIDEWALK, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, road, rng, S_NOW, S_FUTURE } from './layout.js';
+import { ISLAND, ROAD_W, SIDEWALK, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, road, rng } from './layout.js';
 
 const HW = ISLAND.w / 2;
 const HD = ISLAND.d / 2;
@@ -257,7 +256,7 @@ function offsetAt(path, s, lat) {
  * Where the connector streets meet the ring (their start) and the timeline road (their end).
  * main: the street joined; sj: arc on it; side: which side of it (+1 = right of its travel
  * direction); away: unit direction of the connector leaving the main street; sin: |sin| of the
- * junction angle; paved: the junction is on a paved stretch (always, except the 2027 gravel).
+ * junction angle.
  */
 export const JUNCTIONS = (() => {
   const out = [];
@@ -275,7 +274,7 @@ export const JUNCTIONS = (() => {
       const tm = main.path.tangentAt(sj);
       const side = Math.sign(away[0] * -tm.z + away[1] * tm.x) || 1;
       const sin = Math.max(0.45, Math.abs(tm.x * away[1] - tm.z * away[0]));
-      out.push({ conn: c, end, main, sj, side, x: P.x, z: P.z, away, sin, paved: main.kind !== 'timeline' || sj < S_NOW });
+      out.push({ conn: c, end, main, sj, side, x: P.x, z: P.z, away, sin });
     }
   }
   return out;
@@ -390,9 +389,8 @@ function roadStrip(acc, st, a0, a1, b0, b1, y) {
     const u = i / n;
     for (const [lat, s, row] of [[-half, a0 + (a1 - a0) * u, A], [half, b0 + (b1 - b0) * u, B]]) {
       const [x, z] = offsetAt(st.path, s, lat);
-      const pave = st.kind === 'timeline' ? s : -1;
       const mute = st.kind === 'street' ? [0, 0] : muteAt(st, s);
-      row.push(acc.vert(x, y, z, { arc: s, lat, halfw: half, kind, pave, mute }));
+      row.push(acc.vert(x, y, z, { arc: s, lat, halfw: half, kind, mute }));
     }
   }
   acc.stitch(A, B, [0, 1, 0]);
@@ -402,7 +400,7 @@ function roadStrip(acc, st, a0, a1, b0, b1, y) {
  * One side of a raised sidewalk. k: +1 right / −1 left of travel. Inner (curb) edge at lat
  * k·half runs over arcs [i0, i1], outer edge at k·(half + SIDEWALK) over [o0, o1].
  */
-function sidewalkBand(acc, path, k, half, i0, i1, o0, o1, { pave = false, roadY = ROAD_Y, caps = true, bump = null } = {}) {
+function sidewalkBand(acc, path, k, half, i0, i1, o0, o1, { roadY = ROAD_Y, caps = true, bump = null } = {}) {
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(i1 - i0), Math.abs(o1 - o0)) / STEP));
   const top = [[], []];
   const curb = [[], []];
@@ -416,14 +414,12 @@ function sidewalkBand(acc, path, k, half, i0, i1, o0, o1, { pave = false, roadY 
     const bo = bump ? bump(so) : 0;
     const [xi, zi] = offsetAt(path, si, k * (half + bi));
     const [xo, zo] = offsetAt(path, so, k * (half + SIDEWALK + bo));
-    const pi = pave ? si : -1;
-    const po = pave ? so : -1;
-    top[0].push(acc.vert(xi, CURB_H, zi, { arc: si, u: 0, part: 0, pave: pi }));
-    top[1].push(acc.vert(xo, CURB_H, zo, { arc: so, u: 1, part: 0, pave: po }));
-    curb[0].push(acc.vert(xi, roadY - 0.012, zi, { arc: si, u: 0, part: 1, pave: pi }));
-    curb[1].push(acc.vert(xi, CURB_H, zi, { arc: si, u: 0, part: 1, pave: pi }));
-    outer[0].push(acc.vert(xo, CURB_H, zo, { arc: so, u: 1, part: 2, pave: po }));
-    outer[1].push(acc.vert(xo, -0.04, zo, { arc: so, u: 1, part: 2, pave: po }));
+    top[0].push(acc.vert(xi, CURB_H, zi, { arc: si, u: 0, part: 0 }));
+    top[1].push(acc.vert(xo, CURB_H, zo, { arc: so, u: 1, part: 0 }));
+    curb[0].push(acc.vert(xi, roadY - 0.012, zi, { arc: si, u: 0, part: 1 }));
+    curb[1].push(acc.vert(xi, CURB_H, zi, { arc: si, u: 0, part: 1 }));
+    outer[0].push(acc.vert(xo, CURB_H, zo, { arc: so, u: 1, part: 2 }));
+    outer[1].push(acc.vert(xo, -0.04, zo, { arc: so, u: 1, part: 2 }));
     rows.push([xi, zi, xo, zo, si, so]);
   }
   const m = rows[Math.floor(n / 2)];
@@ -436,11 +432,10 @@ function sidewalkBand(acc, path, k, half, i0, i1, o0, o1, { pave = false, roadY 
   for (const [r, dir] of [[rows[0], -1], [rows[n], 1]]) {
     const [xi, zi, xo, zo, si, so] = r;
     path.tangentAt((si + so) / 2, _T);
-    const pi = pave ? si : -1;
-    const a = acc.vert(xi, roadY - 0.012, zi, { arc: si, part: 1, pave: pi });
-    const b = acc.vert(xi, CURB_H, zi, { arc: si, part: 1, pave: pi });
-    const c = acc.vert(xo, CURB_H, zo, { arc: so, part: 1, pave: pi });
-    const d = acc.vert(xo, -0.04, zo, { arc: so, part: 1, pave: pi });
+    const a = acc.vert(xi, roadY - 0.012, zi, { arc: si, part: 1 });
+    const b = acc.vert(xi, CURB_H, zi, { arc: si, part: 1 });
+    const c = acc.vert(xo, CURB_H, zo, { arc: so, part: 1 });
+    const d = acc.vert(xo, -0.04, zo, { arc: so, part: 1 });
     acc.stitch([a, b], [d, c], [_T.x * dir, 0, _T.z * dir]);
   }
 }
@@ -462,7 +457,7 @@ function sidewalkPieces(st, side) {
     }
     return out;
   }
-  const end = st.kind === 'timeline' ? S_FUTURE : L;
+  const end = L;
   const out = [];
   let a = 0;
   for (const [c0, c1] of cuts) {
@@ -474,20 +469,20 @@ function sidewalkPieces(st, side) {
 }
 
 /** Flat quad on a street: arc range [s0, s1], lateral range [l0, l1]. */
-function markQuad(acc, path, s0, s1, l0, l1, y, pave) {
+function markQuad(acc, path, s0, s1, l0, l1, y) {
   const q = [
     offsetAt(path, s0, l0),
     offsetAt(path, s0, l1),
     offsetAt(path, s1, l0),
     offsetAt(path, s1, l1),
-  ].map(([x, z]) => acc.vert(x, y, z, { pave }));
+  ].map(([x, z]) => acc.vert(x, y, z, {}));
   acc.stitch([q[0], q[2]], [q[1], q[3]], [0, 1, 0]);
 }
 
 /** Zebra crossing across a street centred at arc s (stripes run along the street). */
-function zebra(acc, st, s, y, pave, len = 2.6) {
+function zebra(acc, st, s, y, len = 2.6) {
   const half = st.width / 2 - 0.35;
-  for (let l = -half; l < half - 0.2; l += 0.9) markQuad(acc, st.path, s - len / 2, s + len / 2, l, Math.min(half, l + 0.5), y, pave);
+  for (let l = -half; l < half - 0.2; l += 0.9) markQuad(acc, st.path, s - len / 2, s + len / 2, l, Math.min(half, l + 0.5), y);
 }
 
 // ---------------------------------------------------------------- park paths
@@ -638,7 +633,7 @@ export const PARKING_BAYS = (() => {
   const out = [];
   STREETS.forEach((st, i) => {
     const L = st.path.length;
-    const sMax = st.kind === 'timeline' ? S_NOW - 6 : st.closed ? L - 4 : L;
+    const sMax = st.closed ? L - 4 : L;
     for (const k of [1, -1]) {
       let s = 4 + r() * 12;
       while (s < sMax) {
@@ -722,8 +717,7 @@ function buildSurface() {
   for (const p of PARK_PATHS) for (const [x, z] of p.pts) disc(x, z, p.w / 2, pathY(x, z), (h) => h < PATH_Y);
   // sidewalks, then roads on top
   for (const st of STREETS) {
-    const end = st.kind === 'timeline' ? S_FUTURE : st.path.length;
-    for (let s = 0; s <= end; s += 0.4) {
+    for (let s = 0; s <= st.path.length; s += 0.4) {
       const p = st.path.pointAt(s);
       disc(p.x, p.z, st.width / 2 + SIDEWALK, CURB_H);
     }
@@ -797,16 +791,13 @@ function shaded(m, { attrs, uniforms, frag, key }) {
   return m;
 }
 
-const FRESH = /* glsl */ `if (v_pave > -0.5) c += vec3(0.10, 0.12, 0.16) * smoothstep(uPaved - 3.0, uPaved, v_pave);`;
-
-function roadMaterial(uPaved) {
+function roadMaterial() {
   const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   return shaded(m, {
     key: 'streets-asphalt-2',
-    attrs: { arc: 1, lat: 1, halfw: 1, kind: 1, pave: 1, mute: 2 },
-    uniforms: { uPaved, uNow: { value: S_NOW }, uSnow: U.uSnow, uSnowColor: U.uSnowColor },
+    attrs: { arc: 1, lat: 1, halfw: 1, kind: 1, mute: 2 },
+    uniforms: { uSnow: U.uSnow, uSnowColor: U.uSnowColor },
     frag: /* glsl */ `
-      if (v_pave > uPaved + 0.02) discard;
       float aLat = abs(v_lat);
       float aa = max(fwidth(v_lat), 0.004);
       float fw = max(fwidth(v_arc), 0.002);
@@ -865,23 +856,19 @@ function roadMaterial(uPaved) {
         float jt = 1.0 - smoothstep(0.004, 0.004 + fw, min(e.x, e.y));
         c = vec3(0.47, 0.46, 0.45) * (0.9 + 0.12 * tHash(floor(q))) * (1.0 - 0.3 * jt * fine) * (0.94 + 0.08 * n1);
       }
-      bool gravel = v_kind < 0.5 && v_arc > uNow;
-      if (gravel) c = vec3(0.70, 0.64, 0.55) + 0.05 * sin(v_arc * 7.0 + v_lat * 3.0) + 0.05 * (n2 - 0.5);
-      float snow = uSnow * (gravel ? 0.85 : 0.1 + 0.75 * smoothstep(v_halfw - 1.1, v_halfw - 0.1, aLat));
+      float snow = uSnow * (0.1 + 0.75 * smoothstep(v_halfw - 1.1, v_halfw - 0.1, aLat));
       c = mix(c, uSnowColor, snow);
-      ${FRESH}
       diffuseColor.rgb = c;`,
   });
 }
 
-function sidewalkMaterial(uPaved) {
+function sidewalkMaterial() {
   const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 });
   return shaded(m, {
     key: 'streets-sidewalk-2',
-    attrs: { arc: 1, u: 1, part: 1, pave: 1 },
-    uniforms: { uPaved, uSnow: U.uSnow, uSnowColor: U.uSnowColor },
+    attrs: { arc: 1, u: 1, part: 1 },
+    uniforms: { uSnow: U.uSnow, uSnowColor: U.uSnowColor },
     frag: /* glsl */ `
-      if (v_pave > uPaved + 0.02) discard;
       float fw = max(fwidth(v_arc), 0.002);
       float fine = 1.0 - smoothstep(0.012, 0.045, fw);
       // flagstones ~0.8 m square in two rows, a granite kerb along the road
@@ -901,19 +888,17 @@ function sidewalkMaterial(uPaved) {
       c = mix(c, granite, kerb);
       if (v_part > 0.5) c = v_part > 1.5 ? slab * 0.8 : granite;
       c = mix(c, uSnowColor, uSnow * (v_part > 0.5 ? 0.35 : 0.92));
-      ${FRESH}
       diffuseColor.rgb = c;`,
   });
 }
 
-function markMaterial(uPaved) {
+function markMaterial() {
   const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   return shaded(m, {
     key: 'streets-marks',
-    attrs: { pave: 1 },
-    uniforms: { uPaved, uSnow: U.uSnow, uSnowColor: U.uSnowColor },
+    attrs: {},
+    uniforms: { uSnow: U.uSnow, uSnowColor: U.uSnowColor },
     frag: /* glsl */ `
-      if (v_pave > uPaved + 0.02) discard;
       vec3 c = vec3(0.95, 0.94, 0.90);
       c = mix(c, uSnowColor, uSnow * 0.6);
       diffuseColor.rgb = c;`,
@@ -938,10 +923,9 @@ function pathMaterial() {
 // ---------------------------------------------------------------- build
 
 function buildStreets() {
-  const uPaved = { value: 0 };
-  const asphalt = new Acc({ arc: 1, lat: 1, halfw: 1, kind: 1, pave: 1, mute: 2 });
-  const walks = new Acc({ arc: 1, u: 1, part: 1, pave: 1 });
-  const marks = new Acc({ pave: 1 });
+  const asphalt = new Acc({ arc: 1, lat: 1, halfw: 1, kind: 1, mute: 2 });
+  const walks = new Acc({ arc: 1, u: 1, part: 1 });
+  const marks = new Acc({});
 
   for (const st of STREETS) {
     const L = st.path.length;
@@ -960,10 +944,9 @@ function buildStreets() {
       const [c0, c1] = connectorTrim(st, 0);
       const js = JUNCTIONS.filter((j) => j.conn === st);
       for (const j of js) {
-        if (!j.paved) continue;
         const dir = j.end ? -1 : 1; // into the connector
         const sEdge = j.end ? c1 : c0;
-        zebra(marks, st, sEdge + dir * (SIDEWALK / 2 + 0.6), CONN_Y + 0.006, -1, 2.4);
+        zebra(marks, st, sEdge + dir * (SIDEWALK / 2 + 0.6), CONN_Y + 0.006, 2.4);
         // stop line across the lane that runs towards the junction (right-hand traffic)
         const sStop = sEdge + dir * (SIDEWALK + 2.4);
         const lane = j.end ? [0.12, half - 0.3] : [-half + 0.3, -0.12];
@@ -974,15 +957,15 @@ function buildStreets() {
     roadStrip(asphalt, st, 0, L, 0, L, ROAD_Y);
     for (const k of [-1, 1]) {
       for (const [s0, s1] of sidewalkPieces(st, k)) {
-        sidewalkBand(walks, st.path, k, half, s0, s1, s0, s1, { pave: st.kind === 'timeline', caps: !st.closed || s1 - s0 < L - 1, bump: (sv) => kerbBump(st, k, sv) });
+        sidewalkBand(walks, st.path, k, half, s0, s1, s0, s1, { caps: !st.closed || s1 - s0 < L - 1, bump: (sv) => kerbBump(st, k, sv) });
       }
     }
     // a zebra across the main street beside each junction
     for (const j of JUNCTIONS) {
-      if (j.main !== st || !j.paved) continue;
+      if (j.main !== st) continue;
       let s = j.sj - mouthHalf(j) - 1.7;
       if (st.closed) s = (s + L) % L;
-      zebra(marks, st, s, ROAD_Y + 0.006, st.kind === 'timeline' ? s : -1);
+      zebra(marks, st, s, ROAD_Y + 0.006);
     }
   }
   // parking lay-bys: block-paved asphalt out to the stepped-back kerb, white slot marks
@@ -995,10 +978,9 @@ function buildStreets() {
     const B = [];
     for (let i = 0; i <= n; i++) {
       const sv = b.s0 + ((b.s1 - b.s0) * i) / n;
-      const pave = st.kind === 'timeline' ? sv : -1;
       for (const [lat, row] of [[b.k * (half - 0.05), A], [b.k * (half + bayProfile(b, sv) + 0.02), B]]) {
         const [x, z] = offsetAt(st.path, sv, lat);
-        row.push(asphalt.vert(x, y - 0.001, z, { arc: sv, lat, halfw: half, kind: 3, pave, mute: [0, 0] }));
+        row.push(asphalt.vert(x, y - 0.001, z, { arc: sv, lat, halfw: half, kind: 3, mute: [0, 0] }));
       }
     }
     asphalt.stitch(A, B, [0, 1, 0]);
@@ -1014,64 +996,23 @@ function buildStreets() {
     if (p.closed) continue;
     for (const [x, z] of [p.pts[0], p.pts[p.pts.length - 1]]) {
       const pr = TL.path.project(x, z);
-      if (pr.dist > 6.5 || pr.s > S_NOW - 2) continue;
+      if (pr.dist > 6.5) continue;
       if (JUNCTIONS.some((j) => j.main === TL && Math.abs(j.sj - pr.s) < mouthHalf(j) + 4)) continue;
-      zebra(marks, TL, pr.s, ROAD_Y + 0.006, pr.s, Math.max(2.2, p.w + 0.4));
+      zebra(marks, TL, pr.s, ROAD_Y + 0.006, Math.max(2.2, p.w + 0.4));
     }
   }
 
-  const roadMat = roadMaterial(uPaved);
+  const roadMat = roadMaterial();
   const mesh = new Mesh(asphalt.geometry(), roadMat);
   mesh.receiveShadow = true;
-  const walkMesh = new Mesh(walks.geometry(), sidewalkMaterial(uPaved));
+  const walkMesh = new Mesh(walks.geometry(), sidewalkMaterial());
   walkMesh.receiveShadow = true;
   walkMesh.castShadow = false;
-  const markMesh = new Mesh(marks.geometry(), markMaterial(uPaved));
+  const markMesh = new Mesh(marks.geometry(), markMaterial());
   markMesh.receiveShadow = true;
   markMesh.renderOrder = 1;
 
-  // Blueprint outline of the timeline road ahead of the paving: dashed edge lines.
-  const hw = ROAD_W / 2;
-  const lp = [];
-  const la = [];
-  const dash = 1.2;
-  for (let s = 0; s < road.length - dash; s += dash * 2) {
-    for (const k of [-1, 1]) {
-      const a = road.pointAt(s);
-      const b = road.pointAt(s + dash);
-      const ta = road.tangentAt(s);
-      const tb = road.tangentAt(s + dash);
-      lp.push(a.x - ta.z * hw * k, 0.12, a.z + ta.x * hw * k, b.x - tb.z * hw * k, 0.12, b.z + tb.x * hw * k);
-      la.push(s, s + dash);
-    }
-  }
-  const lg = new BufferGeometry();
-  lg.setAttribute('position', new Float32BufferAttribute(lp, 3));
-  lg.setAttribute('arc', new Float32BufferAttribute(la, 1));
-  const lm = new LineBasicMaterial({ color: U.uGhost.value, transparent: true, opacity: 0.9, depthWrite: false });
-  lm.onBeforeCompile = (shader) => {
-    shader.uniforms.uPaved = uPaved;
-    shader.uniforms.uTime = U.uTime;
-    shader.uniforms.uGhostC = U.uGhost;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float arc;\nvarying float vArc;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvArc = arc;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uPaved;\nuniform float uTime;\nuniform vec3 uGhostC;\nvarying float vArc;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         if (vArc < uPaved) discard;
-         diffuseColor.rgb = uGhostC;
-         float pulse = 0.55 + 0.45 * sin(vArc * 0.5 - uTime * 2.5);
-         diffuseColor.a *= pulse * smoothstep(uPaved, uPaved + 4.0, vArc);`,
-      );
-  };
-  lm.customProgramCacheKey = () => 'roadplan';
-  const lines = new LineSegments(lg, lm);
-  lines.frustumCulled = false;
-  lines.renderOrder = 3;
-  return { mesh, walkMesh, markMesh, lines, uPaved };
+  return { mesh, walkMesh, markMesh };
 }
 
 function buildParkPaths() {
@@ -1142,7 +1083,7 @@ export function buildTerrain(scene, { lowDetail = false } = {}) {
   group.add(backFace);
 
   const r = buildStreets();
-  group.add(r.mesh, r.walkMesh, r.markMesh, r.lines, buildParkPaths());
+  group.add(r.mesh, r.walkMesh, r.markMesh, buildParkPaths());
   scene.add(group);
-  return { group, terrainMat, road: { mesh: r.mesh, lines: r.lines, uPaved: r.uPaved, sidewalks: r.walkMesh, marks: r.markMesh }, water };
+  return { group, terrainMat, road: { mesh: r.mesh, sidewalks: r.walkMesh, marks: r.markMesh }, water };
 }

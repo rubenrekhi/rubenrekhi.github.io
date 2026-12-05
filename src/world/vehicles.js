@@ -28,7 +28,7 @@
 //
 // Extras: car.kmh (scale-corrected km/h), car.boost (0..1 charge), car.boosting, car.drift (0..1 slide amount),
 //   car.air (true while airborne), car.state, car.role, vehicles.secret (the hidden sports car itself; has x, z),
-//   vehicles.sMax (timeline traffic limit, default S_NOW), vehicles.muted, vehicles.engineSound (default false:
+//   vehicles.muted, vehicles.engineSound (default false:
 //   the game has its own engine), vehicles.playsSound (horn handled here), vehicles.recover(), vehicles.group.
 import {
   Group,
@@ -58,7 +58,7 @@ import {
 import { buildCarType, wheelGeometry, loadCarModels, KINDS, PAINTS } from './car-models.js';
 import { U } from './materials.js';
 import { surfaceAt, WATER_Y } from './terrain.js';
-import { HW, HD, S_NOW, rng } from './layout.js';
+import { HW, HD, rng } from './layout.js';
 
 /** World m/s → km/h-equivalent for the speedometer (the world is ~1.5× human scale). */
 const KMH = 3.6 / 1.5;
@@ -782,7 +782,6 @@ export class Vehicles {
     this.heightAt = heightAt;
     this.colliders = colliders;
     this.small = small;
-    this.sMax = S_NOW;
     this.cars = [];
     this.driven = null;
     this.secret = null;
@@ -922,10 +921,10 @@ export class Vehicles {
     }
   }
 
-  /** Drivable arc-length range of a street (the timeline road is only paved up to sMax). */
+  /** Drivable arc-length range of a street (the main road stops short of the graduation gate). */
   _range(st) {
     if (st.closed) return [-Infinity, Infinity];
-    if (st.kind === 'timeline') return [7, Math.min(st.path.length - 4, this.sMax - 5)];
+    if (st.kind === 'timeline') return [7, st.path.length - 8];
     return [0, st.path.length];
   }
 
