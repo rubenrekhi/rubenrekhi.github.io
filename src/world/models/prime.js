@@ -4,8 +4,10 @@
 // racks of GPU servers twinkle with tiny cyan/green LEDs. On the roofs: chillers with spinning
 // fans, a slowly sweeping satellite dish, an observatory dome and an antenna with a beacon.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [16, 12], height: 14, title: 'Prime Intellect' };
+const TOWER = { x: 0, z: -2.5, w: 14, d: 6, h: 92, tiers: 3, twin: true, gap: 4, signW: 24, crown: 'spire', skin: '#1d1a33', led: '#7c5cff', glow: '#e0d9ff' };
+export const meta = { footprint: [16, 12], height: 14, title: 'Prime Intellect' , sign: towerSign(TOWER) };
 
 const BLK = P.primeBlack;
 const WH = '#f6f4ef'; // crisp lab white
@@ -13,6 +15,7 @@ const LED_C = '#5ff2ff';
 const LED_G = '#7dffa8';
 
 export function build(b) {
+  skyscraper(b, TOWER);
   const G = 0.26; // plaza level
 
   // ---- plinth + plaza --------------------------------------------------------------------------

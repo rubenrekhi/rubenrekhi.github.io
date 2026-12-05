@@ -2,10 +2,13 @@
 // A storefront shaped like a shopping bag: green body, two handles, a lit shop window and an
 // awning, with a little plaza of planters and a bench out front.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [12, 10], height: 11 };
+const TOWER = { x: 0, z: -2, w: 8, d: 6, h: 66, tiers: 3, crown: 'arches', skin: '#2f4226', led: '#95bf47', glow: '#eaffd0' };
+export const meta = { footprint: [12, 10], height: 11 , sign: towerSign(TOWER) };
 
 export function build(b) {
+  skyscraper(b, TOWER);
   const G = P.shopifyGreen;
   const GD = P.shopifyDark;
 
