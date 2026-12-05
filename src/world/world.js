@@ -523,7 +523,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     signs.update(U.uNight.value);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
-    folk.update(dt, time, playerPos);
+    folk.update(dt, time, playerPos, camera.position);
     const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
     for (const fn of tickHooks) fn(dt, time, vEvents);
     clouds.update(dt);

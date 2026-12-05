@@ -474,7 +474,8 @@ export class Townsfolk {
     return { x: p.x, y: FOLK_H * 0.8, z: p.z, i };
   }
 
-  update(dt, time, player = null) {
+  update(dt, time, player = null, eye = null) {
+    this.animated = 0;
     const { k, m, m2, q, e, v, sc, pos, tan } = this;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
@@ -502,8 +503,10 @@ export class Townsfolk {
       const heading = Math.atan2(tan.x * dir, tan.z * dir);
       const A = p.actor;
       if (A) {
-        const dist = player ? Math.hypot(player.x - x, player.z - z) : 0;
-        A.group.visible = dist < LOD_HIDE;
+        // no player (title view): judge by the camera instead, and only skip the animation
+        const ref = player || eye;
+        const dist = ref ? Math.hypot(ref.x - x, (ref.y ?? 0) * (player ? 0 : 1) - 0.04, ref.z - z) : 0;
+        A.group.visible = !player || dist < LOD_HIDE;
         if (!A.group.visible) continue;
         A.group.position.set(x, 0.04, z);
         // turn to face away from the blow's origin while reeling? keep walking heading, smoothed
@@ -519,6 +522,7 @@ export class Townsfolk {
           A.act.idle?.setEffectiveWeight(1 - w);
           if (A.act.walk) A.act.walk.timeScale = Math.max(0.5, speed / 1.0);
           A.mixer.update(dt);
+          this.animated++;
         }
         continue;
       }
