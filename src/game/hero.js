@@ -58,7 +58,7 @@ export class Hero {
     this.clips = {};
     for (const c of gltf.animations) this.clips[c.name.split('|').pop()] = c;
     this.actions = {};
-    const want = { idle: ['Idle_Neutral', 'Idle'], walk: ['Walk'], run: ['Run'], roll: ['Roll'], wave: ['Wave'], interact: ['Interact'] };
+    const want = { idle: ['Idle_Neutral', 'Idle'], walk: ['Walk'], run: ['Run'], roll: ['Roll'], wave: ['Wave'], interact: ['Interact'], punchR: ['Punch_Right'], punchL: ['Punch_Left'] };
     for (const [k, names] of Object.entries(want)) {
       const clip = names.map((n) => this.clips[n]).find(Boolean);
       if (clip) this.actions[k] = this.mixer.clipAction(clip);
@@ -110,6 +110,12 @@ export class Hero {
       this.uPush.value = 0.035 / Math.max(1e-4, ws.x);
     }
     this.facing = 0;
+  }
+
+  /** Throw a punch, alternating fists. */
+  punch() {
+    this.punchLeft = !this.punchLeft;
+    this.play(this.punchLeft ? 'punchL' : 'punchR', { speed: 2.2 });
   }
 
   /** Play a one-off clip ('roll', 'wave', 'interact') over the locomotion, then blend back. */

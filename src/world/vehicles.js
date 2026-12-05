@@ -23,7 +23,7 @@
 // (slip-based lateral force limited by load), steering is speed-sensitive, the handbrake drops rear
 // grip so the tail slides and the slide holds while you power through it, boost surges, and walls
 // bounce the car off with a little spin. Juice: skid marks, tyre smoke / dust / spray, exhaust puffs,
-// sparks on scrapes, brake + reversing lights, headlight cones at night (real SpotLights only on
+// sparks on scrapes, brake + reversing lights, headlight pools at night (real SpotLights only on
 // the car you drive), a WebAudio horn and tyre squeal.
 //
 // Extras: car.kmh (scale-corrected km/h), car.boost (0..1 charge), car.boosting, car.drift (0..1 slide amount),
@@ -39,7 +39,6 @@ import {
   MeshBasicMaterial,
   ShaderMaterial,
   PlaneGeometry,
-  CylinderGeometry,
   IcosahedronGeometry,
   BufferGeometry,
   BufferAttribute,
@@ -323,42 +322,6 @@ function skidMaterial() {
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
-  });
-}
-
-/** Headlight beams of the cars you don't drive: additive cones, bright at the lamp, fading out. */
-function coneMaterial() {
-  return new ShaderMaterial({
-    uniforms: {},
-    vertexShader: /* glsl */ `
-      attribute float iA;
-      varying float vA;
-      varying float vT;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        vec4 mv = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
-        vT = uv.y;
-        vA = iA * smoothstep( 150.0, 50.0, -mv.z );
-        vN = normalize( mat3( modelViewMatrix ) * mat3( instanceMatrix ) * normal );
-        vV = normalize( -mv.xyz );
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      varying float vA;
-      varying float vT;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        float rim = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 );
-        float a = vA * pow( 1.0 - vT, 1.7 ) * smoothstep( 0.0, 0.06, vT ) * rim;
-        gl_FragColor = vec4( vec3( 1.0, 0.86, 0.62 ) * a, 1.0 );
-        ${OUT_CHUNKS}
-      }`,
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    side: DoubleSide,
   });
 }
 
@@ -1462,18 +1425,6 @@ export class Vehicles {
     this.pools.renderOrder = 3;
     this.pools.setColorAt(0, _c.set(0, 0, 0));
     this.group.add(this.pools);
-
-    // headlight beams (cars you don't drive)
-    const coneGeo = new CylinderGeometry(1.9, 0.13, 8, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, 4).rotateX(0.1);
-    this.coneA = new InstancedBufferAttribute(new Float32Array(this.cars.length * 2), 1);
-    this.coneA.setUsage(DynamicDrawUsage);
-    coneGeo.setAttribute('iA', this.coneA);
-    this.cones = new InstancedMesh(coneGeo, coneMaterial(), this.cars.length * 2);
-    this.cones.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.cones.frustumCulled = false;
-    this.cones.renderOrder = 4;
-    this.cones.visible = false;
-    this.group.add(this.cones);
 
     const glowMat = poolMat.clone();
     glowMat.map = glowTexture();
@@ -2839,36 +2790,24 @@ export class Vehicles {
       this.shadows.setMatrixAt(car.id, _m);
     }
 
-    // headlight pool on the road, and the beams (not for the car you drive: that one has real lights)
+    // headlight pool on the road (not for the car you drive: that one has real lights)
     const sh = Math.sin(car.heading);
     const ch = Math.cos(car.heading);
-    const beams = n > 0.04 && lit && !air;
+    // lamp light only lands on the ground: the pool sits on the road under the car, and nothing is drawn while airborne
+    const gyL = car.air ? this._ground(car.x, car.z) : car.y;
+    const beams = n > 0.04 && lit && !air && car.y - gyL < 0.6;
     if (beams) {
       _q.setFromAxisAngle(_t.set(0, 1, 0), car.heading);
       const L = this._beamReach(car, car === this.driven ? 13 : 10);
-      _m.compose(_v.set(car.x + sh * (car.hl - 0.2), car.y + 0.06, car.z + ch * (car.hl - 0.2)), _q, _s.set(car.def.wid * 1.8, 1, L));
+      _m.compose(_v.set(car.x + sh * (car.hl - 0.2), gyL + 0.06, car.z + ch * (car.hl - 0.2)), _q, _s.set(car.def.wid * 1.8, 1, L));
       this.pools.setMatrixAt(car.id, _m);
       this.pools.setColorAt(car.id, _c.setRGB(1.0, 0.82, 0.55).multiplyScalar(0.34 * n));
     } else this.pools.setMatrixAt(car.id, ZERO);
-    const [hx, hy, hz] = car.def.head;
-    for (let s = 0; s < 2; s++) {
-      const idx = car.id * 2 + s;
-      if (beams && car !== this.driven) {
-        _m.makeTranslation(s ? -hx : hx, hy, hz - 0.05);
-        _m2.multiplyMatrices(g.matrix, _m);
-        this.cones.setMatrixAt(idx, _m2);
-        this.coneA.setX(idx, 0.16 * n);
-      } else {
-        this.cones.setMatrixAt(idx, ZERO);
-        this.coneA.setX(idx, 0);
-      }
-    }
-
     if (car.kind === 'sports' && car.secret) {
-      if (air) this.glow.setMatrixAt(0, ZERO);
+      if (air || car.y - gyL > 0.6) this.glow.setMatrixAt(0, ZERO);
       else {
         _q.setFromAxisAngle(_t.set(0, 1, 0), car.heading);
-        _m.compose(_v.set(car.x, car.y + 0.07, car.z), _q, _s.set(car.def.wid + 2.2, 1, car.def.len + 2.6));
+        _m.compose(_v.set(car.x, gyL + 0.07, car.z), _q, _s.set(car.def.wid + 2.2, 1, car.def.len + 2.6));
         this.glow.setMatrixAt(0, _m);
         this.glow.setColorAt(0, _c.setRGB(0.55, 0.85, 0.0).multiplyScalar(0.12 + 0.55 * n * (car.boosting ? 1.6 : 1)));
       }
@@ -2887,11 +2826,6 @@ export class Vehicles {
     this.shadows.instanceMatrix.needsUpdate = true;
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
-    this.cones.visible = this.night > 0.04;
-    if (this.cones.visible) {
-      this.cones.instanceMatrix.needsUpdate = true;
-      this.coneA.needsUpdate = true;
-    }
     this.glow.instanceMatrix.needsUpdate = true;
     if (this.glow.instanceColor) this.glow.instanceColor.needsUpdate = true;
   }
