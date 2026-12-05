@@ -815,7 +815,7 @@ export function streetFurnitureDefs() {
         if (!okAt(a, 0.2)) continue;
         occ.markCircle(a.x, a.z, 0.25, OCC.FURN);
         bollards.push([a.x, a.z]);
-        colliders.addCircle(a.x, a.z, 0.12, { h: 0.9, kind: 'post' });
+        colliders.addCircle(a.x, a.z, 0.12, { h: 0.9, kind: 'bollard' });
       }
     }
   }

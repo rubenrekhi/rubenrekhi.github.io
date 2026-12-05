@@ -3,6 +3,7 @@
 // (addTick, setCameraOverride, setPlayerPos) and the shared colliders.
 import { Vector3 } from 'three';
 import { TREE_FADE, smashProps } from '../world/city-assets.js';
+import { smashPrims } from '../world/prims.js';
 import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, S_NOW, road, nearestStreet, rng } from '../world/layout.js';
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
@@ -103,7 +104,7 @@ function entryPoint(pl) {
 }
 
 function insideSolid(o, x, z, y, pad) {
-  if (o.h < y || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp' || o.kind === 'bin' || o.kind === 'hydrant') return false;
+  if (o.h < y || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp' || o.kind === 'bin' || o.kind === 'hydrant' || o.kind === 'bollard') return false;
   if (o.type === 'circle') return Math.hypot(x - o.x, z - o.z) < o.r + pad;
   const dx = x - o.x;
   const dz = z - o.z;
@@ -279,11 +280,12 @@ export function createGame(world, opts) {
   // ---------- player ----------
   // ---- surge smashing: breakable props (lamps, trees, benches, bins, hydrants) explode instead of stopping you
   const smashed = []; // { o, handle, t } waiting to respawn
-  const DEBRIS = { lamp: ['#ffd98a', '#4a5057'], bench: ['#a8794a', '#6b4a2b'], bin: ['#4f7a5a', '#cfd6dc'], hydrant: ['#d23a2c', '#f2c94c'], tree: ['#5fa24a', '#8a5a34', '#9bd06a'] };
+  const DEBRIS = { bollard: ['#3a3f45', '#ffffff'], lamp: ['#ffd98a', '#4a5057'], bench: ['#a8794a', '#6b4a2b'], bin: ['#4f7a5a', '#cfd6dc'], hydrant: ['#d23a2c', '#f2c94c'], tree: ['#5fa24a', '#8a5a34', '#9bd06a'] };
   function smashThrough(x, z) {
     for (const o of colliders.query(x, z, R)) {
       if (!o.breakable || o.h <= P.y + STEP || !colliders.overlaps(o, x, z, R)) continue;
-      const handle = smashProps(o.x, o.z, Math.max(0.6, o.R + 0.3));
+      let handle = smashProps(o.x, o.z, Math.max(0.6, o.R + 0.3));
+      if (!handle.count && (o.kind === 'bollard' || o.kind === 'lamp')) handle = smashPrims(o.x, o.z, 0.45); // prim-built (bollards, globe lamps)
       if (!handle.count) continue; // not an instanced model (or not loaded yet): stays solid
       colliders.remove(o);
       smashed.push({ o, handle, t: 0 });

@@ -220,8 +220,43 @@ function instance(prims, parent, { shadows = true } = {}) {
   return meshes;
 }
 
+let activeSystem = null;
+
+/**
+ * Hide the solid prims centred within r of (x, z) (a smashed bollard / lamp). Returns { count, restore() }.
+ * Only for fully shown objects (street furniture); a smashed prim stays hidden across write().
+ */
+export function smashPrims(x, z, r) {
+  const hidden = [];
+  if (activeSystem) {
+    for (const o of activeSystem.order) {
+      if (o.presence < 1) continue;
+      for (const p of o.prims) {
+        if (p.planned || p.gone || !p.world) continue;
+        const e = p.world.elements;
+        if (Math.hypot(e[12] - x, e[14] - z) > r) continue;
+        p.gone = true;
+        p.mesh.setMatrixAt(p.index, _m.makeScale(0, 0, 0));
+        p.mesh.instanceMatrix.needsUpdate = true;
+        hidden.push(p);
+      }
+    }
+  }
+  return {
+    count: hidden.length,
+    restore() {
+      for (const p of hidden) {
+        p.gone = false;
+        p.mesh.setMatrixAt(p.index, p.world);
+        p.mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+  };
+}
+
 export class PrimSystem {
   constructor(root) {
+    activeSystem = this;
     this.root = root; // Group the city lives in
     this.objects = new Map();
     this.order = [];
@@ -391,7 +426,7 @@ export class PrimSystem {
   write(o) {
     const P = o.presence;
     for (const p of o.prims) {
-      if (p.planned) continue;
+      if (p.planned || p.gone) continue;
       const t = clamp01((P - p.delay) / 0.38);
       if (t <= 0) {
         _m.makeScale(0, 0, 0);

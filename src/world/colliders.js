@@ -17,7 +17,7 @@ const CELL = 8;
  * unless `breakable` is passed explicitly to addBox / addCircle), so new props only need a kind here.
  * Taller things (crane legs, towers) never break.
  */
-export const BREAKABLE_KINDS = new Set(['lamp', 'tree', 'bench', 'bin', 'hydrant', 'furniture']);
+export const BREAKABLE_KINDS = new Set(['lamp', 'tree', 'bench', 'bin', 'hydrant', 'bollard', 'furniture']);
 const MAX_BREAK_H = 7;
 const isBreakable = (kind, h, breakable) => (breakable ?? BREAKABLE_KINDS.has(kind)) && h <= MAX_BREAK_H;
 
