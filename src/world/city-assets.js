@@ -318,31 +318,34 @@ const SMASHABLE = new Set(['lamp', 'bench', 'bin', 'hydrant', 'oak_a', 'oak_b', 
 export function smashProps(x, z, r) {
   const hidden = [];
   const names = new Set();
+  const items_ = new Set(); // distinct props hidden (an item appears once per copy)
   for (const mesh of meshes) {
     const items = mesh.userData.items;
     const part = mesh.userData.part;
     let touched = false;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (it.gone || !SMASHABLE.has(it.name)) continue;
+      // `gone` is tracked per mesh: the whole-city mesh and its per-cell copy share the same items
+      if (mesh.userData.gone?.has(i) || !SMASHABLE.has(it.name)) continue;
       const e = it.m.elements;
       if (Math.hypot(e[12] - x, e[14] - z) > r) continue;
       mesh.setMatrixAt(i, ZERO);
       touched = true;
       hidden.push({ mesh, i, it, part });
-      it.gone = true;
+      (mesh.userData.gone ||= new Set()).add(i);
+      items_.add(it);
       names.add(it.name);
     }
     if (touched) mesh.instanceMatrix.needsUpdate = true;
   }
   return {
-    count: hidden.length,
+    count: items_.size,
     names,
     restore() {
       for (const h of hidden) {
         h.mesh.setMatrixAt(h.i, _m.multiplyMatrices(h.it.m, h.part.rel));
         h.mesh.instanceMatrix.needsUpdate = true;
-        h.it.gone = false;
+        h.mesh.userData.gone.delete(h.i);
       }
     },
   };
