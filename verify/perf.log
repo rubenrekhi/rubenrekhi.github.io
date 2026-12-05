@@ -1,0 +1,4 @@
+105dac3 desktop 480x270 {"calls":201,"tris":959249,"geoms":128,"tex":56,"programs":60,"meshes":209,"inst":156,"skinned":0,"fps":1.2,"dpr":1,"shadowMap":2048}
+105dac3 phone 390x664 {"calls":201,"tris":959249,"geoms":128,"tex":56,"programs":60,"meshes":209,"inst":156,"skinned":0,"fps":1.3,"dpr":1,"shadowMap":2048}
+main desktop 480x270 {"calls":350,"tris":1342764,"geoms":149,"tex":203,"programs":60,"meshes":364,"inst":156,"skinned":140,"fps":0.9,"dpr":1,"shadowMap":2048}
+main phone 390x664 {"calls":349,"tris":1342762,"geoms":148,"tex":203,"programs":60,"meshes":364,"inst":156,"skinned":140,"fps":0.9,"dpr":1,"shadowMap":2048}
