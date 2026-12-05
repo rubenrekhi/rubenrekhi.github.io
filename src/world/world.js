@@ -24,6 +24,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, applyGroundTextures } from './materials.js';
 import { Environment, seasonAt } from './environment.js';
 import { PrimSystem } from './prims.js';
+import { buildSigns } from './signs.js';
 import { MODELS } from './models/index.js';
 import { P as PAL } from './models/palette.js';
 import { PLACES, FOOT, road, buildTimeMap, S_NOW, HW, HD, STREETS } from './layout.js';
@@ -136,6 +137,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     for (const r of o.rigs) for (const p of r.prims) add(r.base.clone().multiply(p.m));
     local.set(o.id, bx);
   }
+
+  const signs = buildSigns(city, prims, local);
 
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
@@ -701,6 +704,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
     if (prims.update(dt)) shadowCountdown = Math.max(shadowCountdown, 1);
     prims.spin(dt);
+    signs.update(U.uNight.value);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
     folk.update(dt, time, s);
