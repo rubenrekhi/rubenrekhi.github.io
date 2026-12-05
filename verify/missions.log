@@ -1,0 +1,102 @@
+[
+ {
+  "id": "waterloo",
+  "hudTitle": "University of Waterloo",
+  "kind": "Story · 1 of 9",
+  "distShown": "34",
+  "dist16m": "12",
+  "reading": true,
+  "detail": "waterloo",
+  "prog": "1/12 done",
+  "secs": "10.2"
+ },
+ {
+  "id": "jenna",
+  "hudTitle": "Jenna AI",
+  "kind": "Story · 2 of 9",
+  "distShown": "49",
+  "dist16m": "62",
+  "reading": true,
+  "detail": "jenna",
+  "prog": "2/12 done",
+  "secs": "34.8"
+ },
+ {
+  "id": "shopify",
+  "hudTitle": "Shopify",
+  "kind": "Story · 3 of 9",
+  "distShown": "40",
+  "dist16m": "13",
+  "reading": true,
+  "detail": "shopify",
+  "prog": "3/12 done",
+  "secs": "9.1"
+ },
+ {
+  "id": "sevino",
+  "hudTitle": "Sevino",
+  "kind": "Story · 4 of 9",
+  "distShown": "30",
+  "dist16m": "12",
+  "reading": true,
+  "detail": "sevino",
+  "prog": "4/12 done",
+  "secs": "13.5"
+ },
+ {
+  "id": "studio",
+  "hudTitle": "AI 3D Design Studio",
+  "kind": "Story · 5 of 9",
+  "distShown": "31",
+  "dist16m": "14",
+  "reading": true,
+  "detail": "studio",
+  "prog": "5/12 done",
+  "secs": "10.2"
+ },
+ {
+  "id": "prime",
+  "hudTitle": "Prime Intellect",
+  "kind": "Story · 6 of 9",
+  "distShown": "40",
+  "dist16m": "61",
+  "reading": true,
+  "detail": "prime",
+  "prog": "6/12 done",
+  "secs": "15.9"
+ },
+ {
+  "id": "studio3d",
+  "hudTitle": "Studio3D Bench",
+  "kind": "Story · 7 of 9",
+  "distShown": "21",
+  "dist16m": "12",
+  "reading": true,
+  "detail": "studio3d",
+  "prog": "7/12 done",
+  "secs": "11.5"
+ },
+ {
+  "id": "stripe",
+  "hudTitle": "Stripe",
+  "kind": "Story · 8 of 9",
+  "distShown": "60",
+  "dist16m": "12",
+  "reading": true,
+  "detail": "stripe",
+  "prog": "8/12 done",
+  "secs": "12.0"
+ },
+ {
+  "id": "robinhood",
+  "hudTitle": "Robinhood",
+  "kind": "Story · 9 of 9",
+  "distShown": "13",
+  "dist16m": "12",
+  "reading": true,
+  "detail": "robinhood",
+  "prog": "9/12 done",
+  "secs": "15.0"
+ }
+]
+[PASS] 6.10: 9 missions walked in order with real W+Shift from 12 m before the located entry: story opened with right id in 9/9; HUD titles: University of Waterloo | Jenna AI | Shopify | Sevino | AI 3D Design Studio | Prime Intellect | Studio3D Bench | Stripe | Robinhood; HUD dist shown (m): 12,62,13,12,14,61,12,12,12; progress after last: 9/12 done; page errors: 0  start-of-mission teleport used (distance to landmarks across the large city is long); shots 6.10-mission-*-story.png
