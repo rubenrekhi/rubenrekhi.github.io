@@ -35,6 +35,7 @@ const TINTABLE = /plaster|brick|bark/i;
 
 const pending = [];
 const builds = [];
+const meshes = []; // every instanced mesh built so far (smashProps hides instances in them)
 const _m = new Matrix4();
 const _q = new Quaternion();
 const _e = new Euler();
@@ -245,6 +246,9 @@ export function buildCityAssets(root) {
           mesh.setMatrixAt(i, _m.multiplyMatrices(list[i].m, part.rel));
           if (tint) mesh.setColorAt(i, list[i].tint || white);
         }
+        mesh.userData.items = list;
+        mesh.userData.part = part;
+        meshes.push(mesh);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.computeBoundingSphere();
@@ -266,4 +270,46 @@ export function cityAssetsReady() {
 /** Instances placed so far, by model name (debug / perf checks). */
 export function placedCounts() {
   return { ...placed };
+}
+
+const ZERO = new Matrix4().makeScale(0, 0, 0);
+/** Props whose instances can be smashed (hidden) when their collider breaks. */
+const SMASHABLE = new Set(['lamp', 'bench', 'bin', 'hydrant', 'oak_a', 'oak_b', 'ash_a', 'ash_b', 'pine_a', 'pine_b']);
+
+/**
+ * Hide the smashable instances within r of (x, z) by zeroing their matrices. Returns a handle
+ * { count, names, restore() } (count 0 when nothing instanced was there, e.g. a prop that isn't a
+ * model, or models that haven't loaded yet).
+ */
+export function smashProps(x, z, r) {
+  const hidden = [];
+  const names = new Set();
+  for (const mesh of meshes) {
+    const items = mesh.userData.items;
+    const part = mesh.userData.part;
+    let touched = false;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.gone || !SMASHABLE.has(it.name)) continue;
+      const e = it.m.elements;
+      if (Math.hypot(e[12] - x, e[14] - z) > r) continue;
+      mesh.setMatrixAt(i, ZERO);
+      touched = true;
+      hidden.push({ mesh, i, it, part });
+      it.gone = true;
+      names.add(it.name);
+    }
+    if (touched) mesh.instanceMatrix.needsUpdate = true;
+  }
+  return {
+    count: hidden.length,
+    names,
+    restore() {
+      for (const h of hidden) {
+        h.mesh.setMatrixAt(h.i, _m.multiplyMatrices(h.it.m, h.part.rel));
+        h.mesh.instanceMatrix.needsUpdate = true;
+        h.it.gone = false;
+      }
+    },
+  };
 }

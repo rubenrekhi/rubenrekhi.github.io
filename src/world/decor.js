@@ -438,7 +438,6 @@ export function treesDef() {
   ensureCityMaterials();
   return {
     id: 'trees',
-    presence: 1,
     build(b) {
       const r = rng(4242);
       const pts = [];
@@ -679,7 +678,7 @@ export function roadFurniture() {
         if (!occ.testCircle(bn.x, bn.z, 0.35, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
           occ.markCircle(bn.x, bn.z, 0.35, OCC.FURN);
           items.push(() => placeModel('bin', bn.x, y, bn.z, ry, WORLD));
-          colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'post' });
+          colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'bin' });
         }
       }
     }
@@ -690,7 +689,7 @@ export function roadFurniture() {
       if (free(sh) && dry(hp) && !occ.testCircle(hp.x, hp.z, 0.4, OCC.LANDMARK | OCC.FURN)) {
         occ.markCircle(hp.x, hp.z, 0.4, OCC.FURN);
         items.push(() => placeModel('hydrant', hp.x, y, hp.z, ry, WORLD));
-        colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
+        colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'hydrant' });
       }
     }
     // a street tree in a pit half-way to the next lamp on this side
@@ -724,7 +723,7 @@ let streetDefsBuilt = null;
 
 /**
  * Static furniture on the ring and connector streets: arm lamps, street trees, bins, hydrants,
- * bollards at the crossings, bus shelters, stop signs and bridges. Always present (presence 1).
+ * bollards at the crossings, bus shelters, stop signs and bridges. Always present.
  * Registers colliders and occupancy once.
  */
 export function streetFurnitureDefs() {
@@ -780,7 +779,7 @@ export function streetFurnitureDefs() {
           if (okAt(bb, 0.35, OCC.LANDMARK | OCC.FURN | OCC.BUILDING)) {
             occ.markCircle(bb.x, bb.z, 0.35, OCC.FURN);
             bins.push([bb.x, bb.z]);
-            colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'post' });
+            colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
           }
         }
         if (n % 3 === 1) {
@@ -790,7 +789,7 @@ export function streetFurnitureDefs() {
             if (okAt(hp, 0.4)) {
               occ.markCircle(hp.x, hp.z, 0.4, OCC.FURN);
               hydrants.push([hp.x, hp.z, Math.atan2(-nx, -nz), r() < 0.7 ? '#c8302a' : '#e0b12a']);
-              colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
+              colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'hydrant' });
             }
           }
         }
@@ -811,7 +810,7 @@ export function streetFurnitureDefs() {
         if (!okAt(a, 0.2)) continue;
         occ.markCircle(a.x, a.z, 0.25, OCC.FURN);
         bollards.push([a.x, a.z]);
-        colliders.addCircle(a.x, a.z, 0.12, { h: 0.9, kind: 'post' });
+        colliders.addCircle(a.x, a.z, 0.12, { h: 0.9, kind: 'bollard' });
       }
     }
   }
@@ -830,7 +829,7 @@ export function streetFurnitureDefs() {
     colliders.addBox(a.x - Math.sin(ry) * 0.55, a.z - Math.cos(ry) * 0.55, 3.2, 0.25, ry, { h: 2.5, kind: 'wall' });
     const bb = along(ring.path, s + 2.4, rh + SIDEWALK - 0.4);
     bins.push([bb.x, bb.z]);
-    colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'post' });
+    colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
   }
   // stop signs where connectors meet the ring and the paved timeline road
   for (const j of JUNCTIONS) {
@@ -851,7 +850,6 @@ export function streetFurnitureDefs() {
   const defs = [
     {
       id: 'street-furniture',
-      presence: 1,
       build(b) {
         b.group({ at: [0, CURB_H, 0] }, (g) => {
           for (const [x, z, ry] of lamps) placeLamp(x, z, ry, CURB_H);

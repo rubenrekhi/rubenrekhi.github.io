@@ -65,7 +65,7 @@ if (!def) {
   document.body.insertAdjacentHTML('beforeend', `<pre class="info">Unknown model "${id}". Known: ${Object.keys(MODELS).join(', ')}</pre>`);
   throw new Error('unknown model');
 }
-const obj = prims.add({ id, build: def.build, x: 0, z: 0, ry: 0, presence: 1 });
+const obj = prims.add({ id, build: def.build, x: 0, z: 0, ry: 0 });
 prims.finalize();
 
 const box = obj.box;
@@ -83,17 +83,16 @@ camera.position.set(
 );
 camera.lookAt(target);
 
-const solid = obj.prims.filter((p) => !p.planned).length;
-const planned = obj.prims.length - solid;
+const solid = obj.prims.length;
 const rigPrims = obj.rigs.reduce((a, r) => a + r.prims.length, 0);
 const info = document.createElement('pre');
 info.className = 'info';
 info.textContent = `${id}  ·  ${season}  ·  ${tod}
-prims: ${solid} solid, ${planned} planned, ${rigPrims} in ${obj.rigs.length} rig(s)
+prims: ${solid}, ${rigPrims} in ${obj.rigs.length} rig(s)
 bounds: x ${box.min.x.toFixed(1)}..${box.max.x.toFixed(1)}  z ${box.min.z.toFixed(1)}..${box.max.z.toFixed(1)}  height ${box.max.y.toFixed(1)}
 footprint: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} m (w × d)`;
 if (q.get('info') !== '0') document.body.appendChild(info);
-window.__info = { id, solid, planned, rigPrims, rigs: obj.rigs.length, box: { min: box.min.toArray(), max: box.max.toArray() } };
+window.__info = { id, solid, rigPrims, rigs: obj.rigs.length, box: { min: box.min.toArray(), max: box.max.toArray() } };
 
 let frames = 0;
 let last = performance.now();

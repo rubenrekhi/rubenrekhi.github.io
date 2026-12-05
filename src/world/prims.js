@@ -194,8 +194,42 @@ function instance(prims, parent, { shadows = true } = {}) {
   return meshes;
 }
 
+let activeSystem = null;
+
+/**
+ * Hide the solid prims centred within r of (x, z) (a smashed bollard / lamp). Returns { count, restore() }.
+ * A smashed prim stays hidden across write().
+ */
+export function smashPrims(x, z, r) {
+  const hidden = [];
+  if (activeSystem) {
+    for (const o of activeSystem.order) {
+      for (const p of o.prims) {
+        if (p.gone || !p.world) continue;
+        const e = p.world.elements;
+        if (Math.hypot(e[12] - x, e[14] - z) > r) continue;
+        p.gone = true;
+        p.mesh.setMatrixAt(p.index, _m.makeScale(0, 0, 0));
+        p.mesh.instanceMatrix.needsUpdate = true;
+        hidden.push(p);
+      }
+    }
+  }
+  return {
+    count: hidden.length,
+    restore() {
+      for (const p of hidden) {
+        p.gone = false;
+        p.mesh.setMatrixAt(p.index, p.world);
+        p.mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+  };
+}
+
 export class PrimSystem {
   constructor(root) {
+    activeSystem = this;
     this.root = root; // Group the city lives in
     this.objects = new Map();
     this.order = [];
@@ -203,7 +237,7 @@ export class PrimSystem {
   }
 
   /**
-   * def: { id, build(b), x, z, ry, presence?: 0..1 }
+   * def: { id, build(b), x, z, ry }
    */
   add(def) {
     const obj = {
@@ -286,7 +320,7 @@ export class PrimSystem {
   }
 
   write(o) {
-    for (const p of o.prims) p.mesh.setMatrixAt(p.index, p.world);
+    for (const p of o.prims) if (!p.gone) p.mesh.setMatrixAt(p.index, p.world);
     for (const r of o.rigs) {
       r.pivotGroup.matrix.copy(r.world);
       r.pivotGroup.matrixWorldNeedsUpdate = true;

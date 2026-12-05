@@ -3,7 +3,7 @@
 //
 //   export function buildCity(prims) -> { lots, parking }
 //     Adds prim defs for every city building / park / street furniture item to `prims` (a
-//     PrimSystem, via prims.add({ id, build, x, z, ry, presence: 1 })), registers a collider for
+//     PrimSystem, via prims.add({ id, build, x, z, ry })), registers a collider for
 //     every solid thing in `colliders` (./colliders.js), and returns:
 //       lots:    [{ id, x, z, w, d, ry, h, kind, district }]   building footprints (minimap, AI)
 //       parking: [{ x, z, ry }]                                 curbside spots for parked cars
@@ -957,7 +957,7 @@ function fillPockets(lots, r) {
 // ---------------------------------------------------------------- park, harbour, corners
 
 function addFixed(prims, id, x, z, ry, build) {
-  prims.add({ id, x, z, ry, presence: 1, build });
+  prims.add({ id, x, z, ry, build });
 }
 
 function park(prims, r) {
@@ -1165,7 +1165,7 @@ function park(prims, r) {
     }
   });
   for (const [x, z, ry] of benches) colliders.addBox(x, z, 1.7, 0.6, ry, { h: 0.6, kind: 'bench' });
-  for (const [x, z] of lamps) colliders.addCircle(x, z, 0.2, { h: 4, kind: 'post' });
+  for (const [x, z] of lamps) colliders.addCircle(x, z, 0.2, { h: 4, kind: 'lamp' });
   if (statueOk) colliders.addCircle(statue[0], statue[1], 0.9, { h: 3.5, kind: 'statue' });
   for (const [x, z] of picnic) colliders.addBox(x, z, 2.0, 1.6, 0.4, { h: 0.8, kind: 'furniture' });
   void W;
@@ -1319,7 +1319,7 @@ function forecourt(b, lot, S) {
 export function buildCity(prims) {
   ensureCityMaterials();
   const r = rng(2026);
-  for (const def of streetFurnitureDefs()) prims.add({ ...def, presence: 1 });
+  for (const def of streetFurnitureDefs()) prims.add(def);
 
   harbour(prims, rng(11));
   corners(prims, rng(12));
@@ -1375,7 +1375,6 @@ export function buildCity(prims) {
       x: lot.x,
       z: lot.z,
       ry: lot.ry,
-      presence: 1,
       build(b) {
         const pad = PAD[lot.kind];
         if (pad) b.box([0, 0, lot.set / 2], [lot.w + (lot.kind === 'tower' ? 2 : 0.4), 0.05, lot.d + lot.set], pad, { mat: PAD_MAT[lot.kind] || 'stone' });

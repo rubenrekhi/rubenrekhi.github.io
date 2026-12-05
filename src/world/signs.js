@@ -169,12 +169,9 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS)) {
     signs.push({ o, mat, root, g, local4, base: new Matrix4().copy(o.world), cy, v });
   }
   return {
-    /** night: 0..1 (U.uNight). Signs follow their building's growth (presence). */
+    /** night: 0..1 (U.uNight). */
     update(night) {
       for (const s of signs) {
-        const p = s.o.presence;
-        s.root.visible = p > 0.55;
-        if (!s.root.visible) continue;
         s.root.matrix.copy(s.o.world);
         s.g.matrix.copy(s.local4);
         s.root.matrixWorldNeedsUpdate = true;

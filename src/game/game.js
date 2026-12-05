@@ -2,7 +2,8 @@
 // story, read about it on arrival, and find what's hidden. Built on the world's hooks
 // (addTick, setCameraOverride, setPlayerPos) and the shared colliders.
 import { Vector3 } from 'three';
-import { TREE_FADE } from '../world/city-assets.js';
+import { TREE_FADE, smashProps } from '../world/city-assets.js';
+import { smashPrims } from '../world/prims.js';
 import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, road, nearestStreet, rng } from '../world/layout.js';
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
@@ -103,7 +104,7 @@ function entryPoint(pl) {
 }
 
 function insideSolid(o, x, z, y, pad) {
-  if (o.h < y || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp') return false;
+  if (o.h < y || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp' || o.kind === 'bin' || o.kind === 'hydrant' || o.kind === 'bollard') return false;
   if (o.type === 'circle') return Math.hypot(x - o.x, z - o.z) < o.r + pad;
   const dx = x - o.x;
   const dz = z - o.z;
@@ -277,6 +278,45 @@ export function createGame(world, opts) {
   }
 
   // ---------- player ----------
+  // ---- surge smashing: breakable props (lamps, trees, benches, bins, hydrants) explode instead of stopping you
+  const smashed = []; // { o, handle, t } waiting to respawn
+  const DEBRIS = { bollard: ['#3a3f45', '#ffffff'], lamp: ['#ffd98a', '#4a5057'], bench: ['#a8794a', '#6b4a2b'], bin: ['#4f7a5a', '#cfd6dc'], hydrant: ['#d23a2c', '#f2c94c'], tree: ['#5fa24a', '#8a5a34', '#9bd06a'] };
+  function smashThrough(x, z) {
+    for (const o of colliders.query(x, z, R)) {
+      if (!o.breakable || o.h <= P.y + STEP || !colliders.overlaps(o, x, z, R)) continue;
+      let handle = smashProps(o.x, o.z, Math.max(0.6, o.R + 0.3));
+      if (!handle.count && (o.kind === 'bollard' || o.kind === 'lamp')) handle = smashPrims(o.x, o.z, 0.45); // prim-built (bollards, globe lamps)
+      if (!handle.count) continue; // not an instanced model (or not loaded yet): stays solid
+      colliders.remove(o);
+      smashed.push({ o, handle, t: 0 });
+      // hit-stop: a short slowdown, no stop
+      const sp0 = Math.hypot(P.vx, P.vz) || 1;
+      P.vx *= 0.9;
+      P.vz *= 0.9;
+      cam.shake = Math.max(cam.shake, 0.35);
+      P.squash = Math.max(P.squash, 0.12);
+      sfx.crash(1.6);
+      const dirx = P.vx / sp0;
+      const dirz = P.vz / sp0;
+      const cols = DEBRIS[o.kind] || DEBRIS.lamp;
+      const top = Math.min(o.h, 3);
+      for (let k = 0; k < 26; k++) {
+        const f = 14 + Math.random() * 16;
+        sparks._spawn(o.x, 0.3 + Math.random() * top, o.z, dirx * f + (Math.random() - 0.5) * 9, 2 + Math.random() * 7, dirz * f + (Math.random() - 0.5) * 9, cols[k % cols.length], 0.5 + Math.random() * 0.6, 0, 1.2);
+      }
+    }
+  }
+  function respawnSmashed(dt) {
+    for (let i = smashed.length - 1; i >= 0; i--) {
+      const m = smashed[i];
+      m.t += dt;
+      if (m.t < 25 || Math.hypot(P.x - m.o.x, P.z - m.o.z) < 40) continue;
+      m.handle.restore();
+      colliders.restore(m.o);
+      smashed.splice(i, 1);
+    }
+  }
+
   const P = { x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, grounded: true, air: 0, jumpHeld: false, mode: 'foot', wade: false, safe: { x: 0, z: 0 }, safeT: 0, fallT: 0, squash: 0, squashV: 0, lean: 0, tilt: 0, visY: 0, landGrace: 0, doubled: false, spin: 0, surge: 0, skid: 0, stride: 0 };
   const cam = { yaw: 0, pitch: 0.3, dist: 10.5, curDist: 10.5, lastDrag: -10, pos: new Vector3(), look: new Vector3(), focus: new Vector3(), intro: 0, snap: false, shake: 0, dip: 0, dipV: 0 };
   let active = false;
@@ -449,6 +489,7 @@ export function createGame(world, opts) {
       let nx = P.x + (P.vx * dt) / n;
       let nz = P.z + (P.vz * dt) / n;
       if (P.fallT === 0) {
+        if (P.surge > 0.35) smashThrough(nx, nz);
         const res = colliders.resolve(nx, nz, R, undefined, P.y + STEP);
         if (res.hit) {
           const d = P.vx * res.nx + P.vz * res.nz;
@@ -936,6 +977,7 @@ export function createGame(world, opts) {
     clock = time;
     fireworks.update(dt);
     sparks.update(dt);
+    respawnSmashed(dt);
     squares.update(dt, time);
     if (!active) return;
     if (P.mode === 'car') updateCar(dt);
