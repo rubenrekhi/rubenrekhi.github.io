@@ -1324,7 +1324,7 @@ function forecourt(b, lot, S) {
   if (lot.kind === 'hall' && lot.set > 1) {
     for (const sx of [-3.8, 3.8]) {
       bollard(b, sx, z);
-      S.circle(sx, z, 0.12, 0.9, 'post');
+      S.circle(sx, z, 0.12, 0.9, 'bollard');
     }
   }
 }

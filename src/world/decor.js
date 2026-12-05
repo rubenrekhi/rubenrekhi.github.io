@@ -816,7 +816,6 @@ export function streetFurnitureDefs() {
   }
   // bollards guard the corners of every zebra beside a junction
   for (const j of JUNCTIONS) {
-    if (!j.paved) continue;
     const st = j.main;
     const L = st.path.length;
     let sz = j.sj - mouthHalf(j) - 1.7;
