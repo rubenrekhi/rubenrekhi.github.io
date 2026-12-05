@@ -18,8 +18,13 @@ import {
   Quaternion,
   Euler,
   DynamicDrawUsage,
+  AnimationMixer,
+  Box3,
+  LoopOnce,
   Color,
 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { road, POND, ISLAND, ROAD_W, SIDEWALK } from './layout.js';
 import { WATER_Y } from './terrain.js';
 import { U } from './materials.js';
@@ -324,11 +329,24 @@ export class Clouds {
 }
 
 /**
- * A few townsfolk strolling up and down the finished part of the road, so the city feels lived
- * in. Four instanced meshes in total; people only appear once their stretch has been paved.
+ * Townsfolk strolling up and down the finished part of the road. Each is a clone of the player's
+ * rigged Quaternius character (shared skeleton + clips), dressed in its own colours; until the
+ * model loads (or if it fails) they are simple instanced boxes. Far-away people skip animation.
+ * They can be punched: `hit()` staggers one back and returns where it was.
  */
+const FOLK_H = 2.35;
+const HOODIES = ['#c8553d', '#2f6f8f', '#e0b04a', '#5b8c5a', '#8a6bd6', '#d98aa0', '#4a5568', '#b07a4e', '#3f9fb0', '#e07a5f'];
+const PANTS = ['#2b3245', '#3a3e49', '#4a4036', '#1f2a44', '#5a5f6b', '#6b5b45'];
+const SHOES = ['#eeeae2', '#2a2a2e', '#b8442f', '#e0d6a8'];
+const SKINS = ['#f1c7a5', '#e0ac85', '#b97d57', '#8a5a3c', '#f5d3b8'];
+const HAIRS = ['#2a1d14', '#4a3222', '#16130f', '#9a6b3a', '#c9a45c', '#6b6b70'];
+const FOLK_RECOLOR = { Purple: HOODIES, LightBlue: PANTS, White: SHOES, Skin: SKINS, Hair: HAIRS };
+const LOD_ANIM = 70; // beyond this distance from the player, no animation
+const LOD_HIDE = 150;
+
 export class Townsfolk {
   constructor(scene, { count = 16, sMax = 150 } = {}) {
+    this.scene = scene;
     const k = 1.25;
     this.k = k;
     const geoBody = new BoxGeometry(0.46 * k, 0.74 * k, 0.3 * k);
@@ -344,8 +362,6 @@ export class Townsfolk {
       im.frustumCulled = false;
       scene.add(im);
     }
-    const coats = ['#c8553d', '#2f6f8f', '#e0b04a', '#5b8c5a', '#8a6bd6', '#d98aa0', '#4a5568', '#b07a4e', '#3f9fb0', '#e07a5f'];
-    const skins = ['#f1c7a5', '#e0ac85', '#b97d57', '#8a5a3c', '#f5d3b8'];
     let seed = 7;
     const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const tmp = new Color();
@@ -361,10 +377,17 @@ export class Townsfolk {
         side: r() < 0.5 ? -1 : 1,
         walk: r() * 6,
         shown: 0,
+        x: 0,
+        z: 0,
+        look: Math.floor(r() * 1000),
+        hitT: 0, // seconds left of the stagger
+        kx: 0, // knock-back offset (decays)
+        kz: 0,
+        actor: null,
       };
       this.people.push(p);
-      this.body.setColorAt(i, tmp.set(coats[i % coats.length]));
-      this.head.setColorAt(i, tmp.set(skins[Math.floor(r() * skins.length)]));
+      this.body.setColorAt(i, tmp.set(HOODIES[i % HOODIES.length]));
+      this.head.setColorAt(i, tmp.set(SKINS[Math.floor(r() * SKINS.length)]));
     }
     this.m = new Matrix4();
     this.m2 = new Matrix4();
@@ -375,9 +398,96 @@ export class Townsfolk {
     this.pos = new Vector3();
     this.tan = new Vector3();
     this.zero = new Matrix4().makeScale(0, 0, 0);
+    this.rigged = false;
   }
 
-  update(dt, time, paved) {
+  /** Load the rigged character and swap the boxes for clones of it. */
+  async load(url) {
+    const gltf = await new GLTFLoader().loadAsync(url);
+    const clips = {};
+    for (const c of gltf.animations) clips[c.name.split('|').pop()] = c;
+    const pick = (...n) => n.map((x) => clips[x]).find(Boolean);
+    const clipSet = { idle: pick('Idle_Neutral', 'Idle'), walk: pick('Walk'), hit: pick('HitRecieve', 'HitRecieve_2') };
+    const box = new Box3().setFromObject(gltf.scene, true);
+    const sc = FOLK_H / Math.max(0.01, box.max.y - box.min.y);
+    const matCache = new Map();
+    for (const p of this.people) {
+      const model = skeletonClone(gltf.scene);
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.castShadow = true;
+        const src = o.material;
+        const pal = FOLK_RECOLOR[src.name];
+        const idx = pal ? (p.look * 7 + src.name.length * 3) % pal.length : 0;
+        const key = src.name + ':' + (pal ? idx : '');
+        if (!matCache.has(key)) {
+          const m = src.clone();
+          if (pal) m.color.set(pal[idx]);
+          m.roughness = 0.8;
+          m.metalness = 0;
+          m.emissive?.set('#000000');
+          matCache.set(key, m);
+        }
+        o.material = matCache.get(key);
+      });
+      const inner = new Group();
+      model.scale.setScalar(sc);
+      model.position.y = -box.min.y * sc;
+      inner.add(model);
+      const group = new Group();
+      group.add(inner);
+      group.visible = false;
+      this.scene.add(group);
+      const mixer = new AnimationMixer(model);
+      const act = {};
+      for (const [n, c] of Object.entries(clipSet)) if (c) act[n] = mixer.clipAction(c);
+      act.idle?.play();
+      act.walk?.play();
+      act.walk?.setEffectiveWeight(1);
+      act.idle?.setEffectiveWeight(0);
+      if (act.walk) act.walk.time = Math.random() * act.walk.getClip().duration;
+      if (act.hit) act.hit.setLoop(LoopOnce, 1);
+      p.actor = { group, inner, mixer, act };
+    }
+    this.rigged = true;
+    for (const im of [this.body, this.head, this.legs]) im.visible = false;
+  }
+
+  /**
+   * Punch whoever is within `reach` of (x, z) in front of `facing`. Returns { x, y, z, i } of the
+   * person hit (the word pops out of there), or null.
+   */
+  hit(x, z, facing, reach = 2.6) {
+    const fx = Math.sin(facing);
+    const fz = Math.cos(facing);
+    let best = null;
+    let bd = reach;
+    this.people.forEach((p, i) => {
+      if (p.shown < 0.95 || p.hitT > 0.35) return;
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > bd || d > 0.01 && (dx * fx + dz * fz) / d < 0.2) return;
+      bd = d;
+      best = { p, i, dx, dz, d };
+    });
+    if (!best) return null;
+    const { p, i, dx, dz, d } = best;
+    p.hitT = 1.1;
+    const n = d > 0.01 ? 1 / d : 0;
+    p.kx = (d > 0.01 ? dx * n : fx) * 1.6;
+    p.kz = (d > 0.01 ? dz * n : fz) * 1.6;
+    const a = p.actor?.act.hit;
+    if (a) {
+      a.reset();
+      a.setEffectiveWeight(1);
+      a.fadeIn(0.05).play();
+    }
+    return { x: p.x, y: FOLK_H * 0.8, z: p.z, i };
+  }
+
+  update(dt, time, paved, player = null) {
     const { k, m, m2, q, e, v, sc, pos, tan } = this;
     for (let i = 0; i < this.people.length; i++) {
       const p = this.people[i];
@@ -385,28 +495,61 @@ export class Townsfolk {
       const want = paved > p.s0 + p.range + 2 ? 1 : 0;
       p.shown += Math.sign(want - p.shown) * Math.min(Math.abs(want - p.shown), dt * 1.5);
       if (p.shown <= 0.001) {
-        this.body.setMatrixAt(i, this.zero);
-        this.head.setMatrixAt(i, this.zero);
-        this.legs.setMatrixAt(i * 2, this.zero);
-        this.legs.setMatrixAt(i * 2 + 1, this.zero);
+        if (p.actor) p.actor.group.visible = false;
+        else {
+          this.body.setMatrixAt(i, this.zero);
+          this.head.setMatrixAt(i, this.zero);
+          this.legs.setMatrixAt(i * 2, this.zero);
+          this.legs.setMatrixAt(i * 2 + 1, this.zero);
+        }
         continue;
       }
-      const a = p.ph + (time * p.v) / p.range;
+      p.hitT = Math.max(0, p.hitT - dt);
+      const dec = Math.exp(-dt * 4);
+      p.kx *= dec;
+      p.kz *= dec;
+      const staggering = p.hitT > 0.55; // stands still while reeling, then walks on
+      if (!staggering) p.t = (p.t ?? 0) + dt;
+      const a = p.ph + ((p.t ?? 0) * p.v) / p.range;
       const s = p.s0 + p.range * Math.sin(a);
-      const vel = Math.cos(a) * p.v;
-      const dir = vel >= 0 ? 1 : -1;
+      const vel = staggering ? 0 : Math.cos(a) * p.v;
+      const dir = Math.cos(a) * p.v >= 0 ? 1 : -1;
       const speed = Math.abs(vel);
       p.walk += dt * (3 + speed * 5);
       road.pointAt(s, pos);
       road.tangentAt(s, tan);
       const lat = (ROAD_W / 2 + SIDEWALK * (0.3 + 0.4 * ((i * 0.37) % 1))) * p.side;
-      const x = pos.x + tan.z * lat;
-      const z = pos.z - tan.x * lat;
+      const x = pos.x + tan.z * lat + p.kx;
+      const z = pos.z - tan.x * lat + p.kz;
+      p.x = x;
+      p.z = z;
       const heading = Math.atan2(tan.x * dir, tan.z * dir);
+      const g = p.shown;
+      const A = p.actor;
+      if (A) {
+        const dist = player ? Math.hypot(player.x - x, player.z - z) : 0;
+        A.group.visible = dist < LOD_HIDE;
+        if (!A.group.visible) continue;
+        A.group.position.set(x, 0.04, z);
+        // turn to face away from the blow's origin while reeling? keep walking heading, smoothed
+        let dh = heading - A.group.rotation.y;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        A.group.rotation.y += dh * Math.min(1, dt * 8);
+        A.group.scale.setScalar(g);
+        const fall = p.hitT > 0 ? Math.sin(Math.min(1, p.hitT / 0.8) * Math.PI) * 0.35 : 0;
+        A.inner.rotation.x = -fall * (dir > 0 ? 1 : 1); // lean back while knocked
+        if (dist < LOD_ANIM) {
+          const w = Math.min(1, speed / 0.5);
+          A.act.walk?.setEffectiveWeight(w);
+          A.act.idle?.setEffectiveWeight(1 - w);
+          if (A.act.walk) A.act.walk.timeScale = Math.max(0.5, speed / 1.0);
+          A.mixer.update(dt);
+        }
+        continue;
+      }
       const stride = Math.min(1, speed / 0.8);
       const sw = Math.sin(p.walk) * 0.55 * stride;
       const bob = Math.abs(Math.cos(p.walk)) * 0.05 * stride;
-      const g = p.shown;
       q.setFromEuler(e.set(0, heading, 0));
       sc.set(g, g, g);
       const hip = 0.06 + 0.84 * k * g + bob;
@@ -422,8 +565,10 @@ export class Townsfolk {
         this.legs.setMatrixAt(i * 2 + j, m);
       }
     }
-    this.body.instanceMatrix.needsUpdate = true;
-    this.head.instanceMatrix.needsUpdate = true;
-    this.legs.instanceMatrix.needsUpdate = true;
+    if (!this.rigged) {
+      this.body.instanceMatrix.needsUpdate = true;
+      this.head.instanceMatrix.needsUpdate = true;
+      this.legs.instanceMatrix.needsUpdate = true;
+    }
   }
 }

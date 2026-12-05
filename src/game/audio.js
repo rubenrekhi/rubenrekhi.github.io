@@ -133,6 +133,13 @@ export function createAudio() {
       noiseHit({ freq: 900 * pitch, q: 0.7, peak: 0.05, dur: 0.16, a: 0.02, sweep: 2.2 });
       tone({ freq: 180 * pitch, to: 340 * pitch, type: 'triangle', peak: 0.045, dur: 0.1 });
     },
+    punch() {
+      noiseHit({ freq: 1800, q: 0.8, peak: 0.05, dur: 0.1, a: 0.01, sweep: 2.5 });
+    },
+    thump() {
+      tone({ freq: 160, to: 55, type: 'sine', peak: 0.2, dur: 0.14 });
+      noiseHit({ freq: 700, type: 'lowpass', peak: 0.12, dur: 0.1 });
+    },
     land(force = 1) {
       tone({ freq: 110, to: 45, type: 'sine', peak: Math.min(0.28, 0.08 + force * 0.05), dur: 0.16 });
       noiseHit({ freq: 600, type: 'lowpass', peak: Math.min(0.12, 0.03 + force * 0.025), dur: 0.12 });
