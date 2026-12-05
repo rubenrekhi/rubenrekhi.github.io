@@ -24,6 +24,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { U, applyGroundTextures } from './materials.js';
 import { Environment, seasonAt } from './environment.js';
 import { PrimSystem } from './prims.js';
+import { buildSigns } from './signs.js';
 import { MODELS } from './models/index.js';
 import { P as PAL } from './models/palette.js';
 import { PLACES, FOOT, road, buildTimeMap, S_NOW, HW, HD, STREETS } from './layout.js';
@@ -137,10 +138,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     local.set(o.id, bx);
   }
 
+  const signs = buildSigns(city, prims, local);
+
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
   const folk = new Townsfolk(scene, { count: small ? 14 : 24, sMax: S_NOW });
+  folk.load(`${import.meta.env.BASE_URL}models/ruben.glb`).catch((err) => console.warn('Townsfolk model failed; keeping boxes', err));
   const vehicles = new Vehicles(scene, { parking: cityInfo.parking, streets: STREETS, heightAt, colliders, small });
   const post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
   /** Per-frame hooks for the game layer: fn(dt, time) runs before the camera update. */
@@ -701,9 +705,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
     if (prims.update(dt)) shadowCountdown = Math.max(shadowCountdown, 1);
     prims.spin(dt);
+    signs.update(U.uNight.value);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
-    folk.update(dt, time, s);
+    folk.update(dt, time, s, playerPos);
     const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
     for (const fn of tickHooks) fn(dt, time, vEvents);
     clouds.update(dt);

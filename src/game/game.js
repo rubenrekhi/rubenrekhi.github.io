@@ -7,11 +7,12 @@ import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
-import { NOW } from '../content.js';
+import { NOW, skills } from '../content.js';
 import { createHud } from './hud.js';
 import { Beacon, Collectibles, Fireworks } from './fx.js';
 import { createAudio } from './audio.js';
 import { loadHero } from './hero.js';
+import { SkillWords } from './words.js';
 import { SurgeFx } from './surge.js';
 
 const STORY = ['waterloo', 'jenna', 'shopify', 'sevino', 'studio', 'prime', 'studio3d', 'stripe', 'robinhood'];
@@ -702,6 +703,35 @@ export function createGame(world, opts) {
     }
   }
 
+  // ---------- punching ----------
+  const words = new SkillWords(scene, skills);
+  let punchCd = 0;
+  let punchHit = 0; // seconds until the fist lands
+  function punch() {
+    if (P.mode !== 'foot' || punchCd > 0) return;
+    punchCd = 0.45;
+    punchHit = 0.12;
+    sfx.punch();
+    if (hero) hero.punch();
+    else ruben.wave = 0.6;
+  }
+  function punchTick(dt) {
+    punchCd = Math.max(0, punchCd - dt);
+    words.update(dt);
+    if (punchHit > 0 && (punchHit -= dt) <= 0) {
+      const h = world.folk.hit(P.x, P.z, P.facing);
+      if (h) {
+        sfx.thump();
+        cam.shake = Math.max(cam.shake, 0.3);
+        const dx = h.x - P.x;
+        const dz = h.z - P.z;
+        const d = Math.hypot(dx, dz) || 1;
+        words.pop(h.x, h.y, h.z, dx / d, dz / d, P.y);
+        sparks.puff?.(h.x, h.y, h.z);
+      }
+    }
+  }
+
   function horn() {
     const nearPond = Math.hypot(P.x - POND.x, P.z - POND.z) < POND.r + 14;
     if (P.mode === 'car') {
@@ -721,6 +751,7 @@ export function createGame(world, opts) {
     if (name === 'use') use();
     else if (name === 'jump') jumpQueued = BUFFER;
     else if (name === 'horn') horn();
+    else if (name === 'punch') punch();
   }
 
   // ---------- missions ----------
@@ -938,6 +969,7 @@ export function createGame(world, opts) {
   // ---------- frame ----------
   const mapState = { player: { x: 0, z: 0, heading: 0, view: 0 }, target: null, cars: [], missions: mapMissions, eggs: [] };
   function tick(dt, time, events) {
+    punchTick(dt);
     clock = time;
     fireworks.update(dt);
     sparks.update(dt);
@@ -1058,6 +1090,9 @@ export function createGame(world, opts) {
       e.preventDefault();
       keys.add(c);
       if (P.mode === 'foot') jumpQueued = BUFFER;
+    } else if (c === 'KeyJ' || c === 'KeyX') {
+      e.preventDefault();
+      punch();
     } else if (c === 'KeyE' || c === 'KeyF') {
       e.preventDefault();
       use();

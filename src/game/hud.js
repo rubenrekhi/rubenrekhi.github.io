@@ -66,6 +66,7 @@ const I = {
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   heading: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 6.8l3.6 9.4-3.6-2-3.6 2z" fill="currentColor"/>'),
   use: svg('<path d="M9 11.5V5.8a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.2a1.6 1.6 0 0 1 3.2 0v1.3"/><path d="M15.4 11a1.6 1.6 0 0 1 3.2 0v3.5a6.5 6.5 0 0 1-6.5 6.5h-.6a6.2 6.2 0 0 1-5.1-2.7l-2.4-3.6a1.6 1.6 0 0 1 2.6-1.9L9 14.5"/>'),
+  punch: svg('<path d="M8 11V8.5a1.6 1.6 0 0 1 3.2 0V10M11.2 9.4a1.6 1.6 0 0 1 3.2 0V10.5M14.4 10.4a1.6 1.6 0 0 1 3 .3V15a5 5 0 0 1-5 5h-1.2A5 5 0 0 1 7 16v-3.6a1.6 1.6 0 0 1 1-1.4"/>'),
   jump: svg('<path d="M12 17V5M6.5 10.5L12 5l5.5 5.5"/><path d="M6 20.5h12"/>'),
   brake: svg('<circle cx="12" cy="12" r="8.5"/><path d="M5.2 6.5a9 9 0 0 0 0 11M18.8 6.5a9 9 0 0 1 0 11" opacity=".5"/><path d="M12 7.8v5.2M12 16.2v.1"/>'),
   run: svg('<path d="M6.5 13.5L12 8l5.5 5.5M6.5 19L12 13.5l5.5 5.5"/>'),
@@ -81,6 +82,7 @@ const FOOT_KEYS = [
   [['Shift'], 'Surge'],
   [['Space'], 'Jump'],
   [['E'], 'Use · get in a car'],
+  [['J'], 'Punch'],
   [['H'], 'Horn'],
   [['M'], 'Missions'],
   [['V'], 'Sound on / off'],
@@ -151,6 +153,7 @@ const TEMPLATE = `
         <span class="hud-foot">${I.jump}</span><span class="hud-car">${I.brake}</span>
         <span class="hud-foot">Jump</span><span class="hud-car">Brake</span>
       </button>
+      <button type="button" class="hud-tb" data-act="punch" aria-label="Punch">${I.punch}<span class="hud-foot">Punch</span></button>
       <button type="button" class="hud-tb" data-act="use" aria-label="Use">
         <span class="hud-foot">${I.use}</span><span class="hud-car">${I.exit}</span>
         <span class="hud-foot">Use</span><span class="hud-car">Get out</span>
