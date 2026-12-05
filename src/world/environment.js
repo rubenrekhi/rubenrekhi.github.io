@@ -70,7 +70,6 @@ export const TOD = {
     night: 0,
     stars: 0,
     glass: '#3c4a5a',
-    ghost: '#2f7fe0',
     shadowI: 1,
     hdri: 0,
   },
@@ -96,7 +95,6 @@ export const TOD = {
     night: 0.6,
     stars: 0,
     glass: '#343a4e',
-    ghost: '#62b6ff',
     shadowI: 0.95,
     hdri: 1,
   },
@@ -120,7 +118,6 @@ export const TOD = {
     night: 1,
     stars: 1,
     glass: '#141a28',
-    ghost: '#6cc4ff',
     shadowI: 0.85,
     hdri: 0,
   },
@@ -132,7 +129,7 @@ export const TOD = {
 // to the procedural sky. The visible sky stays procedural.
 export const HDRI_URL = `${import.meta.env.BASE_URL}assets/env/syferfontein_18d_clear_puresky_1k.hdr`;
 
-const COLOR_KEYS = ['glow', 'sun', 'disc', 'hemiSky', 'hemiGround', 'glass', 'ghost'];
+const COLOR_KEYS = ['glow', 'sun', 'disc', 'hemiSky', 'hemiGround', 'glass'];
 const NUM_KEYS = ['skyI', 'glowI', 'sunI', 'discI', 'discSize', 'hemiI', 'envI', 'exposure', 'clouds', 'night', 'stars', 'shadowI', 'hdri'];
 
 export function todFromClock(date = new Date()) {
@@ -716,7 +713,6 @@ export class Environment {
     this.renderer.toneMappingExposure = c.exposure;
     U.uNight.value = c.night;
     U.uGlass.value.copy(c.glass);
-    U.uGhost.value.copy(c.ghost);
     U.uSunDir.value.copy(c.dir);
     U.uSunColor.value.copy(c.sun).multiplyScalar(c.sunI / 3);
     U.uSkyTop.value.copy(c.sky[1]).lerp(c.sky[0], 0.35).multiplyScalar(c.skyI);

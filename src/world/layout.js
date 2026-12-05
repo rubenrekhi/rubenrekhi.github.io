@@ -1,6 +1,5 @@
-// Where everything goes. The timeline road IS the timeline: it starts at Waterloo, runs past each
-// landmark in date order, passes "now", becomes a gravel construction track through the planned
-// 2027 sites, and ends at the graduation gate back beside the campus.
+// Where everything goes. The main road starts at Waterloo, runs past each landmark in date order
+// and ends at the graduation gate back beside the campus.
 //
 // Around it sits a whole city: a ring boulevard near the island edge, connector streets between
 // the ring and the timeline road, and districts of procedural buildings (see city.js).
@@ -11,10 +10,9 @@
 //   RING              the ring boulevard path (closed loop)
 //   STREETS           [{ id, path, width, kind: 'timeline' | 'ring' | 'street', closed }]
 //   nearestStreet(x, z) -> { street, s, dist }
-//   PLACES, FOOT, S_NOW, S_FUTURE, buildTimeMap, rng
+//   PLACES, FOOT, rng
 //   CREEK, CREEK2, POND, CREEK_W
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { NOW, T0, T1 } from '../content.js';
 
 /** Core scale: the original 100 × 74 maquette's road, creek and pond are spread out by this much. */
 export const K = 1.6;
@@ -277,45 +275,6 @@ export function placements() {
 }
 
 export const PLACES = placements();
-export const S_NOW = 150 * K;
-export const S_FUTURE = S_NOW + 3; // gravel starts here
-
-/**
- * Time ↔ road mapping. Each landmark pins its date to its spot on the road, so the walker
- * (and camera) reach a building at the moment it was built. Busy years get more road.
- */
-export function buildTimeMap(items) {
-  const pairs = [[T0, 0]];
-  const sorted = items
-    .filter((i) => PLACES[i.id] && i.id !== 'waterloo' && i.id !== 'contact' && i.id !== 'graduation' && !i.future)
-    .map((i) => [i.appear, PLACES[i.id].s])
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  for (const [t, s] of sorted) {
-    const [lt, ls] = pairs[pairs.length - 1];
-    if (t > lt + 1e-4 && s > ls + 0.5) pairs.push([t, s]);
-    else if (t > lt + 1e-4) pairs.push([t, ls + 0.5]);
-  }
-  pairs.push([NOW, S_NOW]);
-  pairs.push([2027.0, S_FUTURE + 8 * K]);
-  pairs.push([2027.6, road.length - 12 * K]);
-  pairs.push([T1 - 0.05, road.length - 2]);
-  pairs.push([T1, road.length - 2]);
-  // enforce monotonic
-  for (let i = 1; i < pairs.length; i++) {
-    if (pairs[i][1] < pairs[i - 1][1]) pairs[i][1] = pairs[i - 1][1];
-  }
-  const tToS = (t) => {
-    if (t <= pairs[0][0]) return pairs[0][1];
-    for (let i = 1; i < pairs.length; i++) {
-      const [t1, s1] = pairs[i];
-      const [t0, s0] = pairs[i - 1];
-      if (t <= t1) return s0 + ((s1 - s0) * (t - t0)) / (t1 - t0 || 1);
-    }
-    return pairs[pairs.length - 1][1];
-  };
-  return { pairs, tToS };
-}
-
 // Simple deterministic RNG for scatter.
 export function rng(seed = 1) {
   let s = seed >>> 0 || 1;

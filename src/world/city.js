@@ -18,7 +18,7 @@
 import { Matrix4, Quaternion, Euler, Vector3 } from 'three';
 import { P } from './models/palette.js';
 import { placeMatrix, placeModel, placeTree, buildCityAssets, WORLD } from './city-assets.js';
-import { STREETS, SIDEWALK, PLACES, rng, road, HW, HD, S_NOW, POND, nearestStreet } from './layout.js';
+import { STREETS, SIDEWALK, PLACES, rng, road, HW, HD, POND, nearestStreet } from './layout.js';
 import { PARK_PATHS, PARK_PLAZAS, PARK_BRIDGES, WATER_Y, bayParking, kerbBump } from './terrain.js';
 import { colliders } from './colliders.js';
 import { occ, OCC, streetFurnitureDefs, insideLoop, insideRing, broadleaf, bush, bench, globeLamp, bin, bollard, ensureCityMaterials } from './decor.js';

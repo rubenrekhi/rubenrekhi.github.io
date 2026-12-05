@@ -2,15 +2,14 @@
 // the landmarks so they share the instanced draw calls.
 //
 //   treesDef()              trees over the whole island (park groves, garden and street trees)
-//   roadFurniture(timeMap)  timeline-road lamps, benches, bridges, year markers; each appears when
-//                           the road is paved past it
+//   roadFurniture()         timeline-road lamps, benches, bins, hydrants, street trees and bridges
 //   streetFurnitureDefs()   static lamps, street trees, bus shelters, stop signs and bridges on
 //                           the ring and connector streets (city.js adds them)
 //   occ / OCC               the shared occupancy grid: what is where on the island, so lots,
 //                           furniture and trees never overlap streets, water, landmarks or each other
 import { P } from './models/palette.js';
 import { placeTree, placeLamp, placeModel, WORLD } from './city-assets.js';
-import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND, S_NOW, S_FUTURE } from './layout.js';
+import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND } from './layout.js';
 import { heightAt, waterDist, JUNCTIONS, mouthHalf, PARK_PATHS, PARK_PLAZAS, CURB_H, PARKING_BAYS, kerbBump, BAY_TAPER } from './terrain.js';
 import { colliders } from './colliders.js';
 import { materials, makeStd } from './materials.js';
@@ -637,15 +636,15 @@ function bridgeColliders(st, s0, s1) {
   }
 }
 
-/** Lamps, benches, bins, hydrants, street trees, bridges and year markers along the timeline road; each appears when paved past. */
-export function roadFurniture(timeMap) {
+/** Lamps, benches, bins, hydrants, street trees, bridges along the timeline road.*/
+export function roadFurniture() {
   ensureCityMaterials();
   const defs = [];
   const tl = STREETS.find((s) => s.kind === 'timeline');
   const half = ROAD_W / 2;
   wetSpans(tl).forEach(([s0, s1], i) => {
-    defs.push({ id: `bridge-${i}`, s: s0, build: (b) => bridge(b, tl, s0, s1) });
-    if (s0 < S_NOW) bridgeColliders(tl, s0, s1);
+    defs.push({ id: `bridge-${i}`, build: (b) => bridge(b, tl, s0, s1) });
+    bridgeColliders(tl, s0, s1);
   });
   const dry = (a) => heightAt(a.x, a.z) > -0.1 && waterDist(a.x, a.z) > 1.5;
   const free = (s) => !nearJunction(tl, s, 3) && !PATH_CROSSINGS.some((c) => Math.abs(c - s) < 3);
@@ -665,38 +664,37 @@ export function roadFurniture(timeMap) {
     occ.markCircle(a.x, a.z, 0.5, OCC.FURN);
     const id = `lamp-${n++}`;
     const ry = Math.atan2(a.tz * k, -a.tx * k); // bench faces the road
-    const y = s < S_FUTURE ? CURB_H : 0;
-    const paved = true; // the city is a fixed open world: the whole road is built, so it's all solid
+    const y = CURB_H;
     const items = [];
     // a bench on the back edge of the sidewalk, facing the road, with a bin beside it
-    if (n % 3 === 0 && s < S_FUTURE) {
+    if (n % 3 === 0) {
       const sb = s + 2.2;
       const bp = along(road, sb, k * (half + kerbBump(tl, k, sb) + SIDEWALK - 0.4));
       if (!occ.testCircle(bp.x, bp.z, 0.9, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
         occ.markCircle(bp.x, bp.z, 0.9, OCC.FURN);
         items.push(() => placeModel('bench', bp.x, y, bp.z, ry, WORLD * 0.85));
-        if (paved) colliders.addBox(bp.x, bp.z, 1.75, 0.6, ry, { h: 0.8, kind: 'bench' });
+        colliders.addBox(bp.x, bp.z, 1.75, 0.6, ry, { h: 0.8, kind: 'bench' });
         const sn = s + 3.6;
         const bn = along(road, sn, k * (half + kerbBump(tl, k, sn) + SIDEWALK - 0.4));
         if (!occ.testCircle(bn.x, bn.z, 0.35, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
           occ.markCircle(bn.x, bn.z, 0.35, OCC.FURN);
           items.push(() => placeModel('bin', bn.x, y, bn.z, ry, WORLD));
-          if (paved) colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'post' });
+          colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'post' });
         }
       }
     }
     // a hydrant at the kerb now and then
-    if (n % 4 === 1 && s < S_FUTURE) {
+    if (n % 4 === 1) {
       const sh = s - 3.5;
       const hp = along(road, sh, k * (half + kerbBump(tl, k, sh) + 0.4));
       if (free(sh) && dry(hp) && !occ.testCircle(hp.x, hp.z, 0.4, OCC.LANDMARK | OCC.FURN)) {
         occ.markCircle(hp.x, hp.z, 0.4, OCC.FURN);
         items.push(() => placeModel('hydrant', hp.x, y, hp.z, ry, WORLD));
-        if (paved) colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
+        colliders.addCircle(hp.x, hp.z, 0.2, { h: 0.8, kind: 'post' });
       }
     }
     // a street tree in a pit half-way to the next lamp on this side
-    if (s < S_FUTURE - 7) {
+    {
       const st2 = s + 6.5;
       const tb = kerbBump(tl, k, st2);
       const tp = along(road, st2, k * (half + tb + 0.62));
@@ -704,17 +702,15 @@ export function roadFurniture(timeMap) {
         occ.markCircle(tp.x, tp.z, 0.7, OCC.FURN);
         const tn = n;
         items.push((g) => pitTree(g, tp.x, tp.z, tn, r, 0, y));
-        if (paved) colliders.addCircle(tp.x, tp.z, 0.22, { h: 4, kind: 'tree' });
+        colliders.addCircle(tp.x, tp.z, 0.22, { h: 4, kind: 'tree' });
       }
     }
-    if (paved) colliders.addCircle(a.x, a.z, 0.2, { h: 4.3, kind: 'lamp' });
+    colliders.addCircle(a.x, a.z, 0.2, { h: 4.3, kind: 'lamp' });
     defs.push({
       id,
-      s,
       build(b) {
         b.group({ at: [0, y, 0] }, (g) => {
-          if (s < S_FUTURE) placeLamp(a.x, a.z, ry, y);
-          else globeLamp(g, a.x, a.z);
+          placeLamp(a.x, a.z, ry, y);
           for (const it of items) it(g);
         });
       },

@@ -41,14 +41,6 @@ export function renderTopbar() {
 </header>`;
 }
 
-function row(id, title, sub, meta, extra = '') {
-  return `<li><button class="row" type="button" data-select="${id}">
-    <span class="row-t">${esc(title)}</span>
-    <span class="row-meta">${esc(meta)}</span>
-    <span class="row-s">${esc(sub)}</span>${extra}
-  </button></li>`;
-}
-
 /** Rows for blog posts (index and the Blog landmark). */
 export function renderPostRows(list = writing) {
   return list
@@ -60,29 +52,14 @@ export function renderPostRows(list = writing) {
     .join('');
 }
 
-export function renderIndex() {
-  const work = experience
-    .map((e) => row(e.id, e.org, e.role, e.fuzzy ? '2027' : `${fmtMonth(e.start).replace(' 20', ' ’')} – ${e.end ? fmtMonth(e.end).replace(' 20', ' ’') : 'now'}`))
-    .join('');
-  const proj = projects.map((p) => row(p.id, p.name, p.tagline, p.date.slice(0, 4))).join('');
-  const posts = renderPostRows();
-  return `<div class="pane pane-index" data-pane="index">
-    <section aria-labelledby="h-exp"><h2 id="h-exp" class="sec">Experience</h2><ul class="rows">${work}</ul></section>
-    <section aria-labelledby="h-proj"><h2 id="h-proj" class="sec">Projects</h2><ul class="rows">${proj}</ul></section>
-    <section aria-labelledby="h-wri"><h2 id="h-wri" class="sec">Writing <a class="sec-link" href="/blog/">All posts${''}</a></h2><ul class="rows" id="post-rows">${posts}</ul></section>
-    <section aria-labelledby="h-edu"><h2 id="h-edu" class="sec">Education</h2><ul class="rows">${row(education.id, education.org, education.role, 'Dec ’27')}</ul></section>
-    <section aria-labelledby="h-con"><h2 id="h-con" class="sec">Contact</h2>${renderLinks('links links-col')}</section>
-  </div>`;
-}
-
+/** The story card shown while playing: the detail of the mission just reached. */
 export function renderPanel() {
-  return `<aside id="panel" class="card" aria-label="Index and details">
+  return `<aside id="panel" class="card" aria-label="Story">
   <div class="panel-head">
-    <button class="back" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Index</button>
-    <span class="panel-title">Index</span>
-    <button class="close" type="button" aria-label="Close panel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <span class="panel-title">Story</span>
+    <button class="close" type="button" aria-label="Close story"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
   </div>
-  <div class="panel-body">${renderIndex()}<div class="pane pane-detail" data-pane="detail" hidden></div></div>
+  <div class="panel-body"><div class="pane pane-detail" data-pane="detail" hidden></div></div>
 </aside>`;
 }
 

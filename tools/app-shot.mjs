@@ -1,6 +1,6 @@
 // Screenshot the full app. Usage:
 //   node tools/app-shot.mjs out.png [--url http://127.0.0.1:5173/] [--size 1440x900] [--wait 2000]
-//     [--mobile] [--skip] [--eval "js"] [--dpr 1] [--frames out-dir --every 1000 --count 10]
+//     [--mobile] [--eval "js"] [--dpr 1] [--frames out-dir --every 1000 --count 10]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -26,7 +26,6 @@ page.on('console', (m) => {
   if (m.type() === 'error' || m.type() === 'warning') logs.push(`[${m.type()}] ${m.text()}`);
 });
 page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}\n${e.stack}`));
-if (flag('skip')) await page.addInitScript(() => sessionStorage.setItem('rr-intro', '1'));
 const tod = opt('tod');
 if (tod) await page.addInitScript((tod) => (window.__tod = tod), tod);
 const t0 = Date.now();

@@ -3,7 +3,7 @@
 // (addTick, setCameraOverride, setPlayerPos) and the shared colliders.
 import { Vector3 } from 'three';
 import { TREE_FADE } from '../world/city-assets.js';
-import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, S_NOW, road, nearestStreet, rng } from '../world/layout.js';
+import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, road, nearestStreet, rng } from '../world/layout.js';
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
@@ -330,10 +330,12 @@ export function createGame(world, opts) {
     ruben.facing = facing;
   }
 
+  const SPAWN_S = 238; // where on the main road a fresh game starts
+
   function spawnNear(m) {
     if (!m) {
-      const rp = road.pointAt(S_NOW - 2);
-      const rt = road.tangentAt(S_NOW - 2);
+      const rp = road.pointAt(SPAWN_S);
+      const rt = road.tangentAt(SPAWN_S);
       const side = ROAD_W / 2 + SIDEWALK * 0.5;
       return { x: rp.x + rt.z * side, z: rp.z - rt.x * side, facing: Math.atan2(rt.x, rt.z) };
     }
@@ -1095,7 +1097,10 @@ export function createGame(world, opts) {
     camera.near = 0.15;
     camera.updateProjectionMatrix();
     if (mission && mById.has(mission)) state.active = mission;
-    ruben.setManual(true);
+    ruben.body.rotation.set(0, 0, 0);
+    ruben.wave = 0;
+    ruben.armR.rotation.z = 0;
+    ruben.group.visible = true;
     // spawn a short run from the next mission, on its street's sidewalk, looking at it, so the
     // first arrival comes within seconds
     const sp0 = spawnNear(mById.get(state.active));
@@ -1170,7 +1175,7 @@ export function createGame(world, opts) {
     camera.updateProjectionMatrix();
     world.setCameraOverride(null);
     TREE_FADE.on.value = 0;
-    ruben.setManual(false);
+    ruben.group.visible = false;
     if (reading) opts.onCloseRead?.();
     reading = null;
     opts.onStop?.();

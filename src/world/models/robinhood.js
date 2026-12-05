@@ -3,7 +3,7 @@
 // concrete lift core has just started to climb out of its formwork, a yard of stacked beams,
 // pallets and pipes, a cement mixer, and a luffing-jib tower crane in the back corner whose steep
 // jib slowly slews the other way round. The tower itself (slender, gently twisting, its crown
-// flaring into a fan of feather-like blades) is still a blueprint.
+// flaring into a fan of feather-like blades) stands in the middle of it.
 import { P } from './palette.js';
 
 export const meta = { footprint: [12, 12], height: 16, title: 'Robinhood (2027)' };
@@ -165,17 +165,17 @@ export function build(b) {
     r.box([tip[0], HY - 0.16, 0], [0.22, 0.16, 1.2], LIME);
   });
 
-  // ---- planned: the slender twisting tower with a feather crown ---------------------------------
-  b.plan((b) => {
+  // ---- the slender twisting tower with a feather crown ---------------------------------
+  {
     // glass lobby podium (one tall 3 m storey)
-    b.box([TX, SL, TZ + 0.2], [5.4, 3.0, 5.2], P.white);
+    b.box([TX, SL, TZ + 0.2], [5.4, 3.0, 5.2], P.glassTeal, { mat: 'shiny' });
     b.box([TX, SL + 3.0, TZ + 0.2], [5.6, 0.14, 5.4], P.white);
     const W = 3.0, FLOOR = 3.0, N = 3; // 3 m storeys, like the city around it
     const Y0 = SL + 3.14;
     const TW = 0.16; // twist per floor (rad)
     for (let i = 0; i < N; i++) {
       const y0 = Y0 + i * FLOOR;
-      b.box([TX, y0, TZ], [W, FLOOR, W], P.white, { rot: [0, i * TW, 0] });
+      b.box([TX, y0, TZ], [W, FLOOR, W], P.glassTeal, { mat: 'shiny', rot: [0, i * TW, 0] });
       b.box([TX, y0 + FLOOR - 0.12, TZ], [W + 0.24, 0.12, W + 0.24], P.white, { rot: [0, i * TW, 0] });
       b.group({ at: [TX, y0, TZ], ry: i * TW }, (g) => {
         for (const s of [-1, 1]) {
@@ -197,9 +197,9 @@ export function build(b) {
         [0.72, -0.8, 1.6, 0.6],
       ];
       blades.forEach(([x, t, l, w], k) => {
-        g.box([x - Math.sin(t) * l / 2, Math.cos(t) * l / 2, (k - 2) * 0.18], [w, l, 0.14], P.white, { rot: [0, 0, t], center: true });
+        g.box([x - Math.sin(t) * l / 2, Math.cos(t) * l / 2, (k - 2) * 0.18], [w, l, 0.14], '#b5e000', { rot: [0, 0, t], center: true });
       });
       g.box([0, 0, 0], [W + 0.24, 0.22, W + 0.24], P.white); // roof slab
     });
-  });
+  }
 }

@@ -1,4 +1,4 @@
-// Things that move: Ruben (the timeline's playhead, walking the road), the Waterloo geese in
+// Things that move: Ruben (the procedural stand-in the game poses until his model loads), the Waterloo geese in
 // the pond, and clouds drifting over the island.
 import {
   Group,
@@ -10,7 +10,6 @@ import {
   CylinderGeometry,
   ConeGeometry,
   CircleGeometry,
-  OctahedronGeometry,
   IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
@@ -35,9 +34,8 @@ function part(geo, material, x, y, z) {
 export class Ruben {
   constructor(scene) {
     const g = (this.group = new Group());
-    const scale = 1.5;
     const body = (this.body = new Group());
-    body.scale.setScalar(scale);
+    body.scale.setScalar(0.82); // life-size
     g.add(body);
 
     const jeans = mat('#2e3546');
@@ -87,81 +85,24 @@ export class Ruben {
     );
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.09;
+    blob.scale.setScalar(0.55);
     g.add(blob);
     this.blob = blob;
 
-    // floating "you are here" marker
-    const marker = (this.marker = new Mesh(new OctahedronGeometry(0.42, 0), new MeshBasicMaterial({ color: '#4f86ff' })));
-    marker.scale.set(1, 1.5, 1);
-    marker.position.y = 4.6;
-    g.add(marker);
-
+    g.visible = false; // the game shows him when it starts
     g.traverse((o) => {
-      if (o.isMesh && o !== blob && o !== marker) o.castShadow = false;
+      if (o.isMesh && o !== blob) o.castShadow = false;
     });
     scene.add(g);
 
-    this.s = 0;
-    this.v = 0;
     this.phase = 0;
     this.facing = 0;
-    this.manual = false; // the game drives him (pose) instead of the timeline (update)
     this.wave = 0;
     this.pos = new Vector3();
     this.tan = new Vector3();
   }
 
-  /** Move toward road position sTarget; returns current s. */
-  update(dt, sTarget, time, winter) {
-    // critically damped follow so big jumps become a brisk walk/run
-    const k = 9;
-    const a = k * k * (sTarget - this.s) - 2 * k * this.v;
-    this.v += a * dt;
-    this.s += this.v * dt;
-    if (Math.abs(sTarget - this.s) < 0.002 && Math.abs(this.v) < 0.01) {
-      this.s = sTarget;
-      this.v = 0;
-    }
-    road.pointAt(this.s, this.pos);
-    road.tangentAt(this.s, this.tan);
-    const speed = Math.abs(this.v);
-    const dir = this.v >= 0 ? 1 : -1;
-    const want = Math.atan2(this.tan.x * dir, this.tan.z * dir);
-    let d = want - this.facing;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    if (speed > 0.05) this.facing += d * Math.min(1, dt * 10);
-    // walk on the right-hand sidewalk, like a pedestrian
-    const side = (ROAD_W / 2 + SIDEWALK * 0.5) * dir;
-    this.group.position.set(this.pos.x + this.tan.z * side, 0.05, this.pos.z - this.tan.x * side);
-    this.group.rotation.y = this.facing;
-
-    const stride = Math.min(1, speed / 4);
-    this.phase += dt * (4 + Math.min(10, speed * 0.9));
-    const sw = Math.sin(this.phase) * 0.7 * stride;
-    this.legL.rotation.x = sw;
-    this.legR.rotation.x = -sw;
-    this.armL.rotation.x = -sw * 0.9;
-    this.armR.rotation.x = sw * 0.9;
-    this.body.position.y = Math.abs(Math.cos(this.phase)) * 0.08 * stride;
-    this.marker.position.y = 4.7 + Math.sin(time * 2.2) * 0.18;
-    this.marker.rotation.y = time * 1.4;
-    this.beanie.visible = this.scarf.visible = winter;
-    return this.s;
-  }
-
-  /** Hand Ruben to the game (true) or back to the timeline road (false). Game scale is life-size. */
-  setManual(on) {
-    this.manual = on;
-    this.marker.visible = !on;
-    this.body.scale.setScalar(on ? 0.82 : 1.5);
-    this.body.rotation.set(0, 0, 0);
-    this.blob.scale.setScalar(on ? 0.55 : 1);
-    this.group.visible = true;
-    this.wave = 0;
-    this.armR.rotation.z = 0;
-  }
-
-  /** Manual control: put Ruben at (x, y, z) facing `facing`, animated for `speed` m/s. */
+  /** Put Ruben at (x, y, z) facing `facing`, animated for `speed` m/s. */
   pose(dt, x, y, z, facing, speed, time, { air = false, winter = false, wade = false, ground = y, squash = 0, lean = 0, tilt = 0, flip = 0 } = {}) {
     this.group.position.set(x, y + 0.05, z);
     // squash on landing, stretch while rising; lean into turns and forward with speed

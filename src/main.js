@@ -28,10 +28,8 @@ const el = {
   labels: $('#labels'),
   topbar: $('#topbar'),
   panel: $('#panel'),
-  back: $('.back'),
   close: $('.close'),
   body: $('.panel-body'),
-  index: $('.pane-index'),
   detail: $('.pane-detail'),
   playGame: $('#play-game'),
 };
@@ -71,25 +69,18 @@ function boot() {
   let gameLoading = null;
 
   const isMobile = () => mobileMQ.matches;
-  const known = (id) => !!id && (byId.has(id) || !!findItem(id));
   if (!matchMedia('(min-resolution: 1.5dppx)').matches && navigator.hardwareConcurrency <= 4) root.classList.add('lowfx');
 
 
-  // ---------- selection + panel ----------
-  function markSelected(id) {
-    for (const n of $$('[data-select].sel')) n.classList.remove('sel');
-    if (id) for (const n of $$(`[data-select="${id}"]`)) n.classList.add('sel');
-  }
-
-  /** The index sheet on phones and tablets. focus: move keyboard focus into it. */
-  function openSheet(open, { focus = false } = {}) {
+  // ---------- story panel (shown while playing, when a mission is reached) ----------
+  /** The story sheet on phones and tablets. */
+  function openSheet(open) {
     const m = isMobile();
     const was = el.panel.classList.contains('open');
     if (open && !was) sheetOpener = document.activeElement;
     el.panel.classList.toggle('open', open);
     el.app.classList.toggle('sheet-open', open);
     el.topbar.inert = m && open; // slid away under the open sheet
-    if (m && open && focus) (el.back.hidden ? el.close : el.back).focus({ preventScroll: true });
     if (m && !open && was && el.panel.contains(document.activeElement)) {
       if (sheetOpener && sheetOpener.isConnected && sheetOpener !== document.body && !el.panel.contains(sheetOpener)) sheetOpener.focus({ preventScroll: true });
     }
@@ -97,91 +88,34 @@ function boot() {
     updateInsets();
   }
 
-  function select(id, { from = 'ui', fly = true, history = true } = {}) {
-    const inGame = !!game?.active;
-    if (inGame) {
-      // while playing, the panel only shows the story being read; the camera stays with the player
-      fly = false;
-      history = false;
-    }
-    const it = id ? byId.get(id) || findItem(id) : null;
-    if (!it) id = null;
+  /** Show the story of landmark `id`, or close the panel with null. */
+  function select(id) {
+    if (id && !(byId.get(id) || findItem(id))) id = null;
     if (id === selected && id) {
-      if (fly) world?.focus(id);
       if (isMobile()) openSheet(true);
       return;
     }
     selected = id;
-    markSelected(id);
     if (!id) {
       el.detail.hidden = true;
       el.detail.innerHTML = '';
-      el.index.hidden = false;
-      el.back.hidden = true;
       world?.select(null);
-      if (history) setHash('');
-      if (inGame) {
-        el.app.classList.remove('reading');
-        openSheet(false);
-        game.readClosed();
-        requestAnimationFrame(updateInsets);
-      } else if (isMobile() && from !== 'ui-index') openSheet(false);
+      el.app.classList.remove('reading');
+      openSheet(false);
+      game?.readClosed();
+      requestAnimationFrame(updateInsets);
       return;
     }
     el.detail.innerHTML = renderDetail(id);
     el.detail.hidden = false;
-    el.index.hidden = true;
-    el.back.hidden = false;
     el.body.scrollTop = 0;
     if (isMobile()) openSheet(true);
-    if (history) setHash(id);
-    if (world && byId.has(id)) world.select(id, { fly });
-    else world?.select(null);
-    // the row that was activated is now hidden (or, on phones, covered by the sheet): focus the title
-    if (from === 'panel') el.detail.querySelector('.d-title')?.focus({ preventScroll: true });
-    else if (from !== 'ui') el.back.focus({ preventScroll: true });
+    world?.select(byId.has(id) ? id : null);
+    el.detail.querySelector('.d-title')?.focus({ preventScroll: true });
   }
 
-
-  function setHash(id) {
-    const url = id ? `#${id}` : location.pathname + location.search;
-    if ((location.hash || '') === (id ? `#${id}` : '')) return;
-    history.replaceState(null, '', url);
-  }
-
-  // ---------- events: panel ----------
-  el.panel.addEventListener('click', (e) => {
-    const s = e.target.closest('[data-select]');
-    if (s) return select(s.dataset.select, { from: 'panel' });
-  });
-  el.panel.addEventListener('pointerover', (e) => {
-    const s = e.target.closest('[data-select]');
-    world?.hover(s ? s.dataset.select : null);
-  });
-  el.panel.addEventListener('pointerleave', () => world?.hover(null));
-  // keyboard focus highlights the building, like hover
-  const focusHover = (node) => {
-    node.addEventListener('focusin', (e) => {
-      const s = e.target.closest('[data-select]');
-      world?.hover(s ? s.dataset.select : null);
-    });
-    node.addEventListener('focusout', (e) => {
-      if (!node.contains(e.relatedTarget) && !node.matches(':hover')) world?.hover(null);
-    });
-  };
-  focusHover(el.panel);
-  el.back.addEventListener('click', () => {
-    const was = selected;
-    select(null, { from: 'ui-index' });
-    const row = was && $(`.pane-index [data-select="${was}"]`);
-    row?.focus({ preventScroll: false });
-  });
-  el.close.addEventListener('click', () => {
-    if (selected) select(null, { from: 'ui-index' });
-    openSheet(false);
-  });
+  el.close.addEventListener('click', () => select(null));
   for (const row of $$('.links, .topnav')) row.addEventListener('focusin', (e) => e.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
-
 
   function setTod(name, immediate = false) {
     root.dataset.tod = name;
@@ -197,10 +131,8 @@ function boot() {
     if (!el.app.getClientRects().length) return; // the text version is showing: let it scroll
     const tag = (e.target.tagName || '').toLowerCase();
     if (e.key === 'Escape') {
-      if (selected) {
-        if (el.panel.contains(document.activeElement)) el.back.click();
-        else select(null, { from: 'ui-index' });
-      } else if (el.panel.classList.contains('open')) openSheet(false);
+      if (selected) select(null);
+      else if (el.panel.classList.contains('open')) openSheet(false);
       return;
     }
     if (!game?.active && !e.repeat && (tag === 'body' || e.target === el.canvas) && /^(Key[WASD]|Space|Enter|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
@@ -230,10 +162,9 @@ function boot() {
           setTod: (name) => setTod(name),
           getTod: () => root.dataset.tod,
           onStart: () => {
-            if (selected) select(null, { history: false });
+            if (selected) select(null);
             openSheet(false);
-                    setHash('');
-            el.app.classList.add('game', 'playing');
+            el.app.classList.add('playing');
             world.vehicles.castShadows = true; // the game redraws shadows every frame
             requestAnimationFrame(updateInsets);
           },
@@ -241,18 +172,16 @@ function boot() {
             el.app.classList.remove('playing', 'reading');
             world.vehicles.castShadows = false;
             world.refreshShadows();
-            world.ruben.setManual(true); // he stays off the timeline road: the city is a fixed open world
-            world.ruben.group.visible = false;
             world.overview(reducedMotion ? 0.01 : 1.6);
             requestAnimationFrame(updateInsets);
             el.playGame?.focus({ preventScroll: true });
           },
           onRead: (id) => {
             el.app.classList.add('reading');
-            select(id, { from: 'ui', fly: false, history: false });
+            select(id);
             requestAnimationFrame(updateInsets);
           },
-          onCloseRead: () => select(null, { from: 'game', history: false }),
+          onCloseRead: () => select(null),
         }),
       );
       game = await gameLoading;
@@ -264,12 +193,6 @@ function boot() {
   let pendingGame = /[?&]play\b/.test(location.search);
   el.playGame?.addEventListener('click', () => startGame());
 
-  addEventListener('hashchange', () => {
-    const id = readHash();
-    if (known(id)) select(id, { history: false });
-    else if (!id) select(null, { history: false });
-    if (id !== 'static') requestAnimationFrame(updateInsets);
-  });
   // "Back to the 3D city" from the text version (shown via the skip link)
   $('.s-back')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -312,11 +235,6 @@ function boot() {
     if (id && source === 'scene') startGame({ mission: id });
   }
 
-  function onHover(id) {
-    for (const n of $$('[data-select].hot')) n.classList.remove('hot');
-    if (id) for (const n of $$(`[data-select="${id}"]`)) n.classList.add('hot');
-  }
-
   // ---------- load the world ----------
   const start = async () => {
     const { createWorld } = await import('./world/world.js');
@@ -326,20 +244,16 @@ function boot() {
       items,
       reducedMotion,
       onSelect,
-      onHover,
     });
     if (import.meta.env.DEV || /[?&]debug\b/.test(location.search)) window.__world = world;
-    world.setSeasonOverride(world.seasonAt(2026.62)); // late summer, always
     // the title screen's shadow map is static (redrawn only on changes), so moving cars cast none there
     world.vehicles.castShadows = false;
     world.setTimeOfDay(root.dataset.tod || 'dusk', true);
     updateInsets();
     // the open world: everything built, the camera slowly circling until they press Play
-    world.ruben.setManual(true);
-    world.ruben.group.visible = false;
     world.overview(0.01);
     const h = readHash();
-    if (known(h) && byId.has(h)) pendingGame = { mission: h, skip: true };
+    if (byId.has(h)) pendingGame = { mission: h, skip: true };
     requestAnimationFrame(() => root.classList.add('ready'));
     if (pendingGame) startGame(pendingGame);
   };

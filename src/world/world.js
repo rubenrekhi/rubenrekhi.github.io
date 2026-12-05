@@ -26,7 +26,7 @@ import { Environment, seasonAt } from './environment.js';
 import { PrimSystem } from './prims.js';
 import { MODELS } from './models/index.js';
 import { P as PAL } from './models/palette.js';
-import { PLACES, FOOT, road, buildTimeMap, S_NOW, HW, HD, STREETS } from './layout.js';
+import { PLACES, FOOT, road, HW, HD, STREETS } from './layout.js';
 import { buildTerrain, heightAt } from './terrain.js';
 import { buildCity } from './city.js';
 import { buildCityAssets, lampSpots } from './city-assets.js';
@@ -35,7 +35,6 @@ import { createPost } from './post.js';
 import { colliders } from './colliders.js';
 import { treesDef, roadFurniture } from './decor.js';
 import { Ruben, Geese, Clouds, Townsfolk } from './actors.js';
-import { NOW, T0, T1 } from '../content.js';
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -92,7 +91,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const place = PLACES[it.id];
     if (!place) continue;
     const model = MODELS[it.model || it.id] || placeholder(it.id);
-    prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry, presence: 1 });
+    prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry,  });
   }
   await yieldNow();
   // landmark footprints are solid (the graduation gate only at its two posts, so you can walk through)
@@ -109,10 +108,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
   const cityInfo = buildCity(prims);
   await yieldNow();
-  const timeMap = buildTimeMap(items);
   prims.add(treesDef());
-  const furniture = roadFurniture(timeMap);
-  for (const f of furniture) prims.add({ ...f, presence: 1 });
+  const furniture = roadFurniture();
+  for (const f of furniture) prims.add(f);
   await yieldNow();
   prims.finalize();
   // decor placed real models after buildCity's pass: build them too, light the pools under every
@@ -140,7 +138,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const ruben = new Ruben(scene);
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
-  const folk = new Townsfolk(scene, { count: small ? 14 : 24, sMax: S_NOW });
+  const folk = new Townsfolk(scene, { count: small ? 14 : 24, sMax: road.length });
   const vehicles = new Vehicles(scene, { parking: cityInfo.parking, streets: STREETS, heightAt, colliders, small });
   const post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
   /** Per-frame hooks for the game layer: fn(dt, time) runs before the camera update. */
@@ -168,9 +166,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   controls.target.copy(OVERVIEW.target);
   camera.lookAt(controls.target);
 
-  let follow = false; // camera target tracks Ruben
   let playerPos = null; // { x, z } while the game is running (traffic stops for the player)
-  let seasonOverride = null; // the game picks one curated season instead of following the timeline
   let fly = null;
   let userDragging = false;
   let atOverview = false; // showing the whole city (re-fitted when the free area changes)
@@ -178,7 +174,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   controls.addEventListener('start', () => {
     userDragging = true;
     fly = null;
-    follow = false;
     atOverview = false;
     lastInteract = performance.now();
   });
@@ -202,7 +197,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   }
 
   function overview(duration) {
-    follow = false;
     atOverview = true;
     const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
     allowZoomOut(R);
@@ -253,68 +247,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     // larger and let the island's ends run off the sides
     return Math.min(hi, pts ? 300 : W < H ? 520 : 820);
   }
-
-  function focus(id, { duration = 1.3 } = {}) {
-    const o = prims.objects.get(id);
-    if (!o) return;
-    follow = false;
-    atOverview = false;
-    const b = o.box;
-    const c = b.getCenter(new Vector3());
-    const size = b.getSize(new Vector3());
-    const target = new Vector3(c.x, Math.min(size.y * 0.35, 4), c.z);
-    // frame the landmark (with some of its surroundings) inside the uncovered part of the view
-    const m = 3;
-    const pts = [];
-    for (const x of [b.min.x - m, b.max.x + m]) for (const y of [0, b.max.y + 1.5]) for (const z of [b.min.z - m, b.max.z + m]) pts.push(new Vector3(x, y, z));
-    // Prefer the three-quarter front view (model front +z is (sin ry, cos ry) in world space), but
-    // swing round or look down more steeply when a taller neighbour would stand in the way.
-    let best = null;
-    for (const [dTheta, dCost] of FOCUS_ANGLES) {
-      for (const [deg, pCost] of FOCUS_PITCH) {
-        const theta = o.ry + dTheta;
-        const phi = MathUtils.degToRad(deg);
-        const R = MathUtils.clamp(fitRadius(target, theta, phi, 0.08, pts), 30, 170);
-        const cost = occlusion(id, b, target, R, theta, phi) * 4 + dCost + pCost;
-        if (!best || cost < best.cost - 1e-6) best = { cost, theta, phi, R };
-      }
-    }
-    flyTo({ target, radius: best.R, theta: best.theta, phi: best.phi, duration });
-  }
-
-  // candidate view angles for focus(), with a small cost for straying from the preferred one
-  const FOCUS_ANGLES = [[0.42, 0], [-0.42, 0.12], [0.9, 0.2], [-0.9, 0.28], [0, 0.18], [1.4, 0.45], [-1.4, 0.5]];
-  const FOCUS_PITCH = [[58, 0], [66, 0.1], [72, 0.25]];
-  const occRay = new Ray();
-  const occHit = new Vector3();
-  const occSample = new Vector3();
-  /** Fraction of sample points on a landmark that other (built) landmarks hide from a camera position. */
-  function occlusion(id, b, target, R, theta, phi) {
-    occRay.origin.setFromSpherical(new Spherical(R, phi, theta)).add(target);
-    const cx = (b.min.x + b.max.x) / 2;
-    const cz = (b.min.z + b.max.z) / 2;
-    const hx = (b.max.x - b.min.x) * 0.3;
-    const hz = (b.max.z - b.min.z) * 0.3;
-    const h = Math.min(b.max.y, 14);
-    let hidden = 0;
-    let n = 0;
-    for (const [fx, fy, fz] of OCC_SAMPLES) {
-      occSample.set(cx + fx * hx, fy * h, cz + fz * hz);
-      const dist = occSample.distanceTo(occRay.origin);
-      occRay.direction.copy(occSample).sub(occRay.origin).normalize();
-      n++;
-      for (const [oid, ob] of prims.objects) {
-        if (oid === id || !byId.has(oid)) continue;
-        if (byId.get(oid).appear > t + 1e-3) continue; // not built at this date
-        if (occRay.intersectBox(ob.box, occHit) && occHit.distanceTo(occRay.origin) < dist - 0.5) {
-          hidden++;
-          break;
-        }
-      }
-    }
-    return hidden / n;
-  }
-  const OCC_SAMPLES = [[0, 0.45, 0], [-1, 0.75, -1], [1, 0.75, -1], [-1, 0.75, 1], [1, 0.75, 1], [-1, 0.2, 1], [1, 0.2, 1], [0, 0.95, 0], [0, 0.2, 1]];
 
   // ---- view insets: keep the city centred in the area not covered by panels --------------
   let insets = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -371,20 +303,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const major = it.kind === 'work' || it.kind === 'edu' || it.id === 'contact' || it.id === 'blog';
     labels.push({ id: it.id, el: addLabel(it.id, it.title, major ? 'major' : 'minor'), anchor, major, x: -1e4, y: -1e4, vis: false });
   }
-  const yearLabels = furniture
-    .filter((f) => f.year)
-    .map((f) => {
-      const el = document.createElement('div');
-      el.className = 'lbl-year';
-      el.textContent = String(f.year);
-      labelLayer.appendChild(el);
-      return { id: f.id, el, anchor: new Vector3(...f.label), x: 0, y: 0, vis: false };
-    });
-  const meEl = document.createElement('div');
-  meEl.className = 'lbl-me';
-  meEl.innerHTML = '<span class="me-name">Ruben</span>';
-  labelLayer.appendChild(meEl);
-  let meShown = true;
   let labelsOn = true;
 
   function project(v) {
@@ -399,9 +317,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       l.w = t.offsetWidth || 80;
       l.h = t.offsetHeight || 22;
     }
-    meW = meEl.offsetWidth || 90;
   }
-  let meW = 90;
   measureLabels();
   document.fonts?.ready.then(measureLabels);
 
@@ -420,20 +336,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     placed.length = 0;
     for (const r of obstacles) placed.push(r);
     cand.length = 0;
-    const mp = project(tmpV.copy(ruben.group.position).setY(7.4));
-    const meVis = labelsOn && !ruben.manual && mp.z < 1;
-    if (meVis !== meShown) {
-      meEl.classList.toggle('off', !meVis);
-      meShown = meVis;
-    }
-    if (meVis) {
-      meEl.style.transform = `translate3d(${mp.x.toFixed(1)}px, ${mp.y.toFixed(1)}px, 0)`;
-      placed.push([mp.x - meW / 2, mp.y - 26, mp.x + meW / 2, mp.y - 6]);
-    }
     for (const l of labels) {
       const o = prims.objects.get(l.id);
       const focusL = l.id === hoverId || l.id === selectedId;
-      const want = labelsOn && o.presence > 0.7 && (l.major || showMinor || focusL);
+      const want = labelsOn && (l.major || showMinor || focusL);
       const p = project(l.anchor);
       const onScreen = p.z < 1 && p.x > -50 && p.x < W + 50 && p.y > -30 && p.y < H + 30;
       l.px = p.x;
@@ -471,17 +377,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
         const dx = l.dx ? `${l.dx.toFixed(0)}px` : '';
         if (dx !== l.dxs) l.el.style.setProperty('--dx', (l.dxs = dx) || null);
       }
-    }
-    for (const l of yearLabels) {
-      const o = prims.objects.get(l.id);
-      const p = project(l.anchor);
-      let vis = labelsOn && o.presence > 0.7 && p.z < 1;
-      if (vis) vis = free(p.x - 18, p.y - 14, p.x + 18, p.y);
-      if (vis !== l.vis) {
-        l.el.classList.toggle('on', vis);
-        l.vis = vis;
-      }
-      if (vis) l.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
     }
   }
 
@@ -521,10 +416,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const s = lb.getSize(new Vector3()).addScalar(1.2 * grow);
     br.matrix.copy(o.world).multiply(new Matrix4().makeTranslation(c.x, c.y + 0.3, c.z)).multiply(new Matrix4().makeScale(s.x, s.y + 0.6, s.z));
     br.matrixWorldNeedsUpdate = true;
-    br.visible = o.presence > 0.3;
+    br.visible = true;
   }
 
-  function select(id, { fly: doFly = true } = {}) {
+  function select(id) {
     selectedId = id;
     selPulse = 0;
     if (!id) {
@@ -532,7 +427,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       return;
     }
     placeBracket(selBr, id, 1);
-    if (doFly) focus(id);
   }
 
   function setHover(id) {
@@ -561,7 +455,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     let bd = Infinity;
     for (const [id, box] of pickBoxes) {
       const o = prims.objects.get(id);
-      if (o.presence < 0.5) continue;
       if (ray.ray.intersectBox(box, hit)) {
         const d = hit.distanceTo(ray.ray.origin);
         // prefer smaller boxes slightly so small landmarks next to big ones stay clickable
@@ -597,9 +490,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     setHover(null);
   });
 
-  // ---- time -----------------------------------------------------------------------------------
-  const t = T1 - 1e-4; // the city is always fully built
-
   // ---- loop -----------------------------------------------------------------------------------
   let last = performance.now();
   let frameAcc = 0;
@@ -609,13 +499,12 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     shadowCountdown = 3;
   };
   canvas.addEventListener('webglcontextrestored', onRestored);
-  let lastLeaves = -1;
-  let lastSnow = -1;
   let running = true;
-  const followCam = new Vector3();
   const startTime = performance.now();
 
-  env.setSeason(seasonAt(t));
+  // one fixed season: late summer
+  const season = seasonAt(2026.62);
+  terrain.terrainMat.userData.grass.value.copy(env.setSeason(season));
 
   function frame(now) {
     if (!running) return;
@@ -625,25 +514,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const time = (now - startTime) / 1000;
     U.uTime.value = time;
 
-    const sTarget = timeMap.tToS(t);
-    const s = ruben.manual ? sTarget : ruben.update(dt, sTarget, time, U.uSnow.value > 0.5);
-    terrain.road.uPaved.value = s;
-
-    // seasons follow the walker so the weather changes as he walks
-    const season = seasonOverride || seasonAt(t);
-    const grass = env.setSeason(season);
-    terrain.terrainMat.userData.grass.value.copy(grass);
-    if (Math.abs(season.leaves - lastLeaves) > 0.02 || Math.abs(season.snow - lastSnow) > 0.05) {
-      lastLeaves = season.leaves;
-      lastSnow = season.snow;
-      shadowCountdown = Math.max(shadowCountdown, 1);
-    }
-
-    if (prims.update(dt)) shadowCountdown = Math.max(shadowCountdown, 1);
     prims.spin(dt);
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
-    folk.update(dt, time, s);
+    folk.update(dt, time, Infinity);
     const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
     for (const fn of tickHooks) fn(dt, time, vEvents);
     clouds.update(dt);
@@ -668,18 +542,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       );
       camera.position.setFromSpherical(sp).add(controls.target);
       if (fly.t >= 1) fly = null;
-    } else if (follow && !userDragging) {
-      followCam.set(ruben.group.position.x, 0, ruben.group.position.z);
-      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 3.5);
-      const delta = followCam.sub(controls.target).multiplyScalar(k);
-      controls.target.add(delta);
-      camera.position.add(delta);
-      // ease into a closer, cinematic distance while following
-      const off = camera.position.clone().sub(controls.target);
-      const want = camera.aspect < 1 ? 128 : 96;
-      const len = off.length();
-      off.setLength(reducedMotion ? want : len + (want - len) * (1 - Math.exp(-dt * 0.9)));
-      camera.position.copy(controls.target).add(off);
     }
     // a slow drift when idle on the overview
     const idle = now - lastInteract > 14000 && !fly && !selectedId && !reducedMotion;
@@ -738,25 +600,18 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
   return {
     select,
-    focus,
     overview,
-    followRuben() {
-      fly = null;
-      follow = true;
-      atOverview = false;
-    },
     setTimeOfDay: (name, immediate = false) => {
       env.setTimeOfDay(name, immediate || reducedMotion);
       shadowCountdown = 3;
     },
     hover: (id) => setHover(id),
     stopFollow() {
-      follow = false;
-    },
+      },
     setInsets(v) {
       insets = { ...insets, ...v };
       applyOffset();
-      if (atOverview && !userDragging && !follow) {
+      if (atOverview && !userDragging) {
         const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
         allowZoomOut(R);
         if (fly) fly.to.radius = R;
@@ -773,13 +628,11 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       obstacles = list;
     },
     setLabels(on) {
-      labelsOn = on; // the next frame shows or hides Ruben's pill
+      labelsOn = on;
     },
     interact() {
       lastInteract = performance.now();
     },
-    timeMap,
-    sNow: S_NOW,
     // ---- game layer ----
     scene,
     camera,
@@ -810,8 +663,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       controls.enabled = !fn;
       if (fn) {
         fly = null;
-        follow = false;
-        atOverview = false;
+            atOverview = false;
       } else {
         // resume orbiting around whatever the camera is looking at
         const dir = new Vector3();
@@ -821,12 +673,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
         controls.target.copy(tgt);
       }
     },
-    /** A fixed season (e.g. seasonAt(2026.62) for late summer), or null to follow the timeline. */
-    setSeasonOverride(s) {
-      seasonOverride = s;
-      shadowCountdown = Math.max(shadowCountdown, 1);
-    },
-    seasonAt,
     setPlayerPos(p) {
       playerPos = p;
     },

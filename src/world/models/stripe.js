@@ -2,8 +2,7 @@
 // A construction site today: a crisp white hoarding wrapped in a wide blurple stripe, a freshly
 // poured slab, a double-stacked site office with an outside stair, a materials yard, and a yellow
 // hammerhead tower crane rising through the core of the future building, its jib slowly slewing.
-// The building itself (a stepped stack of offset glass volumes slashed by a diagonal band) is
-// still a blueprint.
+// The building itself is a stepped stack of offset glass volumes slashed by a diagonal band.
 import { P } from './palette.js';
 
 export const meta = { footprint: [12, 12], height: 16, title: 'Stripe (2027)' };
@@ -180,10 +179,10 @@ export function build(b) {
     r.cone([TX, JB - 1.86, 0], [0.18, 0.22, 0.18], P.charcoal, { rot: [Math.PI, 0, 0], center: true });
   });
 
-  // ---- planned: the stepped glass tower --------------------------------------------------------
+  // ---- the stepped glass tower --------------------------------------------------------
   // Three offset glass volumes stepping to the right as they rise (the top one cantilevers out
   // past the one below); they share a front plane slashed by one bold diagonal band + pinstripe.
-  b.plan((b) => {
+  {
     const FZ = 1.7; // shared front plane
     const vols = [
       // [x0, x1, z0, z1, y0, h, bays on: front (+z), right (+x), left (-x), back (-z)]
@@ -193,7 +192,7 @@ export function build(b) {
     ];
     for (const [x0, x1, z0, z1, y0, h, nf, ns, nl, nb] of vols) {
       const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-      b.box([cx, y0, cz], [w, h, d], P.white);
+      b.box([cx, y0, cz], [w, h, d], P.glassBlue, { mat: 'shiny' });
       b.box([cx, y0 + h - 0.14, cz], [w + 0.08, 0.14, d + 0.08], P.white); // slab edge
       for (let i = 1; i < nf; i++) b.box([x0 + (w * i) / nf, y0, z1 + 0.03], [0.05, h - 0.14, 0.05], P.white);
       for (let i = 1; i < ns; i++) b.box([x1 + 0.03, y0, z0 + (d * i) / ns], [0.05, h - 0.14, 0.05], P.white);
@@ -202,7 +201,7 @@ export function build(b) {
     }
     // the bold diagonal band slashing corner to corner across all three volumes: one 1.5 m wide,
     // 0.6 m deep band proud of the glass, with nested inner bands narrowing to a core pinstripe so
-    // the blueprint fill stacks up and the slash glows brighter than the glass around it. A return
+    // the slash reads brighter than the glass around it. A return
     // wraps round the +x corner of the top volume so the slash still reads from the side.
     const BZ0 = FZ + 0.07, BD = 0.6; // back face + depth of the band, clear of mullions / slab edges
     const B0 = [-4.4, SL + 0.6], B1 = [4.3, SL + 9.4];
@@ -211,11 +210,11 @@ export function build(b) {
       const a = Math.atan2(B1[1] - B0[1], B1[0] - B0[0]);
       const c = [(B0[0] + B1[0]) / 2, (B0[1] + B1[1]) / 2];
       for (const [dl, t, d] of [[0, 1.5, BD], [0.2, 1.1, BD - 0.1], [0.4, 0.7, BD - 0.2], [0.6, 0.3, BD - 0.3]]) {
-        b.box([c[0], c[1], BZ0 + BD / 2], [L - dl, t, d], P.white, { rot: [0, 0, a], center: true });
+        b.box([c[0], c[1], BZ0 + BD / 2], [L - dl, t, d], P.stripe, { rot: [0, 0, a], center: true });
       }
     }
-    { const zf = BZ0 + BD, zb = FZ - 1.8; b.box([4.3 + 0.07 + BD / 2, SL + 8.35, (zf + zb) / 2], [BD, 1.5, zf - zb], P.white); } // return on the +x face
+    { const zf = BZ0 + BD, zb = FZ - 1.8; b.box([4.3 + 0.07 + BD / 2, SL + 8.35, (zf + zb) / 2], [BD, 1.5, zf - zb], P.stripe); } // return on the +x face
     // roof parapet on the top volume
     b.box([1.4, SL + 10.0, -0.95], [5.9, 0.3, 5.4], P.white);
-  });
+  }
 }

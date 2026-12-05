@@ -362,27 +362,6 @@ html.lowfx .card {
   text-transform: uppercase;
   color: var(--muted);
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: -8px;
-  padding: 6px 10px 6px 6px;
-  border-radius: 8px;
-  font: 500 12.5px/1 var(--sans);
-  color: var(--ink-2);
-}
-.back:hover {
-  background: var(--card-2);
-  color: var(--ink);
-}
-.back svg {
-  width: 15px;
-  height: 15px;
-}
-.back:not([hidden]) + .panel-title {
-  display: none;
-}
 .close {
   margin-left: auto;
   width: 30px;
@@ -406,23 +385,6 @@ html.lowfx .card {
 .pane {
   padding: 6px 18px 22px;
 }
-.sec {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 18px 0 6px;
-  font: 500 10.5px/1 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.sec-link {
-  font: 500 11px/1 var(--sans);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--accent);
-  text-decoration: none;
-}
 .rows {
   list-style: none;
   margin: 0;
@@ -442,12 +404,8 @@ html.lowfx .card {
   text-decoration: none;
   transition: background 0.15s;
 }
-.row:hover,
-.row.hot {
+.row:hover {
   background: var(--card-2);
-}
-.row.sel {
-  background: var(--accent-soft);
 }
 .row-t {
   font: 400 21px/1.1 var(--serif);
@@ -467,9 +425,6 @@ html.lowfx .card {
 }
 .rows-tight .row-t {
   font-size: 19px;
-}
-.links-col {
-  margin-top: 8px;
 }
 
 /* detail */
@@ -646,50 +601,6 @@ html.lowfx .card {
 :root[data-theme='dark'] .lbl.hot .lbl-t {
   color: #0d1220;
 }
-.lbl-year {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  transition: opacity 0.3s;
-  font: 700 11px/1 var(--mono);
-  letter-spacing: 0.06em;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 10px rgba(0, 0, 0, 0.35);
-  margin: -14px 0 0 -18px;
-  width: 36px;
-  text-align: center;
-}
-.lbl-year.on {
-  opacity: 0.95;
-}
-.lbl-me {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-.lbl-me > * {
-  position: relative;
-}
-.lbl-me {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: -26px 0 0 0;
-  translate: -50% 0;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #2753cf;
-  color: #fff;
-  font: 600 11px/1 var(--sans);
-  white-space: nowrap;
-  box-shadow: 0 4px 14px -4px rgba(39, 83, 207, 0.7);
-  transition: opacity 0.3s;
-}
-.lbl-me.off {
-  opacity: 0;
-}
 
 
 /* ---------------------------------------------------------------- static text version */
@@ -859,8 +770,7 @@ html.lowfx .card {
   transform: translate(-50%, 12px);
   pointer-events: none;
 }
-#app.playing #start-card,
-#app:not(.game) #start-card {
+#app.playing #start-card {
   display: none;
 }
 #play-game {
@@ -936,7 +846,7 @@ html.lowfx .card {
     display: block;
   }
 }
-#app.game:not(.reading) #panel {
+#app:not(.reading) #panel {
   display: none;
 }
 .game-fade {
@@ -961,7 +871,7 @@ html.lowfx .card {
   #app.playing #topbar {
     display: none;
   }
-  #app.game.reading #panel {
+  #app.reading #panel {
     z-index: 30;
   }
 }

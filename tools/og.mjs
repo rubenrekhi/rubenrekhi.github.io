@@ -1,5 +1,5 @@
 // Render the social preview image (public/og.jpg, 1200×630) from the live site.
-// Usage: node tools/og.mjs [--url http://127.0.0.1:4173/] [--tod dusk] [--t 2026.92] [--out public/og.jpg]
+// Usage: node tools/og.mjs [--url http://127.0.0.1:4173/] [--tod dusk] [--out public/og.jpg]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -10,24 +10,23 @@ const opt = (k, d) => {
 };
 const url = opt('url', 'http://127.0.0.1:4173/');
 const tod = opt('tod', 'dusk');
-const t = opt('t', '');
 const out = opt('out', 'public/og.jpg');
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-await page.addInitScript(() => sessionStorage.setItem('rr-intro', '1'));
 await page.goto(url + (url.includes('?') ? '&' : '?') + 'debug');
 await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 60000 });
 await page.evaluate(
-  ({ tod, t }) => {
-    document.querySelector(`[data-tod=${tod}]`).click();
-    for (const s of ['#panel', '#timeline', '#caption', '#osd', '#topbar', '.lbl-me']) {
+  ({ tod }) => {
+    document.documentElement.dataset.tod = tod;
+    document.documentElement.dataset.theme = tod === 'night' ? 'dark' : 'light';
+    window.__world.setTimeOfDay(tod, true);
+    for (const s of ['#panel', '#topbar', '#start-card']) {
       const el = document.querySelector(s);
       if (el) el.style.display = 'none';
     }
-    for (const el of document.querySelectorAll('.lbl-minor, .lbl-year')) el.style.display = 'none';
+    for (const el of document.querySelectorAll('.lbl-minor')) el.style.display = 'none';
     const w = window.__world;
-    if (t) w.setTime(Number(t), { immediate: true, followCam: false });
     w.setInsets({ left: 470, right: 0, top: 0, bottom: 0 });
     w.overview(0.01);
     const card = document.createElement('div');
@@ -39,7 +38,7 @@ await page.evaluate(
       <div style="margin-top:14px;font:500 12px/1.5 var(--mono);color:var(--muted)">Prime Intellect · Waterloo CS · Stripe and Robinhood ’27</div>`;
     document.querySelector('#app').appendChild(card);
   },
-  { tod, t },
+  { tod },
 );
 await page.waitForTimeout(9000);
 await page.screenshot({ path: out, type: 'jpeg', quality: 88 });

@@ -1,7 +1,7 @@
 // Graduation — University of Waterloo, expected Dec 2027: the END of the road, still in the
-// future. Only the stone footings and a short paved landing are built; the ceremonial gate (two
+// future. The stone footings and a short paved landing lead to the ceremonial gate (two
 // pillars, an arched opening under a deep lintel) and the giant mortarboard on top, with its
-// tassel hanging off the front corner, are a glowing blueprint waiting to be built.
+// tassel hanging off the front corner, stand on top.
 import { P } from './palette.js';
 
 export const meta = { footprint: [10, 5], height: 9, title: 'Graduation (Dec 2027)' };
@@ -18,8 +18,8 @@ export function build(b) {
     b.box([s * PX, 0.37, 0], [1.76, 0.18, 1.76], P.stone);
   }
 
-  // ---- planned: the gate ------------------------------------------------------------------------
-  b.plan((b) => {
+  // ---- the gate ------------------------------------------------------------------------
+  {
     for (const s of [-1, 1]) {
       const x = s * PX;
       b.box([x, FT, 0], [1.6, 0.35, 1.6], P.white); // base moulding
@@ -63,5 +63,5 @@ export function build(b) {
     b.sphere([tx, BT - 0.05, tz], [0.26, 0.26, 0.26], P.waterlooGold); // knot on the corner
     b.box([tx, BT - 0.9, tz], [0.09, 0.88, 0.09], P.waterlooGold);
     b.frustum([tx, BT - 1.84, tz], [0.55, 1.0, 0.55], P.waterlooGold, { seg: 8 }); // tassel (chunky so it survives at site scale)
-  });
+  }
 }
