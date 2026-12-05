@@ -58,7 +58,7 @@ export function detectWebGL() {
   }
 }
 
-export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover, onTick }) {
+export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover }) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(innerWidth, innerHeight) < 700;
   const dprMax = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
@@ -92,7 +92,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const place = PLACES[it.id];
     if (!place) continue;
     const model = MODELS[it.model || it.id] || placeholder(it.id);
-    prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry, presence: 0 });
+    prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry, presence: 1 });
   }
   await yieldNow();
   // landmark footprints are solid (the graduation gate only at its two posts, so you can walk through)
@@ -112,7 +112,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const timeMap = buildTimeMap(items);
   prims.add(treesDef());
   const furniture = roadFurniture(timeMap);
-  for (const f of furniture) prims.add({ ...f, presence: 0 });
+  for (const f of furniture) prims.add({ ...f, presence: 1 });
   await yieldNow();
   prims.finalize();
   // decor placed real models after buildCity's pass: build them too, light the pools under every
@@ -382,10 +382,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     });
   const meEl = document.createElement('div');
   meEl.className = 'lbl-me';
-  meEl.innerHTML = '<span class="me-name">Ruben</span><span class="me-date"></span>';
+  meEl.innerHTML = '<span class="me-name">Ruben</span>';
   labelLayer.appendChild(meEl);
-  const meDate = meEl.querySelector('.me-date');
-  let meDateText = '';
   let meShown = true;
   let labelsOn = true;
 
@@ -600,53 +598,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   });
 
   // ---- time -----------------------------------------------------------------------------------
-  let t = T0;
-  let playing = false;
-  let playTo = NOW;
-  let rate = 0.42; // years per second
-  const landmarkIds = items.filter((i) => prims.objects.has(i.id)).map((i) => i.id);
-  const furnitureS = furniture.map((f) => [f.id, f.s]);
-
-  function applyPresence(immediate = false) {
-    for (const id of landmarkIds) {
-      const it = byId.get(id);
-      prims.setTarget(id, t >= it.appear - 1e-6 ? 1 : 0, immediate);
-    }
-  }
-  function applyFurniture(paved, immediate = false) {
-    for (const [id, s] of furnitureS) prims.setTarget(id, paved >= s ? 1 : 0, immediate);
-  }
-
-  function setTime(nt, { immediate = false, followCam = true } = {}) {
-    if (reducedMotion) immediate = true;
-    t = MathUtils.clamp(nt, T0, T1 - 1e-4);
-    applyPresence(immediate);
-    if (immediate) {
-      const s = timeMap.tToS(t);
-      ruben.s = s;
-      ruben.v = 0;
-      applyFurniture(s, true);
-    }
-    if (followCam && !userDragging) {
-      follow = true;
-      fly = null;
-    }
-  }
-
-  function play({ to = NOW, from, follow: followIt = true, rate: r } = {}) {
-    if (from !== undefined) setTime(from, { immediate: true, followCam: followIt });
-    if (t >= to - 1e-3) setTime(T0, { immediate: true, followCam: followIt });
-    if (r) rate = r;
-    playTo = to;
-    playing = true;
-    if (followIt && !userDragging) {
-      follow = true;
-      fly = null;
-    }
-  }
-  function pause() {
-    playing = false;
-  }
+  const t = T1 - 1e-4; // the city is always fully built
 
   // ---- loop -----------------------------------------------------------------------------------
   let last = performance.now();
@@ -663,8 +615,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const followCam = new Vector3();
   const startTime = performance.now();
 
-  applyPresence(true);
-  applyFurniture(0, true);
   env.setSeason(seasonAt(t));
 
   function frame(now) {
@@ -675,19 +625,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const time = (now - startTime) / 1000;
     U.uTime.value = time;
 
-    if (playing) {
-      t = Math.min(playTo, t + dt * rate);
-      applyPresence();
-      if (t >= playTo - 1e-6) {
-        playing = false;
-        onTick?.({ t, playing, ended: true });
-      }
-    }
-
     const sTarget = timeMap.tToS(t);
     const s = ruben.manual ? sTarget : ruben.update(dt, sTarget, time, U.uSnow.value > 0.5);
     terrain.road.uPaved.value = s;
-    applyFurniture(s);
 
     // seasons follow the walker so the weather changes as he walks
     const season = seasonOverride || seasonAt(t);
@@ -730,7 +670,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       if (fly.t >= 1) fly = null;
     } else if (follow && !userDragging) {
       followCam.set(ruben.group.position.x, 0, ruben.group.position.z);
-      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (playing ? 2.2 : 3.5));
+      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 3.5);
       const delta = followCam.sub(controls.target).multiplyScalar(k);
       controls.target.add(delta);
       camera.position.add(delta);
@@ -742,7 +682,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       camera.position.copy(controls.target).add(off);
     }
     // a slow drift when idle on the overview
-    const idle = now - lastInteract > 14000 && !playing && !fly && !selectedId && !reducedMotion;
+    const idle = now - lastInteract > 14000 && !fly && !selectedId && !reducedMotion;
     controls.autoRotate = idle && !cameraOverride;
     controls.autoRotateSpeed = 0.35;
     if (!cameraOverride) controls.update(dt);
@@ -762,8 +702,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       post.render(dt);
     } else renderer.render(scene, camera);
     updateLabels();
-    const md = onTick?.({ t, playing, s }) || '';
-    if (md !== meDateText) meDate.textContent = meDateText = md;
 
     // adaptive resolution
     frameAcc += dt;
@@ -799,16 +737,6 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   });
 
   return {
-    setTime,
-    get time() {
-      return t;
-    },
-    get playing() {
-      return playing;
-    },
-    play,
-    pause,
-    setRate: (r) => (rate = r),
     select,
     focus,
     overview,
