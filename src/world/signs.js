@@ -130,7 +130,7 @@ function makeTexture(id) {
  * @param parent Group to add to.
  * @param prims PrimSystem, `local` Map<id, Box3> of object-space bounds.
  */
-export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS)) {
+export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS), custom = {}) {
   const signs = [];
   const v = new Vector3();
   for (const id of ids) {
@@ -139,7 +139,8 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS)) {
     if (!o || !lb || !DESIGNS[id]) continue;
     const bw = lb.max.x - lb.min.x;
     const bh = lb.max.y - lb.min.y;
-    const width = Math.min(bw * 0.86, bh * 1.3, 11);
+    const cs = custom[id]; // skyscraper landmarks mount the sign on the tower's own face
+    const width = cs ? cs.w : Math.min(bw * 0.86, bh * 1.3, 11);
     const height = width * (H / W);
     const tex = makeTexture(id);
     const mat = new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, metalness: 0 });
@@ -154,9 +155,9 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS)) {
     back.position.z = -0.13;
     g.add(frame, face, back);
     // front face of the bounding box, centred, tucked just under the roofline
-    const cx = (lb.min.x + lb.max.x) / 2;
-    const cy = lb.max.y - height / 2 - Math.max(0.5, bh * 0.06);
-    const fz = lb.max.z + 0.12;
+    const cx = cs ? cs.x : (lb.min.x + lb.max.x) / 2;
+    const cy = cs ? cs.y : lb.max.y - height / 2 - Math.max(0.5, bh * 0.06);
+    const fz = cs ? cs.z : lb.max.z + 0.12;
     g.position.set(cx, cy, fz);
     g.updateMatrix();
     const local4 = g.matrix.clone();

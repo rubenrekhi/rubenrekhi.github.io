@@ -16,7 +16,7 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 
 /** Core scale: the original 100 × 74 maquette's road, creek and pond are spread out by this much. */
 export const K = 1.6;
-export const ISLAND = { w: 190, d: 140 }; // x ±95, z ±70
+export const ISLAND = { w: 300, d: 220 }; // x ±150, z ±110 (2.5× the original area)
 export const HW = ISLAND.w / 2;
 export const HD = ISLAND.d / 2;
 export const ROAD_W = 6.6; // timeline road: two lanes
@@ -158,6 +158,28 @@ export const RING = (() => {
   return pathFromSamples(polyline(loop, 0.75, true), true);
 })();
 
+/** Outer ring boulevard: a bigger rounded rectangle 10–13 m inside the island edge. */
+export const RING2 = (() => {
+  const ax = 138;
+  const az = 98;
+  const r = 24;
+  const corner = (cx, cz, from, to) => {
+    const out = [];
+    for (let i = 0; i <= 12; i++) {
+      const a = from + ((to - from) * i) / 12;
+      out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+    return out;
+  };
+  const loop = [
+    ...corner(-ax + r, az - r, Math.PI, Math.PI / 2),
+    ...corner(ax - r, az - r, Math.PI / 2, 0),
+    ...corner(ax - r, -az + r, 0, -Math.PI / 2),
+    ...corner(-ax + r, -az + r, -Math.PI / 2, -Math.PI),
+  ];
+  return pathFromSamples(polyline(loop, 0.75, true), true);
+})();
+
 /**
  * Connector streets between the ring and the timeline road. Straight runs, placed in gaps between
  * landmarks (checked against PLACES below). Each starts on the ring and ends on the timeline road.
@@ -170,10 +192,32 @@ const CONNECTOR_STARTS = [
   { id: 'east', from: [84, -2], dir: [-1, 0] },
   { id: 'west', from: [-84, -1], dir: [1, 0] },
 ];
+/** Straight links between the inner ring (start) and the outer ring (end), found by marching outwards. */
+const LINK_STARTS = [
+  { id: 'link-n1', from: [-60, 61], dir: [0, 1] },
+  { id: 'link-n2', from: [10, 61], dir: [0, 1] },
+  { id: 'link-n3', from: [65, 61], dir: [0, 1] },
+  { id: 'link-s1', from: [-60, -61], dir: [0, -1] },
+  { id: 'link-s2', from: [0, -61], dir: [0, -1] },
+  { id: 'link-s3', from: [62, -61], dir: [0, -1] },
+  { id: 'link-e1', from: [84, 30], dir: [1, 0] },
+  { id: 'link-e2', from: [84, -35], dir: [1, 0] },
+  { id: 'link-w1', from: [-84, 30], dir: [-1, 0] },
+  { id: 'link-w2', from: [-84, -35], dir: [-1, 0] },
+];
+const LINKS = LINK_STARTS.map(({ id, from, dir }) => {
+  let [x, z] = from;
+  for (let i = 0; i < 2000; i++) {
+    if (RING2.project(x, z).dist < 0.15) break;
+    x += dir[0] * 0.1;
+    z += dir[1] * 0.1;
+  }
+  return { id, pts: [from, [x, z]] };
+});
 /** March from the ring inward until the timeline road's centreline. */
 const CONNECTORS = CONNECTOR_STARTS.map(({ id, from, dir }) => {
   let [x, z] = from;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 1200; i++) {
     if (road.project(x, z).dist < 0.15) break;
     x += dir[0] * 0.1;
     z += dir[1] * 0.1;
@@ -184,7 +228,9 @@ const CONNECTORS = CONNECTOR_STARTS.map(({ id, from, dir }) => {
 export const STREETS = [
   { id: 'timeline', path: road, width: ROAD_W, kind: 'timeline', closed: false },
   { id: 'ring', path: RING, width: RING_W, kind: 'ring', closed: true },
+  { id: 'ring2', path: RING2, width: RING_W, kind: 'ring', closed: true },
   ...CONNECTORS.map((c) => ({ id: c.id, path: pathFromSamples(polyline(c.pts, 0.75), false), width: STREET_W, kind: 'street', closed: false })),
+  ...LINKS.map((c) => ({ id: c.id, path: pathFromSamples(polyline(c.pts, 0.75), false), width: STREET_W, kind: 'street', closed: false })),
 ];
 
 /** The street nearest to a point, with arc length and distance to its centreline. */
@@ -203,16 +249,16 @@ export function nearestStreet(x, z) {
 export const FOOT = {
   waterloo: [18, 13, 16],
   graduation: [10, 5, 9],
-  jenna: [10, 10, 18],
-  sevino: [11, 9, 10],
-  prime: [16, 12, 14],
+  jenna: [10, 10, 84],
+  sevino: [11, 9, 66],
+  prime: [16, 12, 100],
   studio3d: [5, 5, 4],
   studio: [10, 9, 9],
-  stripe: [12, 12, 16],
-  robinhood: [12, 12, 16],
+  stripe: [12, 12, 96],
+  robinhood: [12, 12, 80],
   contact: [6, 6, 22],
   blog: [6, 5, 5],
-  shopify: [12, 10, 11],
+  shopify: [12, 10, 72],
 };
 
 // s: metres along the ORIGINAL (unscaled) road; multiplied by K below. side: 'out' = right of

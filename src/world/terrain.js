@@ -265,10 +265,18 @@ export const JUNCTIONS = (() => {
     for (const end of [0, 1]) {
       const s = end ? c.path.length : 0;
       const P = c.path.pointAt(s);
-      const pr = RINGST.path.project(P.x, P.z);
-      const pt = TL.path.project(P.x, P.z);
-      const main = pr.dist < pt.dist ? RINGST : TL;
-      const sj = (main === RINGST ? pr : pt).s;
+      let main = null;
+      let sj = 0;
+      let bd = Infinity;
+      for (const m of STREETS) {
+        if (m.kind === 'street') continue;
+        const pp = m.path.project(P.x, P.z);
+        if (pp.dist < bd) {
+          bd = pp.dist;
+          main = m;
+          sj = pp.s;
+        }
+      }
       const t = c.path.tangentAt(Math.min(c.path.length - 0.05, Math.max(0.05, s)));
       const away = end ? [-t.x, -t.z] : [t.x, t.z];
       const tm = main.path.tangentAt(sj);
@@ -1058,12 +1066,29 @@ function buildParkPaths() {
 
 export function buildTerrain(scene, { lowDetail = false } = {}) {
   const group = new Group();
-  const hf = buildHeightfield(lowDetail ? 0.7 : 0.5);
+  const hf = buildHeightfield(lowDetail ? 1.0 : 0.75);
   const terrainMat = makeTerrainMaterial();
   const land = new Mesh(hf.geometry, terrainMat);
   land.receiveShadow = true;
   group.add(land);
-  group.add(buildPlinth());
+  // open land continues past the old island edge: four flat strips out to the horizon (the fog
+  // melts them into the sky), so the city no longer reads as a floating slab
+  {
+    const BIG = 2600;
+    const strips = [
+      [0, HD + BIG / 2, ISLAND.w + 2 * BIG, BIG],
+      [0, -HD - BIG / 2, ISLAND.w + 2 * BIG, BIG],
+      [HW + BIG / 2, 0, BIG, ISLAND.d],
+      [-HW - BIG / 2, 0, BIG, ISLAND.d],
+    ];
+    for (const [x, z, w, d] of strips) {
+      const m = new Mesh(new PlaneGeometry(w, d), terrainMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, -0.002, z);
+      m.receiveShadow = true;
+      group.add(m);
+    }
+  }
 
   const water = new Mesh(new PlaneGeometry(ISLAND.w - 0.02, ISLAND.d - 0.02), makeWater());
   water.rotation.x = -Math.PI / 2;
@@ -1072,15 +1097,14 @@ export function buildTerrain(scene, { lowDetail = false } = {}) {
   water.renderOrder = 1;
   group.add(water);
 
-  // Water seen in cross-section where the creek meets the island edges.
-  const front = CREEK2[CREEK2.length - 1];
-  const back = CREEK[0];
-  const fall = buildWaterfall(front[0], CREEK_W + 0.6);
-  group.add(fall);
-  const backFace = new Mesh(new PlaneGeometry(CREEK_W + 1.2, -WATER_Y + BED * -1 + 0.01), new MeshStandardMaterial({ color: '#4f93bb', roughness: 0.3 }));
-  backFace.position.set(back[0], (WATER_Y + BED) / 2, -HD - 0.03);
-  backFace.rotation.y = Math.PI;
-  group.add(backFace);
+  // the creeks end in stone headwalls at the old island edge (the land goes on behind them)
+  for (const [x, z, sgn] of [[CREEK2[CREEK2.length - 1][0], HD, 1], [CREEK[0][0], -HD, -1]]) {
+    const wall = new Mesh(new BoxGeometry(CREEK_W + 3.4, 2.6, 1.4), new MeshStandardMaterial({ color: '#8d8a82', roughness: 0.95 }));
+    wall.position.set(x, -0.9, z + sgn * 0.5);
+    wall.receiveShadow = true;
+    wall.castShadow = true;
+    group.add(wall);
+  }
 
   const r = buildStreets();
   group.add(r.mesh, r.walkMesh, r.markMesh, buildParkPaths());

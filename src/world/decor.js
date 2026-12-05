@@ -430,6 +430,18 @@ export function insideRing(x, z, margin = 0) {
   return true;
 }
 
+/** Inside the outer ring boulevard's centreline (x ±138, z ±98, corner radius 24). */
+export function insideRing2(x, z, margin = 0) {
+  const ax = 138 - margin;
+  const az = 98 - margin;
+  const r = 24 - margin;
+  const X = Math.abs(x);
+  const Z = Math.abs(z);
+  if (X > ax || Z > az) return false;
+  if (X > ax - r && Z > az - r) return Math.hypot(X - (ax - r), Z - (az - r)) <= r;
+  return true;
+}
+
 let treeColliders = false;
 const TREE_BLOCK = OCC.STREET | OCC.WATER | OCC.LANDMARK | OCC.BUILDING | OCC.YARD | OCC.PATH | OCC.FURN | OCC.EDGE;
 
@@ -442,6 +454,8 @@ export function treesDef() {
       const r = rng(4242);
       const pts = [];
       const step = 3.3;
+      // fewer trees on phones: they are the bulk of the vegetation geometry in a world this size
+      const treeDensity = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 ? 0.55 : 1;
       for (let gz = -HD + 2; gz < HD - 2; gz += step) {
         for (let gx = -HW + 2; gx < HW - 2; gx += step) {
           const x = gx + (r() - 0.5) * step * 0.9;
@@ -452,8 +466,12 @@ export function treesDef() {
             // groves and open lawns; the pond stays clear
             if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 4) continue;
             p = grove(x, z) > 0.56 ? 0.85 : 0.1;
+          } else if (!insideRing2(x, z, -6)) {
+            p = 0.7 * treeDensity; // the green belt outside the outer ring
+          } else if (!insideRing2(x, z, 6)) {
+            p = 0.08; // the outer ring's verges
           } else if (!insideRing(x, z, -6)) {
-            p = 0.8; // the green belt outside the ring
+            p = 0.16 * treeDensity; // the new districts: street trees do the work, a few more between lots
           } else if (!insideRing(x, z, 6)) {
             p = 0.08; // the ring's verges
           } else if (z < -33) p = 0.12; // downtown
@@ -469,7 +487,7 @@ export function treesDef() {
       pts.forEach(([x, z], i) => {
         const k = 0.75 + r() * 0.55;
         const kind = r();
-        const outer = !insideRing(x, z, -6);
+        const outer = !insideRing2(x, z, -6);
         if (kind >= 0.94) {
           bush(b, x, z, k, i);
           return;

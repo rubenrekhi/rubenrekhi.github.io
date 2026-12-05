@@ -1175,9 +1175,9 @@ export class Vehicles {
 
   _spawn(parking) {
     const small = this.small;
-    const nParked = small ? 10 : 20;
-    const nTraffic = small ? 10 : 20;
-    const nBus = small ? 1 : 2;
+    const nParked = small ? 16 : 36;
+    const nTraffic = small ? 14 : 34;
+    const nBus = small ? 2 : 3;
 
     // ---- the secret car first, so nothing else takes its corner
     this._spawnSecret();

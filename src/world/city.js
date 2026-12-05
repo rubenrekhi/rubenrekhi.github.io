@@ -21,7 +21,7 @@ import { placeMatrix, placeModel, placeTree, buildCityAssets, WORLD } from './ci
 import { STREETS, SIDEWALK, PLACES, rng, road, HW, HD, POND, nearestStreet } from './layout.js';
 import { PARK_PATHS, PARK_PLAZAS, PARK_BRIDGES, WATER_Y, bayParking, kerbBump } from './terrain.js';
 import { colliders } from './colliders.js';
-import { occ, OCC, streetFurnitureDefs, insideLoop, insideRing, broadleaf, bush, bench, globeLamp, bin, bollard, ensureCityMaterials } from './decor.js';
+import { occ, OCC, streetFurnitureDefs, insideLoop, insideRing, insideRing2, broadleaf, bush, bench, globeLamp, bin, bollard, ensureCityMaterials } from './decor.js';
 
 const pick = (r, arr) => arr[Math.floor(r() * arr.length) % arr.length];
 const range = (r, a, b) => a + (b - a) * r();
@@ -39,7 +39,16 @@ const CORE_X = -4; // downtown centre (between the two back connectors)
 /** Which district a point belongs to. */
 export function districtAt(x, z) {
   if (insideLoop(x, z)) return 'park';
-  if (!insideRing(x, z)) return x > 80 ? 'harbour' : 'outskirts';
+  if (!insideRing2(x, z)) return 'outskirts';
+  if (!insideRing(x, z)) {
+    // the outer band between the two ring boulevards: the skyline district at the back, then
+    // residential to the front, campus to the west and industry to the east
+    if (z < -64) return Math.abs(x) < 104 ? 'skyline' : 'midrise';
+    if (x > 90) return 'industrial';
+    if (x < -90) return z < 22 ? 'campus' : 'residential';
+    if (z > 64) return x > 70 ? 'midrise' : 'residential';
+    return 'midrise';
+  }
   if (x > 66 || (x > 56 && z > 30)) return 'industrial';
   if (x < -66 || (x < -46 && z > 34)) return 'campus';
   if (z < -32) return Math.abs(x - CORE_X) < 37 ? 'downtown' : 'midrise';
@@ -794,6 +803,10 @@ function specFor(district, pass, r, size = 0) {
       if (pass === 'ring' || (fill && size === 0)) return { kind: 'tower', w: range(r, 10.5, 14), dMax: fill ? 12 : 15, dMin: 10, set: fill ? 0 : 1.4, gap: range(r, 0.8, 2) };
       if (fill && size === 1) return { kind: 'midrise', w: range(r, 8, 10), dMax: 10, dMin: 7, set, gap: 0.5 };
       return { kind: 'shop', w: range(r, 6.5, 10), dMax: 7.5, dMin: 4.5, set, gap: range(r, 0.3, 1.0) };
+    case 'skyline':
+      if (pass === 'ring' || pass === 'street' || (fill && size === 0)) return { kind: 'tower', w: range(r, 12, 17), dMax: fill ? 13 : 16, dMin: 10.5, set: fill ? 0 : 1.6, gap: range(r, 1.5, 3.5) };
+      if (fill && size === 1) return { kind: 'midrise', w: range(r, 8, 10), dMax: 10, dMin: 7, set, gap: 0.5 };
+      return { kind: 'shop', w: range(r, 6.5, 10), dMax: 7.5, dMin: 4.5, set, gap: range(r, 0.3, 1.0) };
     case 'midrise':
       if (fill && size === 2) return { kind: 'shop', w: range(r, 6, 8), dMax: 7, dMin: 5, set, gap: 0.5 };
       return { kind: 'midrise', w: range(r, size ? 7 : 8.5, size ? 9 : 12), dMax: pass === 'ring' ? 12 : 10, dMin: size ? 6.5 : 7, set, gap: range(r, 0.1, 0.8) };
@@ -909,7 +922,7 @@ function addLot(lots, lot) {
  * will go, facing the nearest street (or turned a quarter, if that fits better).
  */
 function fillPockets(lots, r) {
-  const allow = ['downtown', 'midrise', 'residential', 'campus', 'industrial'];
+  const allow = ['downtown', 'skyline', 'midrise', 'residential', 'campus', 'industrial'];
   for (let z = -HD + 3; z < HD - 3; z += 1.5) {
     for (let x = -HW + 3; x < HW - 3; x += 1.5) {
       if (occ.at(x, z) & LOT_BLOCK) continue;
@@ -1173,7 +1186,7 @@ function park(prims, r) {
 
 /** East-edge harbour: a quay outside the ring with gantry cranes, containers and bollards. */
 function harbour(prims, r) {
-  const QX = 92.25;
+  const QX = 145.4;
   const Z0 = -46;
   const Z1 = 46;
   const cranes = [-22, 17];
@@ -1230,7 +1243,7 @@ function harbour(prims, r) {
 /** Landmarks in the island's four corners, outside the ring. */
 function corners(prims, r) {
   // NE: a pair of fuel tanks
-  for (const [i, [x, z, rad]] of [[87, -62, 3.4], [90.2, -54.5, 2.6]].entries()) {
+  for (const [i, [x, z, rad]] of [[142, -103, 3.4], [145.2, -95.5, 2.6]].entries()) {
     addFixed(prims, `corner-tank-${i}`, x, z, 0, (b) => {
       b.cyl([0, 0, 0], [2 * rad, 4.6, 2 * rad], P.white, { seg: 16 });
       b.dome([0, 4.6, 0], [2 * rad, rad * 0.45, 2 * rad], '#e4e0d6');
@@ -1242,7 +1255,7 @@ function corners(prims, r) {
   }
   // SE: a lighthouse on the corner of the island
   {
-    const [x, z] = [89.6, 64.4];
+    const [x, z] = [142, 103];
     addFixed(prims, 'corner-lighthouse', x, z, 0, (b) => {
       b.cyl([0, 0, 0], [5.0, 0.5, 5.0], P.stone, { seg: 12 });
       b.box([-1.8, 0.5, 1.4], [2.6, 2.4, 2.2], P.white);
@@ -1258,7 +1271,7 @@ function corners(prims, r) {
   }
   // NW: a water tower
   {
-    const [x, z] = [-88.5, -63.5];
+    const [x, z] = [-142, -103.5];
     addFixed(prims, 'corner-watertower', x, z, 0, (b) => {
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
@@ -1274,7 +1287,7 @@ function corners(prims, r) {
   }
   // SW: the campus observatory
   {
-    const [x, z] = [-88, 63];
+    const [x, z] = [-142, 103];
     addFixed(prims, 'corner-observatory', x, z, 0.7, (b) => {
       b.cyl([0, 0, 0], [6.2, 0.5, 6.2], P.stone, { seg: 16 });
       b.cyl([0, 0.5, 0], [5.4, 3.4, 5.4], P.white, { seg: 16 });
@@ -1328,15 +1341,19 @@ export function buildCity(prims) {
   // lots: towers along the ring first (the skyline), then everything facing the timeline road,
   // then the rest of the ring, the connectors, little cafés on the park side, and pockets
   const lots = [];
-  const ring = STREETS.find((s) => s.kind === 'ring');
+  const [ring, ring2] = STREETS.filter((s) => s.kind === 'ring');
   const tl = STREETS.find((s) => s.kind === 'timeline');
   const L = ring.path.length;
+  const ALLD = ['skyline', 'downtown', 'midrise', 'residential', 'campus', 'industrial'];
   march(lots, ring, -1, 0, L, 'ring', ['downtown', 'midrise', 'industrial'], r);
-  march(lots, tl, 1, 0, tl.path.length, 'timeline', ['downtown', 'midrise', 'residential', 'campus', 'industrial'], r);
+  march(lots, tl, 1, 0, tl.path.length, 'timeline', ALLD, r);
   march(lots, ring, -1, 0, L, 'ring', ['residential', 'campus', 'midrise', 'industrial', 'downtown'], r);
+  // the outer band: both sides of the inner ring's outside, the outer ring's inside
+  march(lots, ring, 1, 0, L, 'ring', ['skyline', 'midrise', 'industrial', 'residential', 'campus'], r);
+  march(lots, ring2, -1, 0, ring2.path.length, 'ring', ['skyline', 'midrise', 'industrial', 'residential', 'campus'], r);
   for (const st of STREETS) {
     if (st.kind !== 'street') continue;
-    for (const k of [1, -1]) march(lots, st, k, 0, st.path.length, 'street', ['downtown', 'midrise', 'residential', 'campus', 'industrial'], r);
+    for (const k of [1, -1]) march(lots, st, k, 0, st.path.length, 'street', ALLD, r);
   }
   march(lots, tl, -1, 0, tl.path.length, 'infill', ['park'], r);
   fillPockets(lots, r);
@@ -1350,7 +1367,12 @@ export function buildCity(prims) {
       const f = clamp(1 - Math.abs(lot.x - CORE_X) / 42, 0, 1);
       const back = clamp((-lot.z - 38) / 14, 0, 1); // the ring row stands tallest
       lot.h = clamp(19 + 26 * Math.pow(f, 0.8) * (0.55 + 0.45 * back) + (lr() - 0.5) * 6, 18, 47);
-      if (lot.fill) lot.h = Math.min(lot.h, 28);
+      if (lot.district === 'skyline') {
+        // a real skyline: the back district rises in a gradient towards its middle, 40–82 m
+        const mid = clamp(1 - Math.abs(lot.x) / 110, 0, 1);
+        lot.h = clamp(34 + 40 * Math.pow(mid, 0.9) + (lr() - 0.4) * 14, 34, 84);
+      }
+      if (lot.fill) lot.h = Math.min(lot.h, lot.district === 'skyline' ? 46 : 28);
       lot.style = lr() < 0.6 ? 'glass' : 'stone';
       towers.push(lot);
     } else if (lot.kind === 'midrise') {

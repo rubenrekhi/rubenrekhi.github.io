@@ -5,8 +5,10 @@
 // jib slowly slews the other way round. The tower itself (slender, gently twisting, its crown
 // flaring into a fan of feather-like blades) stands in the middle of it.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [12, 12], height: 16, title: 'Robinhood (2027)' };
+const TOWER = { x: 0, z: -2, w: 8.5, d: 7, h: 72, tiers: 3, crown: 'spire', skin: '#0f241a', led: '#00c805', glow: '#d6ffe0' };
+export const meta = { footprint: [12, 12], height: 16, title: 'Robinhood (2027)' , sign: towerSign(TOWER) };
 
 const LIME = P.robinhood;
 const HOARD = '#666b74';
@@ -42,6 +44,7 @@ function mast(b, cx, cz, y0, y1, hw, n, color) {
 }
 
 export function build(b) {
+  skyscraper(b, TOWER);
   const G = 0.2; // plinth top
   const G2 = G + 0.05; // site ground
 

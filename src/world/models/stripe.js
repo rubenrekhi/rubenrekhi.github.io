@@ -4,8 +4,10 @@
 // hammerhead tower crane rising through the core of the future building, its jib slowly slewing.
 // The building itself is a stepped stack of offset glass volumes slashed by a diagonal band.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [12, 12], height: 16, title: 'Stripe (2027)' };
+const TOWER = { x: 0, z: -1.8, w: 8.5, d: 8.5, h: 88, tiers: 3, crown: 'prism', skin: '#1d2b4f', led: '#635bff', glow: '#cfe8ff' };
+export const meta = { footprint: [12, 12], height: 16, title: 'Stripe (2027)' , sign: towerSign(TOWER) };
 
 const BLURPLE = P.stripe;
 const NAVY = '#1d2b4f';
@@ -42,6 +44,7 @@ function mast(b, cx, cz, y0, y1, hw, n, color) {
 }
 
 export function build(b) {
+  skyscraper(b, TOWER);
   const G = 0.2; // plinth top
   const G2 = G + 0.05; // site ground
 
