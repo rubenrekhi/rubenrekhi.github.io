@@ -5,7 +5,7 @@ const SH = (n) => `verify/shots/${n}.png`;
 const out = {};
 const browser = await launch();
 // ---------- desktop
-{
+if (!process.env.SKIPD) {
   const { page, errors } = await open(browser, { viewport: { width: 480, height: 270 } });
   out.d2_3 = await page.evaluate(async () => {
     const W = window.__world, G = window.__game, f = W.debug.folk;
@@ -45,6 +45,9 @@ const browser = await launch();
 // ---------- 2.3 title view (no Play)
 {
   const { page } = await open(browser, { viewport: { width: 480, height: 270 } }, '?debug', { play: false });
+  out.titleRiggedBeforeWait = await page.evaluate(() => window.__world.debug.folk.rigged);
+  await page.waitForFunction(() => window.__world.debug.folk.rigged, null, { timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   out.title = await page.evaluate(async () => {
     const f = window.__world.debug.folk; let n = 0; for (const p of f.people) { const m = p.actor.mixer, u = m.update.bind(m); m.update = (dt) => { n++; return u(dt); }; }
     for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return { mixersPerFrame: n / 4, people: f.people.length };
