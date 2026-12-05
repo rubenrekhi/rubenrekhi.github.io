@@ -1,0 +1,121 @@
+{
+ "titleRiggedBeforeWait": false,
+ "title": {
+  "mixersPerFrame": 14,
+  "people": 14
+ },
+ "fallback": {
+  "rigged": false,
+  "boxVisible": true,
+  "n": 14,
+  "errs": [
+   "error Failed to load resource: net::ERR_FAILED",
+   "warning Townsfolk model failed; keeping boxes TypeError: Failed to fetch\n    at mc.load (http://127.0.0.1:4173/assets/colliders-CeygsaZJ.js:5:26133)"
+  ]
+ },
+ "phone": {
+  "coarse": true,
+  "calls": 585,
+  "tris": 2222998,
+  "people": 14
+ },
+ "rects": [
+  {
+   "id": "hud-skip",
+   "act": "",
+   "x": 145,
+   "y": 102,
+   "w": 117,
+   "h": 30
+  },
+  {
+   "id": "hud-ib hud-missions-btn",
+   "act": "",
+   "x": 266,
+   "y": 102,
+   "w": 32,
+   "h": 30
+  },
+  {
+   "id": "hud-ib hud-sound",
+   "act": "",
+   "x": 302,
+   "y": 102,
+   "w": 32,
+   "h": 30
+  },
+  {
+   "id": "hud-ib hud-exit",
+   "act": "",
+   "x": 338,
+   "y": 102,
+   "w": 32,
+   "h": 30
+  },
+  {
+   "id": "hud-map-mode",
+   "act": "",
+   "x": 90,
+   "y": 54,
+   "w": 26,
+   "h": 26
+  },
+  {
+   "id": "hud-stick",
+   "act": "",
+   "x": 30,
+   "y": 514,
+   "w": 116,
+   "h": 116
+  },
+  {
+   "id": "hud-tb",
+   "act": "horn",
+   "x": 250,
+   "y": 526,
+   "w": 48,
+   "h": 48
+  },
+  {
+   "id": "hud-tb",
+   "act": "run",
+   "x": 312,
+   "y": 506,
+   "w": 56,
+   "h": 56
+  },
+  {
+   "id": "hud-tb",
+   "act": "jump",
+   "x": 226,
+   "y": 590,
+   "w": 62,
+   "h": 62
+  },
+  {
+   "id": "hud-tb",
+   "act": "punch",
+   "x": 244,
+   "y": 478,
+   "w": 48,
+   "h": 48
+  },
+  {
+   "id": "hud-tb",
+   "act": "use",
+   "x": 300,
+   "y": 574,
+   "w": 76,
+   "h": 76
+  }
+ ],
+ "overlaps": [],
+ "touchPunch": {
+  "wordSpawned": true,
+  "text": [
+   "Alpaca"
+  ],
+  "audio": 3
+ },
+ "errP": []
+}
