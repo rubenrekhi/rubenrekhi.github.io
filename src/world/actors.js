@@ -286,7 +286,7 @@ const LOD_ANIM = 70; // beyond this distance from the player, no animation
 const LOD_HIDE = 150;
 
 export class Townsfolk {
-  constructor(scene, { count = 16, sMax = 150 } = {}) {
+  constructor(scene, { count = 16, sMax = 150, streets = [] } = {}) {
     this.scene = scene;
     const k = 1.25;
     this.k = k;
@@ -307,11 +307,30 @@ export class Townsfolk {
     const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const tmp = new Color();
     this.people = [];
+    // the first ~40% stroll the timeline road; the rest spread over the ring boulevards and streets
+    const others = streets.filter((st) => st.kind !== 'timeline');
+    const totalLen = others.reduce((n, st) => n + st.path.length, 0);
+    const nRoad = others.length ? Math.ceil(count * 0.4) : count;
     for (let i = 0; i < count; i++) {
       const range = 4 + r() * 7;
-      const slot = (sMax - 24) / count;
+      const slot = (sMax - 24) / nRoad;
+      let st = null;
+      let s0 = 12 + slot * (i + 0.5 + (r() - 0.5) * 0.6);
+      if (i >= nRoad) {
+        let q = r() * totalLen;
+        st = others[0];
+        for (const o of others) {
+          q -= o.path.length;
+          if (q <= 0) {
+            st = o;
+            break;
+          }
+        }
+        s0 = st.closed ? r() * st.path.length : range + 6 + r() * Math.max(1, st.path.length - 2 * range - 12);
+      }
       const p = {
-        s0: 12 + slot * (i + 0.5 + (r() - 0.5) * 0.6),
+        st,
+        s0,
         range,
         v: 0.9 + r() * 0.6,
         ph: r() * Math.PI * 2,
@@ -443,9 +462,10 @@ export class Townsfolk {
       const dir = Math.cos(a) * p.v >= 0 ? 1 : -1;
       const speed = Math.abs(vel);
       p.walk += dt * (3 + speed * 5);
-      road.pointAt(s, pos);
-      road.tangentAt(s, tan);
-      const lat = (ROAD_W / 2 + SIDEWALK * (0.3 + 0.4 * ((i * 0.37) % 1))) * p.side;
+      const path = p.st ? p.st.path : road;
+      path.pointAt(s, pos);
+      path.tangentAt(s, tan);
+      const lat = ((p.st ? p.st.width : ROAD_W) / 2 + SIDEWALK * (0.3 + 0.4 * ((i * 0.37) % 1))) * p.side;
       const x = pos.x + tan.z * lat + p.kx;
       const z = pos.z - tan.x * lat + p.kz;
       p.x = x;

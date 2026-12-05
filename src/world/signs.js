@@ -1,10 +1,15 @@
 // Company logo signage on the landmark facades. Logos are simple wordmarks drawn to canvas
 // textures (no external assets). Each sign is placed from the landmark's own object-space
 // bounding box (front face = local +z, near the top), so it follows any change to a model's size.
-import { Group, Mesh, PlaneGeometry, BoxGeometry, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, Matrix4, Vector3 } from 'three';
+import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, Matrix4 } from 'three';
 
-const W = 1024;
+const W = 1024; // design space (logos are drawn 1024x256) ...
 const H = 256;
+const CW = 768; // ... into one atlas cell of 768x288 each (one shared texture and material)
+const CH = 288;
+const COLS = 2;
+const ROWS = 4;
+const ASPECT = CW / CH;
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
 const DESIGNS = {
@@ -87,8 +92,11 @@ const DESIGNS = {
     c.fillText('Jenna AI', 650, H / 2 + 8);
   },
   sevino(c) {
-    fill(c, '#f4ecdf');
-    text(c, 'Sevino', '#7a1f3d', 'italic 700 170px Georgia, "Times New Roman", serif', W / 2, H / 2 + 8);
+    fill(c, '#5c1230');
+    c.fillStyle = '#f4d58d';
+    c.fillRect(0, 0, W, 14);
+    c.fillRect(0, H - 14, W, 14);
+    text(c, 'Sevino', '#fff4e0', 'italic 900 190px Georgia, "Times New Roman", serif', W / 2, H / 2 + 8);
   },
   waterloo(c) {
     fill(c, '#111');
@@ -102,7 +110,7 @@ const DESIGNS = {
 
 function fill(c, col) {
   c.fillStyle = col;
-  c.fillRect(0, 0, W, H);
+  c.fillRect(-W, -H, W * 3, H * 3); // overfill: the cell clip trims it
 }
 function text(c, s, col, font, x, y, align = 'center', spacing = 0) {
   c.font = font;
@@ -114,70 +122,117 @@ function text(c, s, col, font, x, y, align = 'center', spacing = 0) {
   if ('letterSpacing' in c) c.letterSpacing = '0px';
 }
 
-function makeTexture(id) {
+const ORDER = Object.keys(DESIGNS);
+let atlas = null;
+/** One canvas texture holding every logo; cell (col,row) per design id. */
+function getAtlas() {
+  if (atlas) return atlas;
   const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  DESIGNS[id](cv.getContext('2d'));
+  cv.width = CW * COLS;
+  cv.height = CH * ROWS;
+  const c = cv.getContext('2d');
+  ORDER.forEach((id, i) => {
+    const ox = (i % COLS) * CW;
+    const oy = Math.floor(i / COLS) * CH;
+    c.save();
+    c.beginPath();
+    c.rect(ox, oy, CW, CH);
+    c.clip();
+    c.translate(ox, oy + (CH - H * 0.75) / 2);
+    c.scale(0.75, 0.75);
+    DESIGNS[id](c);
+    c.restore();
+  });
   const t = new CanvasTexture(cv);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
+  atlas = { tex: t, cell: (id) => ORDER.indexOf(id) };
+  return atlas;
+}
+
+/** UV rect (u0,v0,u1,v1) of a logo's cell, inset by a texel so mips do not bleed. */
+function cellUV(i) {
+  const col = i % COLS;
+  const row = Math.floor(i / COLS);
+  const e = 1.5;
+  return [(col * CW + e) / (CW * COLS), 1 - ((row + 1) * CH - e) / (CH * ROWS), ((col + 1) * CW - e) / (CW * COLS), 1 - (row * CH + e) / (CH * ROWS)];
+}
+
+/** One merged quad per face: {x,y,z} centre, ry yaw (0 faces +z), w width. */
+function quads(faces, uv) {
+  const pos = [];
+  const uvs = [];
+  const idx = [];
+  const nor = [];
+  faces.forEach((f, n) => {
+    const hw = f.w / 2;
+    const hh = f.w / ASPECT / 2;
+    const cs = Math.cos(f.ry);
+    const sn = Math.sin(f.ry);
+    // local corners (x right, y up) rotated about y, then translated
+    for (const [lx, ly] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+      pos.push(f.x + lx * cs, f.y + ly, f.z - lx * sn);
+      nor.push(sn, 0, cs);
+    }
+    uvs.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
+    const b = n * 4;
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  return g;
 }
 
 /**
- * Add a sign to each listed landmark.
+ * Add signage to each listed landmark. One shared atlas texture + material; one mesh per landmark
+ * (all faces merged), so the whole set costs a draw call per landmark.
+ *  - skyscrapers (custom[id] = towerSign()): a logo crown of big panels on all four faces near the top
+ *  - other landmarks: a large panel on the front (local +z) and the back
  * @param parent Group to add to.
  * @param prims PrimSystem, `local` Map<id, Box3> of object-space bounds.
  */
-export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS)) {
+export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS), custom = {}) {
   const signs = [];
-  const v = new Vector3();
+  const { tex, cell } = getAtlas();
+  const mat = new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.55, metalness: 0 });
   for (const id of ids) {
     const o = prims.objects.get(id);
     const lb = local.get(id);
     if (!o || !lb || !DESIGNS[id]) continue;
-    const bw = lb.max.x - lb.min.x;
-    const bh = lb.max.y - lb.min.y;
-    const width = Math.min(bw * 0.86, bh * 1.3, 11);
-    const height = width * (H / W);
-    const tex = makeTexture(id);
-    const mat = new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.6, metalness: 0 });
-    const g = new Group();
-    const face = new Mesh(new PlaneGeometry(width, height), mat);
-    const frameMat = new MeshStandardMaterial({ color: 0x15151a, roughness: 0.7 });
-    const frame = new Mesh(new BoxGeometry(width + 0.3, height + 0.3, 0.14), frameMat);
-    frame.position.z = -0.04;
-    face.position.z = 0.05;
-    const back = new Mesh(new PlaneGeometry(width, height), mat);
-    back.rotation.y = Math.PI; // readable from behind too
-    back.position.z = -0.13;
-    g.add(frame, face, back);
-    // front face of the bounding box, centred, tucked just under the roofline
-    const cx = (lb.min.x + lb.max.x) / 2;
-    const cy = lb.max.y - height / 2 - Math.max(0.5, bh * 0.06);
-    const fz = lb.max.z + 0.12;
-    g.position.set(cx, cy, fz);
-    g.updateMatrix();
-    const local4 = g.matrix.clone();
-    g.matrixAutoUpdate = false;
+    const cs = custom[id];
+    let faces;
+    if (cs && cs.faces) faces = cs.faces;
+    else {
+      const bw = lb.max.x - lb.min.x;
+      const bh = lb.max.y - lb.min.y;
+      const width = Math.min(bw * 0.98, bh * 1.5, 17);
+      const cx = (lb.min.x + lb.max.x) / 2;
+      const cy = lb.max.y - width / ASPECT / 2 - 0.3;
+      faces = [
+        { x: cx, y: cy, z: lb.max.z + 0.25, ry: 0, w: width },
+        { x: cx, y: cy, z: lb.min.z - 0.25, ry: Math.PI, w: width },
+      ];
+    }
+    const mesh = new Mesh(quads(faces, cellUV(cell(id))), mat);
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
     const root = new Group();
     root.matrixAutoUpdate = false;
-    root.add(g);
+    root.add(mesh);
     parent.add(root);
-    face.castShadow = frame.castShadow = true;
-    signs.push({ o, mat, root, g, local4, base: new Matrix4().copy(o.world), cy, v });
+    signs.push({ o, root });
   }
   return {
     /** night: 0..1 (U.uNight). */
     update(night) {
       for (const s of signs) {
         s.root.matrix.copy(s.o.world);
-        s.g.matrix.copy(s.local4);
         s.root.matrixWorldNeedsUpdate = true;
-        s.g.matrixWorldNeedsUpdate = true;
-        s.mat.emissiveIntensity = 0.1 + 0.9 * night;
       }
+      mat.emissiveIntensity = 0.45 + 0.55 * night;
     },
   };
 }

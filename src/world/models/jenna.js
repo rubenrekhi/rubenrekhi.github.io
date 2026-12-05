@@ -4,8 +4,10 @@
 // chart (violet -> gold) with a glowing arrow shooting up and to the right. A rose cornerstone
 // at the base (founding engineer) and a violet lobby canopy.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [10, 10], height: 18, title: 'Jenna AI' };
+const TOWER = { x: 0, z: -1.5, w: 7, d: 6.5, h: 78, tiers: 3, crown: 'spire', skin: '#2a2142', led: '#ff7ad9', glow: '#ffd9f4' };
+export const meta = { footprint: [10, 10], height: 18, title: 'Jenna AI' , sign: towerSign(TOWER) };
 
 const STONE = '#ebe4d8';
 const STONE_D = '#d9d0c1';
@@ -16,6 +18,7 @@ const BARS = ['#7d64c9', '#9d63c2', '#c16aa9', '#e08a82', '#e9b443'];
 const GLOW = '#fff0c2';
 
 export function build(b) {
+  skyscraper(b, TOWER);
   // ---- plinth + plaza ----------------------------------------------------------------------
   b.box([0, 0, 0], [10, 0.2, 10], P.stone);
   b.box([0, 0.2, 3.35], [9.7, 0.05, 3.2], P.cream, { mat: 'road' }); // z 1.75..4.95

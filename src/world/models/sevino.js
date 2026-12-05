@@ -4,8 +4,10 @@
 // facade and a rising candlestick chart on the roof. The hero: a bronze charging bull on a plinth
 // in the plaza, next to a giant smartphone kiosk whose glowing screen shows a chat + a chart.
 import { P } from './palette.js';
+import { skyscraper, towerSign } from '../skyscraper.js';
 
-export const meta = { footprint: [11, 9], height: 10, title: 'Sevino' };
+const TOWER = { x: 0, z: -1.4, w: 7, d: 6, h: 60, tiers: 3, crown: 'lantern', skin: '#4a2a35', led: '#e0a050', glow: '#ffe6b0' };
+export const meta = { footprint: [11, 9], height: 10, title: 'Sevino' , sign: towerSign(TOWER) };
 
 const TEAL = '#21505b';
 const TEAL_L = '#3c7682';
@@ -18,6 +20,7 @@ const BRONZE_D = '#87592b';
 const HORN = '#ead19a';
 
 export function build(b) {
+  skyscraper(b, TOWER);
   // ---- plinth + plaza ----------------------------------------------------------------------
   b.box([0, 0, 0], [11, 0.2, 9], P.stone);
   b.box([0, 0.2, 2.15], [10.7, 0.05, 4.5], P.cream, { mat: 'road' }); // z -0.1..4.4
