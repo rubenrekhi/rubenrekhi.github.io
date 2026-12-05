@@ -1,0 +1,34 @@
+{
+ "desktop480x270": {
+  "seconds": 189,
+  "steps": [
+   "walk",
+   "surge",
+   "punch x4",
+   "N cycle x4",
+   "jump",
+   "horn",
+   "missions list",
+   "turn+surge"
+  ],
+  "stillActive": true,
+  "errors": [],
+  "glStallWarnings": 4
+ },
+ "phone390x664": {
+  "seconds": 187,
+  "steps": [
+   "walk",
+   "surge",
+   "punch x4",
+   "N cycle x4",
+   "jump",
+   "horn",
+   "missions list",
+   "turn+surge"
+  ],
+  "stillActive": true,
+  "errors": [],
+  "glStallWarnings": 0
+ }
+}
