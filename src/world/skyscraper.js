@@ -29,11 +29,33 @@ export function tiers(cfg) {
   return out;
 }
 
+/**
+ * Logo crown for a tower: big panels on all four faces, in the upper part of the middle tier so they
+ * read from the title overview and from the streets. The two z faces sit above the two x faces so the
+ * (wider than the tower) panels never cross each other. Offsets keep them clear of the facade.
+ * Returns { faces:[{x,y,z,ry,w}], y, w, h } in model space (y = bottom of the lowest panel).
+ */
 export function towerSign(cfg) {
-  const t = tiers(cfg)[0];
-  const cz = cfg.z + t.d / 2 + 0.16;
-  // a big billboard, wider than the face, so it reads from the title overview and the street
-  return { x: cfg.x, y: t.y + t.h * 0.78, z: cz + 0.4, w: cfg.signW || Math.max(20, t.w * 2) };
+  const w0 = cfg.twin ? (cfg.w - cfg.gap) / 2 : cfg.w;
+  const ts = tiers({ ...cfg, w: w0 });
+  const k = Math.min(1, ts.length - 1);
+  const t = ts[k];
+  const sw = cfg.signW || Math.max(30, w0 * 3.4);
+  const sh = sw * (288 / 768);
+  const OFF = 0.45;
+  // half extents of the mounting tier (twin: the pair's outer edge)
+  // mounted clear of the widest (bottom) tier so a lower panel never sinks into it
+  const hd = ts[0].d / 2;
+  const hx = cfg.twin ? (w0 + cfg.gap) / 2 + ts[0].w / 2 : ts[0].w / 2;
+  const yz = t.y + t.h - sh / 2 - 0.8;
+  const yx = yz - sh - 0.9;
+  const faces = [
+    { x: cfg.x, y: yz, z: cfg.z + hd + OFF, ry: 0, w: sw },
+    { x: cfg.x, y: yz, z: cfg.z - hd - OFF, ry: Math.PI, w: sw },
+    { x: cfg.x + hx + OFF, y: yx, z: cfg.z, ry: Math.PI / 2, w: sw },
+    { x: cfg.x - hx - OFF, y: yx, z: cfg.z, ry: -Math.PI / 2, w: sw },
+  ];
+  return { faces, y: yx - sh / 2, w: sw, h: sh };
 }
 
 function oneTower(b, cfg, cx, cz, w, d, h, { faces = ['+z', '-z', '+x', '-x'], crown = cfg.crown } = {}) {
