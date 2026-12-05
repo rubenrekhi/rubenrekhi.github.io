@@ -1,0 +1,22 @@
+ok   #app is in game mode from the first paint
+ok   the old timeline UI is not in the page at all
+ok   the story panel is hidden before the game starts
+ok   the title screen shows the Play button
+ok   no story panel on the title screen
+ok   Play starts the game
+ok   W moves the player
+ok   no page errors
+ok   a deep link arrives at its mission and opens the story (prime)
+ok   the story panel is visible
+ok   Escape closes the story
+ok   no page errors
+ok   the Play button shows on a phone
+ok   no page errors on a phone
+ok   the skip link shows the text version
+ok   and hides the 3D view
+ok   "Back to the 3D city" returns
+ok   no WebGL: the text version shows
+ok   and it has the content
+
+all passed
+exit 0
