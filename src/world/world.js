@@ -304,9 +304,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const lb = local.get(it.id);
     if (!o || !lb) continue;
     const sg = MODELS[it.model || it.id]?.meta?.sign; // towers: label sits at the logo sign, not the spire
-    const anchor = new Vector3((lb.min.x + lb.max.x) / 2, sg ? sg.y - 7 : lb.max.y + 1.2, (lb.min.z + lb.max.z) / 2).applyMatrix4(o.world);
-    const major = it.kind === 'work' || it.kind === 'edu' || it.id === 'contact' || it.id === 'blog';
-    labels.push({ id: it.id, el: addLabel(it.id, it.title, major ? 'major' : 'minor'), anchor, major, x: -1e4, y: -1e4, vis: false });
+    const anchor = new Vector3((lb.min.x + lb.max.x) / 2, sg ? sg.y - 24 : lb.max.y + 1.2, (lb.min.z + lb.max.z) / 2).applyMatrix4(o.world);
+    const major = it.kind === 'work' || it.kind === 'edu' || !!sg || it.id === 'contact' || it.id === 'blog';
+    labels.push({ id: it.id, el: addLabel(it.id, it.title, major ? 'major' : 'minor'), anchor, major, slide: !!sg, x: -1e4, y: -1e4, vis: false });
   }
   let labelsOn = true;
 
@@ -360,11 +360,17 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       // keep the pill on screen near the edges (its stem stays on the building)
       l.dx = l.px >= 0 && l.px <= W ? MathUtils.clamp(l.px, l.w / 2 + 6, W - l.w / 2 - 6) - l.px : 0;
       const x0 = l.px + l.dx - l.w / 2;
-      const y1 = l.py - 13;
-      const y0 = y1 - l.h;
-      if (l.prio === 0 || free(x0, y0, x0 + l.w, y1)) {
-        placed.push([x0, y0, x0 + l.w, y1]);
-        l.next = true;
+      // if the spot is taken, slide the label down its tower (the stem still points at the building)
+      l.oy = 0;
+      for (const k of l.prio === 0 || !l.slide ? [0] : [0, 30, 60, 90]) {
+        const y1 = l.py + k - 13;
+        const y0 = y1 - l.h;
+        if (l.prio === 0 || free(x0, y0, x0 + l.w, y1)) {
+          placed.push([x0, y0, x0 + l.w, y1]);
+          l.next = true;
+          l.oy = k;
+          break;
+        }
       }
     }
     for (const l of labels) {
@@ -378,7 +384,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
         l.hot = hot;
       }
       if (l.vis) {
-        l.el.style.transform = `translate3d(${l.px.toFixed(1)}px, ${l.py.toFixed(1)}px, 0)`;
+        l.el.style.transform = `translate3d(${l.px.toFixed(1)}px, ${(l.py + l.oy).toFixed(1)}px, 0)`;
         const dx = l.dx ? `${l.dx.toFixed(0)}px` : '';
         if (dx !== l.dxs) l.el.style.setProperty('--dx', (l.dxs = dx) || null);
       }
