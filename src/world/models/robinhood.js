@@ -7,7 +7,7 @@
 import { P } from './palette.js';
 import { skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { x: 0, z: -2, w: 8.5, d: 7, h: 72, tiers: 3, crown: 'spire', skin: '#0f241a', led: '#00c805', glow: '#d6ffe0' };
+const TOWER = { x: 0, z: -2, w: 11, d: 8, h: 96, tiers: 3, crown: 'spire', skin: '#1c2622', glass: '#d3ece0', clad: '#151a19', logo: 'robinhood', logoSide: 'robinhoodMark' };
 export const meta = { footprint: [12, 12], height: 16, title: 'Robinhood (2027)' , sign: towerSign(TOWER) };
 
 const LIME = P.robinhood;
