@@ -2,6 +2,7 @@
 // textures (no external assets). Each sign is placed from the landmark's own object-space
 // bounding box (front face = local +z, near the top), so it follows any change to a model's size.
 import { Group, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, CanvasTexture, SRGBColorSpace, Matrix4 } from 'three';
+import { LOGOS } from './logos.js';
 
 const W = 1024; // design space (logos are drawn 1024x256) ...
 const H = 256;
@@ -166,7 +167,7 @@ function quads(faces, uv) {
   const nor = [];
   faces.forEach((f, n) => {
     const hw = f.w / 2;
-    const hh = f.w / ASPECT / 2;
+    const hh = (f.h ?? f.w / ASPECT) / 2;
     const cs = Math.cos(f.ry);
     const sn = Math.sin(f.ry);
     // local corners (x right, y up) rotated about y, then translated
@@ -186,10 +187,41 @@ function quads(faces, uv) {
   return g;
 }
 
+
+/**
+ * A material for one official logo (an SVG from logos.js) with a transparent background: the
+ * artwork is drawn to a canvas once it loads, and alphaTest cuts the logo out so it reads as letters
+ * mounted on the cladding rather than a panel.
+ */
+const logoMats = new Map();
+function logoMaterial(id) {
+  if (logoMats.has(id)) return logoMats.get(id);
+  const L = LOGOS[id];
+  const c = document.createElement('canvas');
+  const big = 1024;
+  c.width = L.aspect >= 1 ? big : Math.round(big * L.aspect);
+  c.height = L.aspect >= 1 ? Math.round(big / L.aspect) : big;
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 8;
+  const mat = new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.5, metalness: 0, alphaTest: 0.45 });
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    tex.needsUpdate = true;
+  };
+  img.src = L.url;
+  logoMats.set(id, mat);
+  return mat;
+}
+
 /**
  * Add signage to each listed landmark. One shared atlas texture + material; one mesh per landmark
  * (all faces merged), so the whole set costs a draw call per landmark.
- *  - skyscrapers (custom[id] = towerSign()): a logo crown of big panels on all four faces near the top
+ *  - skyscrapers (custom[id] = towerSign()): the official logo, flush on the cladding band at the top
  *  - other landmarks: a large panel on the front (local +z) and the back
  * @param parent Group to add to.
  * @param prims PrimSystem, `local` Map<id, Box3> of object-space bounds.
@@ -216,12 +248,21 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS), cus
         { x: cx, y: cy, z: lb.min.z - 0.25, ry: Math.PI, w: width },
       ];
     }
-    const mesh = new Mesh(quads(faces, cellUV(cell(id))), mat);
-    mesh.matrixAutoUpdate = false;
-    mesh.frustumCulled = false;
+    // faces with an official logo get its artwork (one mesh per logo); the rest use the atlas
+    const groups = new Map();
+    for (const f of faces) {
+      const logo = f.logo && LOGOS[f.logo] ? f.logo : null;
+      if (!groups.has(logo)) groups.set(logo, []);
+      groups.get(logo).push(f);
+    }
     const root = new Group();
     root.matrixAutoUpdate = false;
-    root.add(mesh);
+    for (const [logo, fs] of groups) {
+      const mesh = logo ? new Mesh(quads(fs, [0, 0, 1, 1]), logoMaterial(logo)) : new Mesh(quads(fs, cellUV(cell(id))), mat);
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      root.add(mesh);
+    }
     parent.add(root);
     signs.push({ o, root });
   }
@@ -233,6 +274,7 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS), cus
         s.root.matrixWorldNeedsUpdate = true;
       }
       mat.emissiveIntensity = 0.45 + 0.55 * night;
+      for (const m of logoMats.values()) m.emissiveIntensity = 0.45 + 0.55 * night;
     },
   };
 }

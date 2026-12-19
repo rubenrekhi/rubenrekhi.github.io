@@ -273,7 +273,7 @@ export const FOOT = {
   studio3d: [5, 5, 4],
   studio: [10, 9, 9],
   stripe: [12, 12, 96],
-  robinhood: [12, 12, 80],
+  robinhood: [12, 12, 100],
   contact: [6, 6, 22],
   blog: [6, 5, 5],
   shopify: [12, 10, 72],
@@ -292,7 +292,7 @@ const SLOTS = {
   blog: { s: 141, side: 'in', gap: 0.2 },
   contact: { s: 136, side: 'out', gap: 1.5 },
   stripe: { s: 163, side: 'in', gap: 0.6 },
-  robinhood: { s: 170, side: 'out', gap: -0.4 },
+  robinhood: { s: 178, side: 'out', gap: -0.4 }, // clear of Stripe's tower in the title overview
 };
 
 // Hand-placed landmarks (start of the road).
