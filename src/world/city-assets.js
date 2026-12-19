@@ -20,7 +20,8 @@
 //
 // Placement is plain math and works anywhere (the node smoke test builds the city); loading only
 // happens in a browser.
-import { InstancedMesh, Matrix4, Vector3, Quaternion, Euler, Color, Group } from 'three';
+import { InstancedMesh, Matrix4, Vector3, Quaternion, Euler, Color, Group, BufferGeometry, BufferAttribute } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from './materials.js';
 
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/city/`;
@@ -191,6 +192,27 @@ function tuneMaterial(m) {
 
 /** Mesh parts of a named model: [{ geometry, material, rel }] with rel = model-space matrix. */
 const partsCache = new Map();
+/** Bake each part's transform into a float copy of its geometry and merge them (null if they can't be). */
+function mergeParts(list) {
+  const names = Object.keys(list[0].geometry.attributes).sort().join();
+  if (list.some((r) => Object.keys(r.geometry.attributes).sort().join() !== names || !!r.geometry.index !== !!list[0].geometry.index)) return null;
+  const geos = list.map((r) => {
+    const g = new BufferGeometry();
+    for (const [n, a] of Object.entries(r.geometry.attributes)) {
+      // dequantize (the GLBs use KHR_mesh_quantization) so transforms and merging are exact
+      const out = new Float32Array(a.count * a.itemSize);
+      for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+      g.setAttribute(n, new BufferAttribute(out, a.itemSize));
+    }
+    if (r.geometry.index) g.setIndex(r.geometry.index.clone());
+    g.applyMatrix4(r.rel);
+    return g;
+  });
+  const merged = mergeGeometries(geos, false);
+  for (const g of geos) g.dispose();
+  return merged;
+}
+
 function partsOf(scene, name) {
   const key = `${scene.uuid}|${name}`;
   if (partsCache.has(key)) return partsCache.get(key);
@@ -199,10 +221,23 @@ function partsOf(scene, name) {
   if (node) {
     // relative to the node's parent: the node's own transform can carry the mesh's dequantization
     const inv = new Matrix4().copy(node.parent ? node.parent.matrixWorld : node.matrixWorld).invert();
+    const raw = [];
     node.traverse((o) => {
       if (!o.isMesh) return;
-      parts.push({ geometry: o.geometry, material: o.material, rel: new Matrix4().multiplyMatrices(inv, o.matrixWorld) });
+      raw.push({ geometry: o.geometry, material: o.material, rel: new Matrix4().multiplyMatrices(inv, o.matrixWorld) });
     });
+    // pieces of one model that share a material become one geometry: each part is a draw call
+    // per cell (the hydrant alone was ~10 parts), so this cuts calls in every pass
+    const byMat = new Map();
+    for (const r of raw) {
+      if (!byMat.has(r.material)) byMat.set(r.material, []);
+      byMat.get(r.material).push(r);
+    }
+    for (const [material, list] of byMat) {
+      const merged = list.length > 1 ? mergeParts(list) : null;
+      if (merged) parts.push({ geometry: merged, material, rel: new Matrix4() });
+      else parts.push(...list);
+    }
   } else console.warn(`[city-assets] no model "${name}"`);
   partsCache.set(key, parts);
   return parts;
@@ -242,7 +277,7 @@ export function buildCityAssets(root) {
         }
       }
       const white = new Color(1, 1, 1);
-      const mk = (part, list, target) => {
+      const mk = (part, list, target, cell) => {
         const mesh = new InstancedMesh(part.geometry, part.material, list.length);
         const tint = TINTABLE.test(part.material.name || '') && list.some((it) => it.tint);
         for (let i = 0; i < list.length; i++) {
@@ -256,6 +291,11 @@ export function buildCityAssets(root) {
         mesh.castShadow = !(lowShadow && DETAIL.test(mesh.name));
         mesh.receiveShadow = true;
         mesh.computeBoundingSphere();
+        if (cell) {
+          mesh.userData.cell = cell;
+          mesh.userData.cullDist = cullDistFor(mesh.name);
+          cellMeshes.push(mesh);
+        }
         target.add(mesh);
       };
       for (const { part, list } of buckets.values()) {
@@ -266,11 +306,13 @@ export function buildCityAssets(root) {
         const cells = new Map();
         for (const it of list) {
           const e = it.m.elements;
-          const k = `${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
-          if (!cells.has(k)) cells.set(k, []);
-          cells.get(k).push(it);
+          const cx = Math.floor(e[12] / CHUNK);
+          const cz = Math.floor(e[14] / CHUNK);
+          const k = `${cx},${cz}`;
+          if (!cells.has(k)) cells.set(k, { x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, list: [] });
+          cells.get(k).list.push(it);
         }
-        for (const l of cells.values()) mk(part, l, chunked);
+        for (const c of cells.values()) mk(part, c.list, chunked, c);
       }
     }
     whole = group;
@@ -295,6 +337,33 @@ export function placedCounts() {
 const CHUNK = 90;
 const chunked = new Group();
 let whole = null;
+const cellMeshes = []; // the per-cell copies, for cullCityCells
+const CELL_R = CHUNK * Math.SQRT1_2; // centre-to-corner of a cell
+// Phones: how far away (m) each kind of model is still drawn in the game view. Small props are
+// a lot of draw calls for a few pixels, so they go first; trees and lamps hold out longer. The
+// test is against the nearest corner of a 90 m cell, so things often stay drawn well past this.
+const CULL = [
+  [/^props:(street_lamp)/, 120],
+  [/^props:/, 60],
+  [/^trees:/, 140],
+  [/facade_objects|trim/, 100],
+];
+const cullDistFor = (name) => CULL.find(([re]) => re.test(name))?.[1] ?? Infinity;
+/**
+ * Hide the per-cell meshes whose cell is farther from (x, z) than their kind's draw distance,
+ * or than maxDist (where the fog is total). For phones; the desktop draws everything.
+ */
+export function cullCityCells(x, z, maxDist = Infinity, scale = 1) {
+  for (const m of cellMeshes) {
+    const c = m.userData.cell;
+    const d = Math.hypot(c.x - x, c.z - z) - CELL_R;
+    m.visible = d < Math.min(m.userData.cullDist * scale, maxDist);
+  }
+}
+/** Undo cullCityCells (every cell drawn again). */
+export function uncullCityCells() {
+  for (const m of cellMeshes) m.visible = true;
+}
 /** Game view: draw the per-cell copy (culls); overview: the whole-city meshes (fewer calls). */
 export function setCityChunked(on) {
   chunked.visible = on;

@@ -157,6 +157,7 @@ export function createGame(world, opts) {
   const { scene, camera, canvas, ruben, vehicles, geese } = world;
   const reducedMotion = !!opts.reducedMotion;
   const coarse = matchMedia('(pointer: coarse)').matches;
+  const shadowAt = { n: 0, x: 0, z: 0 }; // last shadow-map redraw in the game view
   const byId = new Map(opts.items.map((i) => [i.id, i]));
   const state = load();
   const save = () => {
@@ -965,9 +966,15 @@ export function createGame(world, opts) {
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 5));
       camera.updateProjectionMatrix();
     }
-    // the shadow box follows the player and is redrawn every frame (things move)
-    world.env?.followShadow?.(P.x, P.z, car ? 40 : 24);
-    world.refreshShadows();
+    // the shadow box follows the player and is redrawn every frame (things move); phones redraw
+    // it every third frame, or sooner once the player has moved a couple of metres
+    if (!world.lite || ++shadowAt.n >= 3 || Math.hypot(P.x - shadowAt.x, P.z - shadowAt.z) > 2) {
+      shadowAt.n = 0;
+      shadowAt.x = P.x;
+      shadowAt.z = P.z;
+      world.env?.followShadow?.(P.x, P.z, car ? 40 : 24);
+      world.refreshShadows();
+    }
   }
 
 

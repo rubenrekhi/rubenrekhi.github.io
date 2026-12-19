@@ -128,6 +128,8 @@ export const TOD = {
 // ours is, with the sun disc clipped (the directional light is the sun) and its brightness matched
 // to the procedural sky. The visible sky stays procedural.
 export const HDRI_URL = `${import.meta.env.BASE_URL}assets/env/syferfontein_18d_clear_puresky_1k.hdr`;
+/** Half-size copy (512×256) for phones: a quarter of the download and of the load-time sun search. */
+export const HDRI_URL_SMALL = `${import.meta.env.BASE_URL}assets/env/syferfontein_18d_clear_puresky_512.hdr`;
 
 const COLOR_KEYS = ['glow', 'sun', 'disc', 'hemiSky', 'hemiGround', 'glass'];
 const NUM_KEYS = ['skyI', 'glowI', 'sunI', 'discI', 'discSize', 'hemiI', 'envI', 'exposure', 'clouds', 'night', 'stars', 'shadowI', 'hdri'];

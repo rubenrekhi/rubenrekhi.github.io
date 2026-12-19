@@ -305,7 +305,7 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
   let broken = false;
   let checked = false;
   const size = new Vector2(1, 1);
-  let samples = 4;
+  let samples = -1;
 
   const rtOpts = { type: HalfFloatType, depthBuffer: false, stencilBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false };
   let sceneRT = null;
@@ -422,8 +422,9 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x);
     const h = Math.max(1, size.y);
-    // 4× MSAA, or 2× on very dense screens where the pixels are already small
-    const want = w * h > 3.2e6 ? 2 : 4;
+    // 4× MSAA, or 2× on very dense screens where the pixels are already small; none on phones
+    // ('low'), which render without antialiasing in the daytime too (their screens are dense)
+    const want = !high ? 0 : w * h > 3.2e6 ? 2 : 4;
     if (!sceneRT || want !== samples) {
       samples = want;
       sceneRT?.dispose();
