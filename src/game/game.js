@@ -8,7 +8,7 @@ import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
-import { NOW, skills } from '../content.js';
+import { skills } from '../content.js';
 import { createHud } from './hud.js';
 import { Beacon, Collectibles, Fireworks } from './fx.js';
 import { createAudio } from './audio.js';
@@ -185,7 +185,7 @@ export function createGame(world, opts) {
       story,
       index: story ? storyIds.indexOf(id) + 1 : 0,
       title: it.title,
-      subtitle: it.appear > NOW ? `${it.subtitle || ''}${it.subtitle ? ' · ' : ''}coming ${Math.floor(it.appear)}` : it.subtitle || '',
+      subtitle: it.subtitle || '',
       place: pl,
       entry: entryPoint(pl),
       accent: cssColor(opts.accent?.(id)),

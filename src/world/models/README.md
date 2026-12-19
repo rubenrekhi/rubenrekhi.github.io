@@ -1,7 +1,7 @@
 # Writing a model
 
-The site is a miniature city that grows along a road as the visitor scrubs through Ruben's
-career. Each landmark (a job, a project, the blog...) is a **model**: one file in this folder
+The site is a 3D city that the visitor explores as Ruben, with a building for each part of his
+career along the main road. Each landmark (a job, a project, the blog...) is a **model**: one file in this folder
 that exports `build(b)`. The file name is the model id (`shopify.js` → `shopify`). No registry
 edit is needed. See `shopify.js` for a complete example.
 

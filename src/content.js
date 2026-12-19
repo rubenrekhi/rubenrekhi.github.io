@@ -1,11 +1,9 @@
-// Everything the site says lives here: the 3D city, the panels, the timeline and the static
-// (no-JS / search engine) version are all generated from this file.
+// Everything the site says lives here: the 3D city, the game's missions, the panels and the
+// static (no-JS / search engine) version are all generated from this file.
 //
-// Dates are 'YYYY-MM' strings. `model` names a file in src/world/models/.
-// To add a job or project: add an entry below and (optionally) a model; the road, timeline and
-// index pick it up automatically. Update `asOf` when you update the content.
-
-export const asOf = '2026-12';
+// Dates are 'YYYY-MM' strings, shown as written (nothing on the site depends on today's date).
+// `model` names a file in src/world/models/. To add a job or project: add an entry below and
+// (optionally) a model; the index and the text version pick it up automatically.
 
 export const profile = {
   name: 'Ruben Rekhi',
@@ -34,7 +32,7 @@ export const experience = [
     role: 'Incoming Intern',
     start: '2027-01',
     end: '2027-12',
-    fuzzy: true, // exact term not public: drawn as "sometime in 2027"
+    fuzzy: true, // exact term not public: shown as "2027", still a construction site in the city
     place: '2027',
     summary: 'Joining Robinhood for an internship in 2027. The crane is already on site.',
     points: [],
@@ -214,32 +212,7 @@ export const places = [
   },
 ];
 
-/** Caption track shown while the timeline plays: what was happening at each point. */
-export const captions = [
-  { at: '2025-01', text: 'Studying computer science at the University of Waterloo.' },
-  { at: '2025-06', text: 'Founding engineer at Jenna AI. An AI financial advisor for 1,100+ monthly users; event-to-screen latency from 2.4 s to 180 ms.' },
-  { at: '2026-05', text: 'Shopify, applied ML on the storefront agent. A deterministic LLM test harness cut prompt-change regressions by 61%.' },
-  { at: '2026-07', text: 'Sevino, an AI-native brokerage where you trade in plain English. I’m CTO.' },
-  { at: '2026-08', text: 'A Cursor for 3D: an agent that writes Blender code and streams back a playable scene.' },
-  { at: '2026-09', text: 'ML Research Resident at Prime Intellect, building RL environments for 3D scene generation.' },
-  { at: '2026-11', text: 'Studio3D Bench: 7 models, 30 tasks. Every scene is public, and you can walk through it yourself.' },
-  { at: '2026-12', text: 'Started a blog. You are here: RL research at Prime Intellect, final year at Waterloo.' },
-  { at: '2027-01', text: 'Next: internships at Stripe and Robinhood. Construction has started.' },
-  { at: '2027-10', text: 'Graduating from Waterloo, December 2027.' },
-];
-
 // ---------------------------------------------------------------------------------------------
-
-/** 'YYYY-MM' (or 'YYYY-MM-DD') → decimal year at the start of that month/day. */
-export function toYear(s) {
-  if (!s) return null;
-  const [y, m = '1', d = '1'] = s.split('-');
-  return Number(y) + (Number(m) - 1) / 12 + (Number(d) - 1) / 365;
-}
-
-export const NOW = toYear(asOf) + 3 / 365; // early December 2026
-export const T0 = 2025.0;
-export const T1 = 2028.0;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtMonth(s) {
@@ -251,48 +224,19 @@ export function fmtRange(start, end, fuzzy) {
   if (fuzzy) return start.slice(0, 4);
   return `${fmtMonth(start)} – ${end ? fmtMonth(end) : 'Now'}`;
 }
-export function yearToLabel(t) {
-  const y = Math.floor(t + 1e-6);
-  const m = Math.min(11, Math.floor((t - y) * 12 + 1e-6));
-  return `${MONTHS[m]} ${y}`;
-}
 
 /**
- * Everything that becomes a landmark in the city, in one list with its date range.
+ * Everything that becomes a landmark in the city, in one list.
  * kind: 'work' | 'edu' | 'project' | 'place'
  */
 export function landmarks() {
   const out = [];
-  out.push({ ...education, kind: 'edu', title: education.org, subtitle: education.role, from: toYear(education.start), to: toYear(education.end), appear: T0 });
-  for (const e of experience) {
-    const from = toYear(e.start);
-    out.push({
-      ...e,
-      kind: 'work',
-      title: e.org,
-      subtitle: e.role,
-      from,
-      to: e.end ? toYear(e.end) + 1 / 12 : NOW,
-      future: from > NOW,
-      appear: from > NOW ? NOW - 0.02 : from,
-    });
-  }
+  out.push({ ...education, kind: 'edu', title: education.org, subtitle: education.role });
+  for (const e of experience) out.push({ ...e, kind: 'work', title: e.org, subtitle: e.role });
   for (const p of projects) {
     if (!p.model) continue;
-    out.push({ ...p, kind: 'project', title: p.name, subtitle: p.tagline, from: toYear(p.date), to: toYear(p.date), appear: toYear(p.date) });
+    out.push({ ...p, kind: 'project', title: p.name, subtitle: p.tagline });
   }
-  for (const p of places) {
-    const from = p.date ? toYear(p.date) : NOW - 0.02;
-    out.push({
-      ...p,
-      kind: 'place',
-      title: p.name,
-      subtitle: p.tagline,
-      from,
-      to: from,
-      future: from > NOW,
-      appear: p.id === 'contact' ? T0 : from > NOW ? NOW - 0.02 : from,
-    });
-  }
+  for (const p of places) out.push({ ...p, kind: 'place', title: p.name, subtitle: p.tagline });
   return out;
 }
