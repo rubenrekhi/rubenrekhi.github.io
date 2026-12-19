@@ -1,5 +1,5 @@
 // Sky, sun, seasons and weather. Time of day comes from the visitor's clock (or the toggle);
-// the season comes from the timeline date, so scrubbing through the years cycles the weather.
+// the season is fixed by the caller (world.js sets late summer).
 //
 // Lighting is physically based: the procedural sky (gradient, sun glow, drifting clouds, and the
 // lit ground below the horizon) is baked into a PMREM environment map whenever the light changes,
