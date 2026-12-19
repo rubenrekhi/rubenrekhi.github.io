@@ -366,7 +366,7 @@ export class Townsfolk {
 
   /** Load the rigged character and swap the boxes for clones of it. */
   async load(url) {
-    const gltf = await new GLTFLoader().loadAsync(url);
+    const gltf = await new GLTFLoader().setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder).loadAsync(url); // ruben.glb is meshopt-compressed
     const clips = {};
     for (const c of gltf.animations) clips[c.name.split('|').pop()] = c;
     const pick = (...n) => n.map((x) => clips[x]).find(Boolean);
@@ -413,10 +413,13 @@ export class Townsfolk {
         const m0 = meshes[0];
         const one = new SkinnedMesh(g, folkMat);
         p.mesh = one;
-        one.frustumCulled = false;
         one.castShadow = true;
         m0.parent.add(one);
         one.bind(m0.skeleton, m0.bindMatrix);
+        // culled by a padded bind-pose sphere (room for swinging limbs), so people behind the
+        // camera or outside the shadow box are not drawn
+        one.computeBoundingSphere();
+        one.boundingSphere.radius *= 1.6;
         for (const mm of meshes) mm.removeFromParent();
       }
       const inner = new Group();

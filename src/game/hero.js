@@ -13,7 +13,7 @@ const RECOLOR = {
 };
 
 export async function loadHero(url) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await new GLTFLoader().setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder).loadAsync(url); // ruben.glb is meshopt-compressed
   return new Hero(gltf);
 }
 

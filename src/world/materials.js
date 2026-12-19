@@ -852,6 +852,11 @@ const KIND_TEX = {
 };
 export const GROUND_TEX_BASE = `${import.meta.env.BASE_URL}assets/env/`;
 const groundCache = {};
+let groundLite = false;
+/** Phones: half-size (512 px) ground colour maps — a quarter of the download and GPU memory. */
+export function setGroundTexturesLite(on) {
+  groundLite = !!on;
+}
 function groundSet(name) {
   if (groundCache[name]) return groundCache[name];
   const def = GROUND_SETS[name];
@@ -871,7 +876,7 @@ function groundSet(name) {
   };
   const load = (key, srgb, onImage) => {
     const t = loader.load(
-      `${GROUND_TEX_BASE}${def.id}_${key}.jpg`,
+      `${GROUND_TEX_BASE}${def.id}_${key}${groundLite && key === 'diff' ? '_512' : ''}.jpg`,
       (tex) => {
         onImage?.(tex.image);
         done();

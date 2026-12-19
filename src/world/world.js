@@ -21,8 +21,8 @@ import {
   Ray,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { U, applyGroundTextures } from './materials.js';
-import { Environment, seasonAt } from './environment.js';
+import { U, applyGroundTextures, setGroundTexturesLite } from './materials.js';
+import { Environment, seasonAt, HDRI_URL_SMALL } from './environment.js';
 import { PrimSystem } from './prims.js';
 import { buildSigns } from './signs.js';
 import { MODELS } from './models/index.js';
@@ -30,7 +30,7 @@ import { P as PAL } from './models/palette.js';
 import { PLACES, FOOT, road, HW, HD, STREETS } from './layout.js';
 import { buildTerrain, heightAt } from './terrain.js';
 import { buildCity } from './city.js';
-import { buildCityAssets, lampSpots, setLowShadowDetail, setCityChunked } from './city-assets.js';
+import { buildCityAssets, lampSpots, setLowShadowDetail, setCityChunked, cullCityCells } from './city-assets.js';
 import { Vehicles } from './vehicles.js';
 import { createPost } from './post.js';
 import { colliders } from './colliders.js';
@@ -61,7 +61,8 @@ export function detectWebGL() {
 export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover }) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(innerWidth, innerHeight) < 700;
-  setLowShadowDetail(small || coarse);
+  const lite = small || coarse; // phones and small screens: fewer draw calls, cheaper effects
+  setLowShadowDetail(lite);
   const dprMax = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
   let dpr = Math.min(dprMax, coarse ? 1.25 : 1.75); // phones: real textures + HDRI cost fill rate
 
@@ -76,7 +77,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.5, 2400);
-  const env = new Environment(scene, renderer, { shadowSize: small || coarse ? 2048 : 4096, extent: Math.ceil(Math.hypot(HW, HD) * 0.92) });
+  const env = new Environment(scene, renderer, { shadowSize: lite ? 2048 : 4096, extent: Math.ceil(Math.hypot(HW, HD) * 0.92), hdri: lite ? HDRI_URL_SMALL : true });
+  setGroundTexturesLite(lite);
 
   // give the main thread back between the expensive build steps (input stays responsive)
   const yieldNow = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
@@ -538,6 +540,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     if (env.update(dt, time)) shadowCountdown = Math.max(shadowCountdown, 1);
     geese.update(dt, time);
     setCityChunked(!!playerPos);
+    // phones: in the game view, skip distant props (and anything past the fog) — far fewer draw calls
+    if (lite && playerPos) cullCityCells(camera.position.x, camera.position.z, env.fog.far + 20);
     folk.update(dt, time, playerPos, camera.position);
     const vEvents = vehicles.update(dt, time, { player: playerPos, night: U.uNight.value });
     for (const fn of tickHooks) fn(dt, time, vEvents);
@@ -655,6 +659,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       lastInteract = performance.now();
     },
     // ---- game layer ----
+    lite,
     scene,
     camera,
     canvas,
