@@ -243,7 +243,7 @@ function partsOf(scene, name) {
   return parts;
 }
 
-export function buildCityAssets(root) {
+export function buildCityAssets(root, { warm } = {}) {
   const batch = pending.splice(0);
   if (typeof window === 'undefined' || !batch.length) return Promise.resolve(null);
   const p = (async () => {
@@ -315,6 +315,8 @@ export function buildCityAssets(root) {
         for (const c of cells.values()) mk(part, c.list, chunked, c);
       }
     }
+    // compile the new materials before the models appear (the game-view cells too)
+    if (warm) await Promise.all([warm(group), warm(chunked)]);
     whole = group;
     group.visible = !chunked.visible;
     root.add(group);

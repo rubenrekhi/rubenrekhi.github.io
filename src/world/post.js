@@ -33,6 +33,9 @@ import {
   Matrix4,
   Vector3,
   AdditiveBlending,
+  Scene,
+  Mesh,
+  PlaneGeometry,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { U } from './materials.js';
@@ -448,11 +451,53 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
     renderer.render(scene, camera);
   }
 
+  /** Whether this frame goes through the HDR target (false: straight to the screen). */
+  const composited = () => enabled && !broken && (high || night >= 0.04);
+
+  /**
+   * Compile `obj`'s shaders, lit by the scene, for the buffer the scene is really drawn into.
+   * three keys programs by the current render target (screen: sRGB + tone mapping; HDR target:
+   * linear, none), so compiling with the screen bound would build programs the frame never uses
+   * and the first frame would compile them all again.
+   */
+  function compile(obj, cam) {
+    const prev = renderer.getRenderTarget();
+    if (composited() && !sceneRT) setSize();
+    renderer.setRenderTarget(composited() ? sceneRT : null);
+    try {
+      return renderer.compileAsync(obj, cam, scene);
+    } finally {
+      renderer.setRenderTarget(prev);
+    }
+  }
+
+  /** Compile this chain's own passes up front (resolves when they are ready). */
+  function precompile(cam) {
+    if (!composited()) return Promise.resolve();
+    const geo = new PlaneGeometry(2, 2);
+    geo.deleteAttribute('normal'); // like the full-screen quad's (normals are part of the program key)
+    const inner = new Scene();
+    for (const m of [aoMat, blurMat, preMat, downMat, upMat]) inner.add(new Mesh(geo, m));
+    const out = new Scene();
+    out.add(new Mesh(geo, compMat(aoOn && !!sceneRT.depthTexture && params.aoStrength > 0.001)));
+    const prev = renderer.getRenderTarget();
+    const jobs = [];
+    try {
+      renderer.setRenderTarget(mips[0]); // intermediate passes: linear, no tone mapping
+      jobs.push(renderer.compileAsync(inner, cam));
+      renderer.setRenderTarget(null); // the composite goes to the screen
+      jobs.push(renderer.compileAsync(out, cam));
+    } finally {
+      renderer.setRenderTarget(prev);
+    }
+    return Promise.all(jobs).finally(() => geo.dispose());
+  }
+
   function render() {
     const info = renderer.info;
     info.autoReset = false;
     info.reset();
-    if (!enabled || broken || (!high && night < 0.04)) return renderDirect();
+    if (!composited()) return renderDirect();
     if (!sceneRT) setSize();
 
     // scene → MSAA HDR target (resolved to a texture, depth too)
@@ -545,6 +590,8 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
   return {
     params,
     render,
+    compile,
+    precompile,
     setSize,
     setNight(n) {
       night = Math.min(1, Math.max(0, n || 0));

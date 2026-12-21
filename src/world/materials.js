@@ -17,6 +17,7 @@ import {
   MeshPhysicalMaterial,
   MeshBasicMaterial,
   DataTexture,
+  Texture,
   RedFormat,
   RGBAFormat,
   UnsignedByteType,
@@ -27,6 +28,7 @@ import {
   ShaderChunk,
   ShaderLib,
   TextureLoader,
+  ImageBitmapLoader,
   SRGBColorSpace,
 } from 'three';
 
@@ -380,6 +382,12 @@ export function makeStd({
 } = {}) {
   detailTextures();
   const m = new MeshStandardMaterial({ color, roughness, metalness, flatShading: flat, vertexColors });
+  // Put the defines on the material itself, not only on the shader in onBeforeCompile: three keys
+  // programs by material.defines, and onBeforeCompile writes into that same object, so a key taken
+  // before the first compile would miss them and the next key (e.g. after the sky light is
+  // re-baked) would differ, recompiling the city's biggest shaders mid-frame.
+  if (paving) m.defines.MQ_PAVING = '';
+  if (detail) m.defines.MQ_DETAIL = '';
   m.onBeforeCompile = (shader) => {
     addUniforms(shader, ['uSnow', 'uSnowColor', 'uGround']);
     shader.uniforms.mqNoiseTex = U.tNoise;
@@ -857,6 +865,14 @@ let groundLite = false;
 export function setGroundTexturesLite(on) {
   groundLite = !!on;
 }
+/** createImageBitmap with the options used here (not in Safari before 17 or Firefox before 98). */
+function bitmapsOK() {
+  if (typeof createImageBitmap === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const safari = /^((?!chrome|android).)*safari/i.test(ua) && Number((ua.match(/Version\/(\d+)/) || [])[1] || 0);
+  const firefox = Number((ua.match(/Firefox\/(\d+)/) || [])[1] || 0);
+  return !(safari !== false && safari < 17) && !(firefox && firefox < 98);
+}
 function groundSet(name) {
   if (groundCache[name]) return groundCache[name];
   const def = GROUND_SETS[name];
@@ -875,15 +891,38 @@ function groundSet(name) {
     if (--left === 0) set.on.value = 1;
   };
   const load = (key, srgb, onImage) => {
-    const t = loader.load(
-      `${GROUND_TEX_BASE}${def.id}_${key}${groundLite && key === 'diff' ? '_512' : ''}.jpg`,
-      (tex) => {
-        onImage?.(tex.image);
-        done();
-      },
-      undefined,
-      () => console.warn(`materials: ground texture ${def.id}_${key} failed to load`),
-    );
+    const url = `${GROUND_TEX_BASE}${def.id}_${key}${groundLite && key === 'diff' ? '_512' : ''}.jpg`;
+    const warn = () => console.warn(`materials: ground texture ${def.id}_${key} failed to load`);
+    let t;
+    if (bitmapsOK()) {
+      // decoded off the main thread (an <img> would be decoded on it, during the upload, while the
+      // city is already moving); pre-flipped and unconverted exactly as the <img> upload would be
+      t = new Texture();
+      t.flipY = false;
+      new ImageBitmapLoader()
+        .setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: srgb ? 'default' : 'none' })
+        .load(
+          url,
+          (bmp) => {
+            t.image = bmp;
+            t.needsUpdate = true;
+            onImage?.(bmp);
+            done();
+          },
+          undefined,
+          warn,
+        );
+    } else {
+      t = loader.load(
+        url,
+        (tex) => {
+          onImage?.(tex.image);
+          done();
+        },
+        undefined,
+        warn,
+      );
+    }
     t.wrapS = t.wrapT = RepeatWrapping;
     t.anisotropy = 8;
     if (srgb) t.colorSpace = SRGBColorSpace;
@@ -1087,6 +1126,14 @@ export function pbrSurface(material, kind = 'asphalt') {
     shader.defines.PBR_TEX_ROUGH = kt[3].toFixed(2);
     shader.defines.PBR_TEX_ROT = kt[4];
   };
+  // stable program key from the start (see makeStd)
+  material.defines = Object.assign(material.defines || {}, {
+    PBR_KIND: K,
+    PBR_TEX_AMT: kt[1].toFixed(2),
+    PBR_TEX_SAT: kt[2].toFixed(2),
+    PBR_TEX_ROUGH: kt[3].toFixed(2),
+    PBR_TEX_ROT: kt[4],
+  });
   material.customProgramCacheKey = function () {
     return (prevKey ? prevKey.call(this) : '') + `|pbr3-${K}`;
   };

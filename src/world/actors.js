@@ -365,7 +365,7 @@ export class Townsfolk {
   }
 
   /** Load the rigged character and swap the boxes for clones of it. */
-  async load(url) {
+  async load(url, { warm } = {}) {
     const gltf = await new GLTFLoader().setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder).loadAsync(url); // ruben.glb is meshopt-compressed
     const clips = {};
     for (const c of gltf.animations) clips[c.name.split('|').pop()] = c;
@@ -386,6 +386,7 @@ export class Townsfolk {
     // glTF primitives of one mesh are separate SkinnedMeshes here; geometry groups need no unmerging
     const base = srcMeshes.length ? mergeGeometries(parts) : null;
     const folkMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+    const actors = [];
     const tint = new Color();
     for (const p of this.people) {
       const model = skeletonClone(gltf.scene);
@@ -439,8 +440,11 @@ export class Townsfolk {
       act.idle?.setEffectiveWeight(0);
       if (act.walk) act.walk.time = Math.random() * act.walk.getClip().duration;
       if (act.hit) act.hit.setLoop(LoopOnce, 1);
-      p.actor = { group, inner, mixer, act };
+      actors.push([p, { group, inner, mixer, act }]);
     }
+    // compile the people's shader before they appear, so their first frame doesn't stall on it
+    if (warm && actors.length) await warm(actors[0][1].inner);
+    for (const [p, a] of actors) p.actor = a;
     this.rigged = true;
     for (const im of [this.body, this.head, this.legs]) im.visible = false;
   }

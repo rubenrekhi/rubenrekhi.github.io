@@ -16,7 +16,8 @@ function prerender() {
   };
 }
 
-// Start downloading the 3D city chunk with the page instead of after main.js has run.
+// Start downloading the 3D city chunk (and three.js, which it imports) with the page instead of
+// after main.js has run; the game chunk, only needed on Play, at low priority.
 function preloadWorld() {
   return {
     name: 'preload-world',
@@ -24,20 +25,17 @@ function preloadWorld() {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        let files = ctx.chunk?.dynamicImports ?? [];
-        if (!files.length && ctx.bundle) {
-          files = Object.values(ctx.bundle)
-            .filter((c) => c.type === 'chunk' && /\/src\/world\/world\.js$/.test(c.facadeModuleId || ''))
-            .map((c) => c.fileName);
-        }
-        return {
-          html,
-          tags: files.map((f) => ({
-            tag: 'link',
-            attrs: { rel: 'modulepreload', href: '/' + f, crossorigin: true, fetchpriority: 'low' },
-            injectTo: 'head',
-          })),
-        };
+        const chunks = Object.values(ctx.bundle || {}).filter((c) => c.type === 'chunk');
+        const byFile = new Map(chunks.map((c) => [c.fileName, c]));
+        const world = chunks.find((c) => /\/src\/world\/world\.js$/.test(c.facadeModuleId || ''));
+        const urgent = world ? [world.fileName, ...world.imports.filter((f) => !byFile.get(f)?.isEntry)] : [];
+        const lazy = (ctx.chunk?.dynamicImports ?? []).filter((f) => !urgent.includes(f) && byFile.has(f));
+        const tag = (f, low) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', href: '/' + f, crossorigin: true, ...(low ? { fetchpriority: 'low' } : {}) },
+          injectTo: 'head',
+        });
+        return { html, tags: [...urgent.map((f) => tag(f, false)), ...lazy.map((f) => tag(f, true))] };
       },
     },
   };

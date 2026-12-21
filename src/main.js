@@ -186,6 +186,10 @@ function boot() {
       );
       game = await gameLoading;
       if (window.__world) window.__game = game;
+      // compile the game's shaders (the player, effects, street-level detail) before the first
+      // game frame, so the start doesn't stutter while they build (capped: never hold the start long)
+      await Promise.race([world.warmAll?.(), new Promise((r) => setTimeout(r, 2500))]);
+      if (game.active) return; // started meanwhile (a second key press)
     }
     game.start({ mission: typeof mission === 'string' ? mission : undefined });
     if (skipTo) game.skip();
@@ -244,6 +248,7 @@ function boot() {
       items,
       reducedMotion,
       onSelect,
+      tod: root.dataset.tod || 'dusk',
     });
     if (import.meta.env.DEV || /[?&]debug\b/.test(location.search)) window.__world = world;
     // the title screen's shadow map is static (redrawn only on changes), so moving cars cast none there

@@ -210,7 +210,8 @@ export function createGame(world, opts) {
   const surgeFx = new SurgeFx(scene, document.querySelector('#app'), { reducedMotion });
   let hero = null;
   loadHero(`${import.meta.env.BASE_URL}models/ruben.glb`)
-    .then((h) => {
+    .then(async (h) => {
+      await world.warmAll?.(h.group); // compiled before it's first shown
       hero = h;
       hero.group.visible = false;
       scene.add(hero.group);
