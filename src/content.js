@@ -32,9 +32,9 @@ export const experience = [
     role: 'Incoming Intern',
     start: '2027-01',
     end: '2027-12',
-    fuzzy: true, // exact term not public: shown as "2027", still a construction site in the city
+    fuzzy: true, // exact term not public: shown as "2027"
     place: '2027',
-    summary: 'Joining Robinhood for an internship in 2027. The crane is already on site.',
+    summary: 'Joining Robinhood for an internship in 2027.',
     points: [],
   },
   {

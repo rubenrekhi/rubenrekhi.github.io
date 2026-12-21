@@ -8,7 +8,7 @@ You can also:
 - Punch the townsfolk (J) to knock skill words out of them.
 - Get into a car (E) and drive around the city.
 
-Time of day follows your clock, so the windows light up at night. Press N to cycle dusk, night and day. Stripe and Robinhood, where I intern in 2027, are still construction sites.
+Time of day follows your clock, so the windows light up at night. Press N to cycle dusk, night and day.
 
 **Stack:** Vite and three.js, with no framework.
 
@@ -38,7 +38,7 @@ Everything the site says lives in [`src/content.js`](src/content.js): profile, l
 2. Optionally give it a building. Add `src/world/models/<id>.js` (see [the model guide](src/world/models/README.md)), set `model: '<id>'` on the entry, and add a slot for it in `SLOTS` in [`src/world/layout.js`](src/world/layout.js).
 3. To make it a mission, add its id to `STORY` (in order) or `EXTRA` in [`src/game/game.js`](src/game/game.js).
 
-When an internship starts, swap its construction-site model (`stripe.js`, `robinhood.js`) for a finished building and give the entry real dates instead of `fuzzy: true`.
+When an internship starts, give the entry real dates instead of `fuzzy: true`. The company towers are built by `src/world/skyscraper.js`, each from a real tower type (see the comment at its top).
 
 New blog posts appear on their own. At runtime the site reads the blog's Atom feed (`/blog/feed.xml`) and adds any post that isn't in `writing` yet to the index.
 
