@@ -185,6 +185,25 @@ export function createAudio() {
       noiseHit({ freq: 1800, type: 'lowpass', peak: 0.25, dur: 0.8, a: 0.01, sweep: 0.15 });
       noiseHit({ freq: 500, type: 'bandpass', peak: 0.12, dur: 0.5, a: 0.02, at: 0.08 });
     },
+    /**
+     * A big hit, 0..1: smashing through something or slamming into a wall. Both use the same
+     * layered sound at the same loudness: a sub thump, a crunchy body, a sharp crack and a rattle
+     * of debris; `blast` adds an explosive whoomp for things that burst apart.
+     */
+    impact(strength = 1, { blast = false } = {}) {
+      const s = Math.max(0.35, Math.min(1, strength));
+      tone({ freq: 140, to: 32, type: 'sine', peak: 0.42 * s, dur: 0.55, a: 0.003 });
+      tone({ freq: 70, to: 28, type: 'triangle', peak: 0.22 * s, dur: 0.4, a: 0.003 });
+      noiseHit({ freq: 2600, type: 'lowpass', q: 0.7, peak: 0.36 * s, dur: 0.38, a: 0.002, sweep: 0.12 });
+      noiseHit({ freq: 4200, q: 0.9, peak: 0.24 * s, dur: 0.06, a: 0.001 });
+      if (blast) {
+        noiseHit({ freq: 520, type: 'lowpass', q: 0.8, peak: 0.34 * s, dur: 0.9, a: 0.01, sweep: 0.25 });
+        tone({ freq: 55, to: 24, type: 'sine', peak: 0.3 * s, dur: 0.8, a: 0.01, at: 0.02 });
+      }
+      // debris raining down
+      const n = blast ? 7 : 4;
+      for (let k = 0; k < n; k++) noiseHit({ freq: 1800 + Math.random() * 3500, q: 6 + Math.random() * 6, peak: (0.05 + Math.random() * 0.05) * s, dur: 0.03 + Math.random() * 0.05, at: 0.08 + Math.random() * 0.5 });
+    },
     crash(force = 1) {
       noiseHit({ freq: 900, q: 0.5, peak: Math.min(0.3, 0.08 * force), dur: 0.3, sweep: 0.3 });
       tone({ freq: 90, to: 40, type: 'triangle', peak: Math.min(0.25, 0.06 * force), dur: 0.25 });

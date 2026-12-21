@@ -2963,6 +2963,33 @@ export class Vehicles {
   }
 
   /** Keep a circle (the walking player) out of every car. */
+  /**
+   * Blow up every car the circle (x, z, r) touches (not the driven car or the hidden one): they
+   * vanish and come back later like any car that left the map. Returns what was wrecked:
+   * [{ x, y, z, heading, hl, hw, paint (hex), kind }].
+   */
+  wreck(x, z, r) {
+    const out = [];
+    for (const car of this.cars) {
+      if (car.state === 'gone' || car.state === 'falling' || car.state === 'sinking' || car === this.driven || car.role === 'secret') continue;
+      const dx = x - car.x;
+      const dz = z - car.z;
+      if (dx * dx + dz * dz > (car.hl + r) ** 2) continue;
+      const sh = Math.sin(car.heading);
+      const ch = Math.cos(car.heading);
+      const lz = dx * sh + dz * ch;
+      const lx = dx * ch - dz * sh;
+      if (Math.hypot(lx - clamp(lx, -car.hw, car.hw), lz - clamp(lz, -car.hl, car.hl)) > r) continue;
+      out.push({ x: car.x, y: car.y, z: car.z, heading: car.heading, hl: car.hl, hw: car.hw, paint: '#' + car.paint.getHexString(), kind: car.kind });
+      car.state = 'gone';
+      car.goneT = -14; // gone for ~20 s before it can come back
+      car.speed = car.vx = car.vz = car.vy = 0;
+      car.braking = false;
+      for (let i = 0; i < 4; i++) this.skids.lift(car.id * 4 + i);
+    }
+    return out;
+  }
+
   collideCircle(x, z, r) {
     let hit = false;
     for (let pass = 0; pass < 2; pass++) {

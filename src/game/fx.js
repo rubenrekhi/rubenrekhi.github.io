@@ -9,9 +9,11 @@ import {
   CylinderGeometry,
   DynamicDrawUsage,
   Group,
+  IcosahedronGeometry,
   InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   Points,
@@ -271,5 +273,248 @@ export class Fireworks {
       this.geo.attributes.color.needsUpdate = true;
     }
     this.alive = any;
+  }
+}
+
+const _o = new Object3D();
+const _c = new Color();
+const _dust = new Color('#e8e2d8');
+const _c2 = new Color();
+
+/**
+ * Explosions for smashing through things: the object bursts into tumbling solid chunks that
+ * bounce on the street, with a hot flash, a ground shockwave and a rolling dust cloud.
+ * Everything is pooled (two instanced meshes and a few flash/ring meshes) so a smash costs no
+ * allocations and only four draw calls.
+ */
+export class Debris {
+  constructor(scene, { max = 420, puffs = 48, lite = false } = {}) {
+    this.lite = lite;
+    this.max = max;
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max * 3);
+    this.rot = new Float32Array(max * 3);
+    this.spin = new Float32Array(max * 3);
+    this.size = new Float32Array(max);
+    this.life = new Float32Array(max);
+    this.next = 0;
+    this.alive = 0;
+    this.chunks = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ roughness: 0.75, metalness: 0.05, flatShading: true }), max);
+    this.chunks.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.chunks.frustumCulled = false;
+    this.chunks.castShadow = !lite;
+    this.chunks.renderOrder = 4;
+    for (let i = 0; i < max; i++) {
+      this.chunks.setMatrixAt(i, _o.matrix.makeScale(0, 0, 0));
+      this.chunks.setColorAt(i, _c.set('#ffffff'));
+    }
+
+    // dust: low-poly puffs that billow out, rise and shrink away
+    this.pmax = puffs;
+    this.ppos = new Float32Array(puffs * 3);
+    this.pvel = new Float32Array(puffs * 3);
+    this.prad = new Float32Array(puffs);
+    this.plife = new Float32Array(puffs);
+    this.pmaxLife = new Float32Array(puffs);
+    this.pnext = 0;
+    this.palive = 0;
+    this.dust = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshLambertMaterial({ color: '#ffffff', emissive: '#5c564e', flatShading: true, transparent: true, opacity: 0.7, depthWrite: false }), puffs);
+    this.dust.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.dust.frustumCulled = false;
+    this.dust.renderOrder = 5;
+    for (let i = 0; i < puffs; i++) {
+      this.dust.setMatrixAt(i, _o.matrix.makeScale(0, 0, 0));
+      this.dust.setColorAt(i, _c.set('#ffffff'));
+    }
+
+    // flash + shockwave ring, a small pool of each
+    const flashGeo = new IcosahedronGeometry(1, 2);
+    const ringGeo = new RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+    this.blasts = [];
+    for (let k = 0; k < 4; k++) {
+      const flash = new Mesh(flashGeo, new MeshBasicMaterial({ color: '#fff1c9', transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      const ring = new Mesh(ringGeo, new MeshBasicMaterial({ color: '#fff6e0', transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false }));
+      flash.visible = ring.visible = false;
+      flash.renderOrder = ring.renderOrder = 7;
+      scene.add(flash, ring);
+      this.blasts.push({ flash, ring, t: 1, size: 1 });
+    }
+    this.bnext = 0;
+    scene.add(this.chunks, this.dust);
+  }
+
+  _chunk(x, y, z, vx, vy, vz, size, color, life) {
+    const i = this.next;
+    this.next = (this.next + 1) % this.max;
+    const j = i * 3;
+    this.pos[j] = x;
+    this.pos[j + 1] = y;
+    this.pos[j + 2] = z;
+    this.vel[j] = vx;
+    this.vel[j + 1] = vy;
+    this.vel[j + 2] = vz;
+    this.rot[j] = Math.random() * 6.28;
+    this.rot[j + 1] = Math.random() * 6.28;
+    this.rot[j + 2] = Math.random() * 6.28;
+    for (let a = 0; a < 3; a++) this.spin[j + a] = (Math.random() - 0.5) * 26;
+    this.size[i] = size;
+    this.life[i] = life;
+    this.chunks.setColorAt(i, _c.set(color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12));
+  }
+
+  _puff(x, y, z, vx, vy, vz, rad, life, color) {
+    const i = this.pnext;
+    this.pnext = (this.pnext + 1) % this.pmax;
+    const j = i * 3;
+    this.ppos[j] = x;
+    this.ppos[j + 1] = y;
+    this.ppos[j + 2] = z;
+    this.pvel[j] = vx;
+    this.pvel[j + 1] = vy;
+    this.pvel[j + 2] = vz;
+    this.prad[i] = rad;
+    this.plife[i] = this.pmaxLife[i] = life;
+    this.dust.setColorAt(i, _c.set(color));
+  }
+
+  /**
+   * Blow an object apart. (x, z): its base; h: its height; colors: its palette; (dirx, dirz) and
+   * speed: the smasher's direction and speed (the debris is thrown along it); size: ~object radius.
+   */
+  explode(x, z, { h = 2, colors = ['#888888'], dirx = 0, dirz = 0, speed = 30, size = 1, smoke = null } = {}) {
+    const top = Math.min(h, 4);
+    const n = Math.round((this.lite ? 26 : 46) * Math.min(2.4, 0.7 + size * 0.5));
+    const push = Math.min(1.4, speed / 30);
+    for (let k = 0; k < n; k++) {
+      // a cone of chunks thrown forward plus a spherical burst outwards
+      const u = Math.random() * 2 - 1;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(1 - u * u);
+      const out = 5 + Math.random() * 9;
+      const fwd = (10 + Math.random() * 22) * push;
+      const s = (0.05 + Math.random() ** 2.6 * 0.3) * Math.min(1.4, 0.75 + size * 0.2);
+      const y = 0.25 + Math.random() * top;
+      this._chunk(
+        x + (Math.random() - 0.5) * size * 0.6,
+        y,
+        z + (Math.random() - 0.5) * size * 0.6,
+        dirx * fwd + r * Math.cos(a) * out,
+        3 + Math.abs(u) * out * 0.9 + Math.random() * 6,
+        dirz * fwd + r * Math.sin(a) * out,
+        s,
+        colors[k % colors.length],
+        1.6 + Math.random() * 1.4,
+      );
+    }
+    this.chunks.instanceColor.needsUpdate = true;
+    this.alive = 1;
+    // dust: a ring of puffs that roll outward low, a few thrown forward and up
+    const np = Math.round((this.lite ? 8 : 14) * (size > 2 ? 1.6 : 1));
+    for (let k = 0; k < np; k++) {
+      const a = (k / np) * Math.PI * 2 + Math.random() * 0.5;
+      const sp = 2.5 + Math.random() * 3;
+      const f = k < np / 3 ? 0.35 * speed * (0.4 + Math.random() * 0.4) : 0;
+      const c = Math.random() < 0.3 ? colors[k % colors.length] : '#e4ded4';
+      _c.set(c).lerp(smoke ? _c2.set(smoke) : _dust, smoke ? 0.85 : 0.6);
+      this._puff(x, 0.3 + Math.random() * top * 0.6, z, Math.cos(a) * sp + dirx * f, 0.6 + Math.random() * 1.6, Math.sin(a) * sp + dirz * f, (0.35 + Math.random() * 0.45) * Math.min(1.6, 0.8 + size * 0.25), 0.9 + Math.random() * 0.7, '#' + _c.getHexString());
+    }
+    this.dust.instanceColor.needsUpdate = true;
+    this.palive = 1;
+    // flash and shockwave
+    const b = this.blasts[this.bnext];
+    this.bnext = (this.bnext + 1) % this.blasts.length;
+    b.t = 0;
+    b.size = 1 + size * 0.6;
+    b.flash.position.set(x + dirx * 0.6, Math.min(top * 0.5, 1.4), z + dirz * 0.6);
+    b.ring.position.set(x, 0.08, z);
+    b.flash.visible = b.ring.visible = true;
+  }
+
+  update(dt) {
+    // flashes: a hot ball that pops out and fades in ~0.18 s; the ring races out over ~0.45 s
+    for (const b of this.blasts) {
+      if (b.t >= 1) continue;
+      b.t = Math.min(1, b.t + dt / 0.45);
+      const ft = Math.min(1, b.t * 2.5);
+      b.flash.scale.setScalar(b.size * (0.5 + 1.5 * (1 - (1 - ft) ** 3)));
+      b.flash.material.opacity = 0.95 * (1 - ft) ** 1.5;
+      b.ring.scale.setScalar(b.size * (0.5 + 7 * (1 - (1 - b.t) ** 2.5)));
+      b.ring.material.opacity = 0.7 * (1 - b.t) ** 1.6;
+      if (b.t >= 1) b.flash.visible = b.ring.visible = false;
+    }
+
+    if (this.alive) {
+      let any = 0;
+      const g = 26;
+      for (let i = 0; i < this.max; i++) {
+        if (this.life[i] <= 0) continue;
+        this.life[i] -= dt;
+        const j = i * 3;
+        if (this.life[i] <= 0) {
+          this.chunks.setMatrixAt(i, _o.matrix.makeScale(0, 0, 0));
+          continue;
+        }
+        any++;
+        const s = this.size[i];
+        const d = Math.exp(-0.35 * dt);
+        this.vel[j] *= d;
+        this.vel[j + 2] *= d;
+        this.vel[j + 1] -= g * dt;
+        this.pos[j] += this.vel[j] * dt;
+        this.pos[j + 1] += this.vel[j + 1] * dt;
+        this.pos[j + 2] += this.vel[j + 2] * dt;
+        const floor = s * 0.5;
+        if (this.pos[j + 1] < floor) {
+          // bounce and skid on the street, losing spin
+          this.pos[j + 1] = floor;
+          if (this.vel[j + 1] < -2) this.vel[j + 1] *= -0.38;
+          else this.vel[j + 1] = 0;
+          this.vel[j] *= 0.72;
+          this.vel[j + 2] *= 0.72;
+          for (let a = 0; a < 3; a++) this.spin[j + a] *= 0.7;
+        }
+        for (let a = 0; a < 3; a++) this.rot[j + a] += this.spin[j + a] * dt;
+        // shrink away over the last half second
+        const k = Math.min(1, this.life[i] / 0.5);
+        _o.position.set(this.pos[j], this.pos[j + 1], this.pos[j + 2]);
+        _o.rotation.set(this.rot[j], this.rot[j + 1], this.rot[j + 2]);
+        _o.scale.setScalar(s * k);
+        _o.updateMatrix();
+        this.chunks.setMatrixAt(i, _o.matrix);
+      }
+      this.chunks.instanceMatrix.needsUpdate = true;
+      this.alive = any;
+    }
+
+    if (this.palive) {
+      let any = 0;
+      for (let i = 0; i < this.pmax; i++) {
+        if (this.plife[i] <= 0) continue;
+        this.plife[i] -= dt;
+        const j = i * 3;
+        if (this.plife[i] <= 0) {
+          this.dust.setMatrixAt(i, _o.matrix.makeScale(0, 0, 0));
+          continue;
+        }
+        any++;
+        const d = Math.exp(-2.2 * dt);
+        this.pvel[j] *= d;
+        this.pvel[j + 1] = this.pvel[j + 1] * d + 0.8 * dt;
+        this.pvel[j + 2] *= d;
+        this.ppos[j] += this.pvel[j] * dt;
+        this.ppos[j + 1] += this.pvel[j + 1] * dt;
+        this.ppos[j + 2] += this.pvel[j + 2] * dt;
+        const t = 1 - this.plife[i] / this.pmaxLife[i];
+        // billow out fast, then shrink away
+        const sc = this.prad[i] * (0.35 + 1.1 * (1 - (1 - Math.min(1, t * 2.2)) ** 3)) * (1 - t ** 3);
+        _o.position.set(this.ppos[j], this.ppos[j + 1], this.ppos[j + 2]);
+        _o.rotation.set(i, t * 1.5 + i, 0);
+        _o.scale.setScalar(sc);
+        _o.updateMatrix();
+        this.dust.setMatrixAt(i, _o.matrix);
+      }
+      this.dust.instanceMatrix.needsUpdate = true;
+      this.palive = any;
+    }
   }
 }
