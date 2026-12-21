@@ -58,7 +58,7 @@ export function detectWebGL() {
   }
 }
 
-export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover }) {
+export async function createWorld({ canvas, labelLayer, items, reducedMotion = false, onSelect, onHover, tod: initialTod = null }) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(innerWidth, innerHeight) < 700;
   const lite = small || coarse; // phones and small screens: fewer draw calls, cheaper effects
@@ -79,6 +79,32 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const camera = new PerspectiveCamera(30, 1, 0.5, 2400);
   const env = new Environment(scene, renderer, { shadowSize: lite ? 2048 : 4096, extent: Math.ceil(Math.hypot(HW, HD) * 0.92), hdri: lite ? HDRI_URL_SMALL : true });
   setGroundTexturesLite(lite);
+
+  let post = null; // the post-processing chain (created below)
+  // compile the shaders of a model that streamed in (lit by this scene) before it is shown, in
+  // parallel where the browser allows, so it does not stall the frame it first appears in
+  const parallelCompile = renderer.extensions.has('KHR_parallel_shader_compile');
+  const warm = (obj) => (parallelCompile && post ? post.compile(obj, camera).catch(() => {}) : Promise.resolve());
+  /**
+   * warm(), hidden parts included: game-only meshes, the city's per-cell copies, a model that is
+   * about to be shown. Lights keep their real visibility (light counts are part of the shaders).
+   */
+  function warmAll(obj = scene) {
+    const lit = new Set();
+    scene.traverseVisible((o) => o.isLight && lit.add(o));
+    const changed = [];
+    obj.traverse((o) => {
+      if (o.isLight ? o.visible && !lit.has(o) : !o.visible) {
+        changed.push(o);
+        o.visible = !o.visible;
+      }
+    });
+    try {
+      return warm(obj);
+    } finally {
+      for (const o of changed) o.visible = !o.visible;
+    }
+  }
 
   // give the main thread back between the expensive build steps (input stays responsive)
   const yieldNow = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
@@ -119,7 +145,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   prims.finalize();
   // decor placed real models after buildCity's pass: build them too, light the pools under every
   // lamp, and put the scanned asphalt / sidewalk / lawn surfaces on the ground
-  buildCityAssets(city);
+  buildCityAssets(city, { warm: warmAll });
   env.setLampPools?.(lampSpots, { height: 5.4 });
   applyGroundTextures(scene);
   await yieldNow();
@@ -145,9 +171,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const geese = new Geese(scene);
   const clouds = new Clouds(scene);
   const folk = new Townsfolk(scene, { count: small ? 14 : 42, sMax: road.length, streets: STREETS });
-  folk.load(`${import.meta.env.BASE_URL}models/ruben.glb`).catch((err) => console.warn('Townsfolk model failed; keeping boxes', err));
+  folk.load(`${import.meta.env.BASE_URL}models/ruben.glb`, { warm }).catch((err) => console.warn('Townsfolk model failed; keeping boxes', err));
   const vehicles = new Vehicles(scene, { parking: cityInfo.parking, streets: STREETS, heightAt, colliders, small });
-  const post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
+  post = createPost(renderer, scene, camera, { quality: small || coarse ? 'low' : 'high' });
   /** Per-frame hooks for the game layer: fn(dt, time) runs before the camera update. */
   const tickHooks = new Set();
   let cameraOverride = null; // the game's chase camera takes over the view when set
@@ -515,6 +541,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   let last = performance.now();
   let frameAcc = 0;
   let frameN = 0;
+  let frameEma = 1 / 60;
   let shadowCountdown = 2;
   const onRestored = () => {
     shadowCountdown = 3;
@@ -530,7 +557,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
-    const dt = MathUtils.clamp((now - last) / 1000, 0, 0.05); // the first rAF stamp can predate `last`
+    const raw = (now - last) / 1000;
+    const dt = MathUtils.clamp(raw, 0, 0.05); // the first rAF stamp can predate `last`
     last = now;
     const time = (now - startTime) / 1000;
     U.uTime.value = time;
@@ -590,7 +618,12 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     } else renderer.render(scene, camera);
     updateLabels();
 
-    // adaptive resolution
+    // adaptive resolution, judged on the steady frame rate: one-off stalls (a model or texture
+    // arriving, a tab switch) and the first seconds, while things stream in, don't count, so they
+    // don't drop the resolution (and rebuild every render target) for nothing
+    const spike = raw > 0.1 && raw > 3 * frameEma; // a slow device's every frame still counts
+    frameEma += (Math.min(raw, 1) - frameEma) * 0.1;
+    if (spike || time < 3) return;
     frameAcc += dt;
     frameN++;
     if (frameAcc > 2.5) {
@@ -608,10 +641,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       frameN = 0;
     }
   }
-  // compile the shaders up front (in parallel where supported) so the first frames do not stall
+  // compile the shaders up front (in parallel where supported) so the first frames do not stall,
+  // for the time of day the page opens at and the buffer the frame is really drawn into
   try {
-    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
-      await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 5000))]);
+    if (parallelCompile) {
+      if (initialTod) env.setTimeOfDay(initialTod, true);
+      post?.setNight?.(U.uNight.value);
+      await Promise.race([Promise.all([warmAll(scene), post?.precompile(camera)]), new Promise((r) => setTimeout(r, 5000))]);
     }
   } catch {
     /* fall back to compiling on first render */
@@ -707,6 +743,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       shadowCountdown = Math.max(shadowCountdown, 1);
     },
     pickLandmark: (x, y) => pick(x, y),
+    /** Compile the shaders under obj (default: the whole scene, hidden parts too) before they are needed. */
+    warmAll,
     project: (v) => project(v),
     debug: { camera, controls, flyTo, scene, prims, folk },
     renderer,

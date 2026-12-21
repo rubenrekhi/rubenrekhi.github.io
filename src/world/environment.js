@@ -46,6 +46,7 @@ import {
   ClampToEdgeWrapping,
 } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { hdriSun } from './hdri-sun.js';
 import { U, RENDER_STATE, updateLampPools, setLampPools } from './materials.js';
 
 // sky: [zenith, upper sky, horizon, below-horizon haze] (display colours; scaled by skyI)
@@ -561,75 +562,52 @@ export class Environment {
    * procedural sky if it cannot load.
    */
   loadHDRI(url) {
-    new HDRLoader().setDataType(HalfFloatType).load(
-      url,
-      (tex, data) => {
-        try {
-          this._prepareHDRI(data.data, data.width, data.height);
-        } catch (e) {
-          console.warn('environment: HDRI unusable', e);
-          return;
-        }
-        const old = this._hdriTex;
-        tex.minFilter = tex.magFilter = LinearFilter;
-        tex.generateMipmaps = false;
-        tex.wrapS = RepeatWrapping;
-        tex.wrapT = ClampToEdgeWrapping;
-        tex.needsUpdate = true;
-        this._hdriTex = tex;
-        this.envU.uHdri.value = tex;
-        old.dispose();
-        this._hdriReady = true;
-        this._apply(this.blend);
-      },
-      undefined,
-      (e) => console.warn('environment: HDRI failed to load, using the procedural sky', e?.message || e),
-    );
+    const fail = (e) => console.warn('environment: HDRI failed to load, using the procedural sky', e?.message || e);
+    const use = (tex, data, sun) => {
+      try {
+        this._prepareHDRI(data.data, data.width, data.height, sun);
+      } catch (e) {
+        console.warn('environment: HDRI unusable', e);
+        return;
+      }
+      const old = this._hdriTex;
+      tex.minFilter = tex.magFilter = LinearFilter;
+      tex.generateMipmaps = false;
+      tex.wrapS = RepeatWrapping;
+      tex.wrapT = ClampToEdgeWrapping;
+      tex.needsUpdate = true;
+      this._hdriTex = tex;
+      this.envU.uHdri.value = tex;
+      old.dispose();
+      this._hdriReady = true;
+      this._apply(this.blend);
+    };
+    const onMainThread = () => new HDRLoader().setDataType(HalfFloatType).load(url, (tex, data) => use(tex, data), undefined, fail);
+    // decode it in a worker where possible; otherwise (or if the worker fails) right here
+    let worker = null;
+    try {
+      worker = new Worker(new URL('./hdri-worker.js', import.meta.url), { type: 'module' });
+    } catch {
+      return onMainThread();
+    }
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.error) return fail(data.error);
+      const tex = new DataTexture();
+      HDRLoader.prototype._applyTexData(tex, data.tex);
+      use(tex, data.tex, data.sun);
+    };
+    worker.onerror = (e) => {
+      e.preventDefault?.();
+      worker.terminate();
+      onMainThread();
+    };
+    worker.postMessage({ url: new URL(url, location.href).href });
   }
 
-  _prepareHDRI(px, W, H) {
-    const f = DataUtils.fromHalfFloat;
-    const lum = (i) => 0.2126 * f(px[i]) + 0.7152 * f(px[i + 1]) + 0.0722 * f(px[i + 2]);
-    // the sun: brightest pixel in the upper half (row 0 is the top of the sky)
-    let best = -1;
-    let bi = 0;
-    for (let y = 0; y < H / 2; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4;
-        const l = lum(i);
-        if (l > best) {
-          best = l;
-          bi = y * W + x;
-        }
-      }
-    }
-    const sx = bi % W;
-    const sy = Math.floor(bi / W);
-    const az = ((sx + 0.5) / W - 0.5) * Math.PI * 2; // atan2(z, x) of the sun
-    // solid-angle weighted mean of the upper sky away from the sun (robust brightness)
-    const sun = new Vector3(Math.cos(az), 0, Math.sin(az));
-    let sum = 0;
-    let wsum = 0;
+  _prepareHDRI(px, W, H, sun = hdriSun(px, W, H)) {
+    const { az, sy, mean } = sun;
     const dir = new Vector3();
-    for (let y = 0; y < H / 2; y += 2) {
-      const el = (0.5 - (y + 0.5) / H) * Math.PI;
-      const ce = Math.cos(el);
-      for (let x = 0; x < W; x += 2) {
-        const a = ((x + 0.5) / W - 0.5) * Math.PI * 2;
-        dir.set(ce * Math.cos(a), Math.sin(el), ce * Math.sin(a));
-        if (dir.dot(sun) > 0.97 && el < 0.6) continue;
-        sum += lum((y * W + x) * 4) * ce;
-        wsum += ce;
-      }
-    }
-    const mean = sum / Math.max(1e-6, wsum);
-    // clip the sun disc (and its hot core): the directional light carries the sun
-    const cap = DataUtils.toHalfFloat(mean * 14);
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i] > cap) px[i] = cap;
-      if (px[i + 1] > cap) px[i + 1] = cap;
-      if (px[i + 2] > cap) px[i + 2] = cap;
-    }
     // the procedural golden-hour sky's mean over the same directions, for the brightness match
     const keep = this.cur;
     this.cur = this._clonePreset(TOD.dusk);
