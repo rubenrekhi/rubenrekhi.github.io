@@ -263,20 +263,21 @@ export function nearestStreet(x, z) {
 
 // ---------------------------------------------------------------- landmarks
 
-// Footprint (w × d) and height of each model, matching the briefs the models were built to.
+// Footprint (w × d) and height of each model, matching the briefs the models were built to. For the
+// company towers w is the tower's width, which is wider than the podium site it rises from.
 export const FOOT = {
   waterloo: [18, 13, 16],
   graduation: [10, 5, 9],
-  jenna: [10, 10, 84],
-  sevino: [11, 9, 66],
-  prime: [16, 12, 100],
+  jenna: [12, 10, 84],
+  sevino: [12, 9, 66],
+  prime: [18.5, 12, 100],
   studio3d: [5, 5, 4],
   studio: [10, 9, 9],
-  stripe: [12, 12, 96],
-  robinhood: [12, 12, 100],
+  stripe: [14, 12, 96],
+  robinhood: [14, 12, 100],
   contact: [6, 6, 22],
   blog: [6, 5, 5],
-  shopify: [12, 10, 72],
+  shopify: [14, 10, 72],
 };
 
 // s: metres along the ORIGINAL (unscaled) road; multiplied by K below. side: 'out' = right of

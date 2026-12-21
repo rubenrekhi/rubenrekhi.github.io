@@ -14,10 +14,10 @@ import { LOGOS } from './logos.js';
 
 const FH = 4; // storey height (m)
 const SPLIT = [[1], [0.62, 0.38], [0.5, 0.3, 0.2]];
-const SHRINK_W = 0.88;
-const SHRINK_D = 0.9;
+const SHRINK_W = 0.94;
+const SHRINK_D = 0.94;
 const FIN = 1.5; // mullion fin pitch (m)
-const LOGO_MARGIN = 0.7; // clear cladding each side of a logo (m)
+const LOGO_MARGIN = 0.5; // clear cladding each side of a logo (m)
 
 /** Deterministic 0..1 sequence. */
 function seeded(seed) {
@@ -88,7 +88,7 @@ function band(cfg, w, h) {
   const ts = tiers({ ...cfg, w, h });
   const t = ts[ts.length - 1];
   const aspect = LOGOS[cfg.logo]?.aspect || 768 / 288;
-  const maxH = cfg.logoMaxH || 6.5;
+  const maxH = cfg.logoMaxH || 7.5;
   const hz = logoSize(t.w, aspect, maxH).h;
   const hx = logoSize(t.d, LOGOS[cfg.logoSide]?.aspect || aspect, maxH).h;
   const need = Math.max(hz, hx) + 1.2;

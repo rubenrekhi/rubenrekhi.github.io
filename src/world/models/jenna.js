@@ -6,7 +6,7 @@
 import { P } from './palette.js';
 import { skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { x: 0, z: -1.5, w: 9, d: 7, h: 80, tiers: 3, crown: 'spire', style: 'stone', skin: '#e3dccf', glass: '#ffe9c4', clad: '#1b1033', logo: 'jenna' };
+const TOWER = { x: 0, z: -1.5, w: 11.5, d: 7, h: 80, tiers: 3, crown: 'spire', style: 'stone', skin: '#e3dccf', glass: '#ffe9c4', clad: '#1b1033', logo: 'jenna' };
 export const meta = { footprint: [10, 10], height: 18, title: 'Jenna AI' , sign: towerSign(TOWER) };
 
 const STONE = '#ebe4d8';
