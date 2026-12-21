@@ -10,7 +10,7 @@ import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
 import { skills } from '../content.js';
 import { createHud } from './hud.js';
-import { Beacon, Collectibles, Fireworks } from './fx.js';
+import { Beacon, Collectibles, Debris, Fireworks } from './fx.js';
 import { createAudio } from './audio.js';
 import { loadHero } from './hero.js';
 import { SkillWords } from './words.js';
@@ -222,6 +222,7 @@ export function createGame(world, opts) {
   const beacon = new Beacon(scene);
   const fireworks = new Fireworks(scene);
   const sparks = new Fireworks(scene, 700, 0.22); // small, fast bits: surge sparks, water spray, skids
+  const debris = new Debris(scene, { lite: !!world.lite }); // things smashed apart by the surge
   const squares = new Collectibles(scene, squareSpots(), state.squares);
   squares.mesh.visible = squares.halo.visible = false;
   const hoodieMat = ruben.armL.material;
@@ -279,6 +280,43 @@ export function createGame(world, opts) {
   }
 
   // ---------- player ----------
+  // ---- big hits: smashing through things and slamming into walls feel the same
+  let hitStop = 0; // seconds of freeze-frame left
+  let lastHit = -10;
+  let flashEl = null;
+  function flashScreen(a) {
+    if (reducedMotion) return;
+    if (!flashEl) {
+      flashEl = document.createElement('div');
+      flashEl.setAttribute('aria-hidden', 'true');
+      flashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(255,244,214,0) 35%,rgba(255,236,200,.55) 100%);';
+      document.body.appendChild(flashEl);
+    }
+    flashEl.style.transition = 'none';
+    flashEl.style.opacity = String(a);
+    void flashEl.offsetWidth;
+    flashEl.style.transition = 'opacity 0.35s ease-out';
+    flashEl.style.opacity = '0';
+  }
+  /** strength 0..1. Freeze-frame, camera shake and lens punch, the impact sound, a rumble on phones. */
+  function impact(strength, { blast = false } = {}) {
+    const s = clamp(strength, 0, 1);
+    // chained smashes (a row of bollards) all crunch, but only the first freezes the frame
+    if (clock - lastHit > 0.22) hitStop = Math.max(hitStop, 0.04 + 0.05 * s);
+    lastHit = clock;
+    cam.shake = Math.max(cam.shake, 0.55 + 0.45 * s);
+    P.squash = Math.max(P.squash, 0.3 * s);
+    if (!reducedMotion) {
+      camera.fov += 5 * s;
+      camera.updateProjectionMatrix();
+    }
+    flashScreen(0.55 * s);
+    sfx.impact(s, { blast });
+    try {
+      navigator.vibrate?.(blast ? [35, 25, 60] : 70);
+    } catch {}
+  }
+
   // ---- surge smashing: breakable props (lamps, trees, benches, bins, hydrants) explode instead of stopping you
   const smashed = []; // { o, handle, t } waiting to respawn
   const DEBRIS = { bollard: ['#3a3f45', '#ffffff'], lamp: ['#ffd98a', '#4a5057'], bench: ['#a8794a', '#6b4a2b'], bin: ['#4f7a5a', '#cfd6dc'], hydrant: ['#d23a2c', '#f2c94c'], tree: ['#5fa24a', '#8a5a34', '#9bd06a'] };
@@ -290,20 +328,53 @@ export function createGame(world, opts) {
       if (!handle.count) continue; // not an instanced model (or not loaded yet): stays solid
       colliders.remove(o);
       smashed.push({ o, handle, t: 0 });
-      // hit-stop: a short slowdown, no stop
+      // barely slow down (that's the point), but hit just as hard as a wall: freeze-frame, big
+      // shake, a punch of the lens and a full explosion
       const sp0 = Math.hypot(P.vx, P.vz) || 1;
-      P.vx *= 0.9;
-      P.vz *= 0.9;
-      cam.shake = Math.max(cam.shake, 0.35);
-      P.squash = Math.max(P.squash, 0.12);
-      sfx.crash(1.6);
       const dirx = P.vx / sp0;
       const dirz = P.vz / sp0;
+      P.vx *= 0.93;
+      P.vz *= 0.93;
+      impact(clamp(sp0 / 30, 0.75, 1), { blast: true, dirx, dirz });
       const cols = DEBRIS[o.kind] || DEBRIS.lamp;
+      const size = o.kind === 'tree' ? 1.6 : o.kind === 'bench' ? 1.2 : Math.max(0.5, o.R || 0.5);
+      debris.explode(o.x, o.z, { h: o.h, colors: cols, dirx, dirz, speed: sp0, size });
+      // a spray of hot sparks and fine bits: the "atomized" part
       const top = Math.min(o.h, 3);
-      for (let k = 0; k < 26; k++) {
-        const f = 14 + Math.random() * 16;
-        sparks._spawn(o.x, 0.3 + Math.random() * top, o.z, dirx * f + (Math.random() - 0.5) * 9, 2 + Math.random() * 7, dirz * f + (Math.random() - 0.5) * 9, cols[k % cols.length], 0.5 + Math.random() * 0.6, 0, 1.2);
+      const nSparks = world.lite ? 26 : 48;
+      for (let k = 0; k < nSparks; k++) {
+        const u = Math.random() * 2 - 1;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(1 - u * u);
+        const out = 6 + Math.random() * 14;
+        const f = (12 + Math.random() * 20) * Math.min(1.3, sp0 / 30);
+        const c = k % 3 === 0 ? '#fff4d6' : k % 3 === 1 ? '#ffb347' : cols[k % cols.length];
+        sparks._spawn(o.x, 0.3 + Math.random() * top, o.z, dirx * f + r * Math.cos(a) * out, 2 + Math.abs(u) * out, dirz * f + r * Math.sin(a) * out, c, 0.35 + Math.random() * 0.5, 0, 1.8);
+      }
+    }
+  }
+  // cars too: surge into one and it goes up in a fireball
+  function wreckCars(x, z) {
+    const hits = vehicles.wreck?.(x, z, R) || [];
+    for (const c of hits) {
+      const sp0 = Math.hypot(P.vx, P.vz) || 1;
+      const dirx = P.vx / sp0;
+      const dirz = P.vz / sp0;
+      P.vx *= 0.88;
+      P.vz *= 0.88;
+      impact(1, { blast: true });
+      cam.shake = 1;
+      const cols = [c.paint, c.paint, c.paint, '#2b2f36', '#9fc4dc', '#c9ced4'];
+      debris.explode(c.x, c.z, { h: 1.8, colors: cols, dirx: dirx * 0.7, dirz: dirz * 0.7, speed: sp0, size: 2.6, smoke: '#8a8580' });
+      // fireball: a dense ball of hot sparks rolling up and out
+      const n = world.lite ? 50 : 90;
+      for (let k = 0; k < n; k++) {
+        const u = Math.random() * 2 - 1;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(1 - u * u);
+        const out = 4 + Math.random() * 12;
+        const col = k % 4 === 0 ? '#fff4d6' : k % 4 === 1 ? '#ffd166' : k % 4 === 2 ? '#ff8a3d' : '#ff5a2a';
+        sparks._spawn(c.x + (Math.random() - 0.5) * c.hw, 0.6 + Math.random() * 1.4, c.z + (Math.random() - 0.5) * c.hw, dirx * sp0 * 0.25 + r * Math.cos(a) * out, 4 + Math.abs(u) * out, dirz * sp0 * 0.25 + r * Math.sin(a) * out, col, 0.5 + Math.random() * 0.7, 0, 2.2);
       }
     }
   }
@@ -490,7 +561,10 @@ export function createGame(world, opts) {
       let nx = P.x + (P.vx * dt) / n;
       let nz = P.z + (P.vz * dt) / n;
       if (P.fallT === 0) {
-        if (P.surge > 0.35) smashThrough(nx, nz);
+        if (P.surge > 0.35) {
+          smashThrough(nx, nz);
+          wreckCars(nx, nz);
+        }
         const res = colliders.resolve(nx, nz, R, undefined, P.y + STEP);
         if (res.hit) {
           const d = P.vx * res.nx + P.vz * res.nz;
@@ -501,9 +575,7 @@ export function createGame(world, opts) {
             P.vx *= 0.45;
             P.vz *= 0.45;
             P.surge = 0;
-            cam.shake = Math.max(cam.shake, Math.min(1, -d / 26));
-            P.squash = 0.3;
-            sfx.crash(-d / 10);
+            impact(clamp(-d / 30, 0.75, 1));
           } else if (d < 0) {
             P.vx -= d * res.nx;
             P.vz -= d * res.nz;
@@ -571,18 +643,18 @@ export function createGame(world, opts) {
     }
     P.vy -= GRAVITY * (P.vy < 0 ? FALL_MUL : 1) * dt;
     const wasGrounded = P.grounded;
-    const impact = P.vy;
+    const landV = P.vy;
     P.y += P.vy * dt;
     if (P.y <= ground) {
       // land, or walk up a step
       P.y = ground;
       P.vy = 0;
       P.grounded = true;
-      if (!wasGrounded && impact < -3) {
-        const f = clamp(-impact / 14, 0.15, 1);
+      if (!wasGrounded && landV < -3) {
+        const f = clamp(-landV / 14, 0.15, 1);
         P.squash = 0.12 + f * 0.22;
-        cam.dipV -= Math.min(-impact, 24) * 0.085 * 6;
-        if (-impact > 13) cam.shake = Math.max(cam.shake, 0.45);
+        cam.dipV -= Math.min(-landV, 24) * 0.085 * 6;
+        if (-landV > 13) cam.shake = Math.max(cam.shake, 0.45);
         if (Math.hypot(P.vx, P.vz) > 7) P.landGrace = 0.4;
         sfx.land(f * 2.2);
       }
@@ -981,10 +1053,16 @@ export function createGame(world, opts) {
   // ---------- frame ----------
   const mapState = { player: { x: 0, z: 0, heading: 0, view: 0 }, target: null, cars: [], missions: mapMissions, eggs: [] };
   function tick(dt, time, events) {
+    // freeze-frame after a big hit: the world all but stops for a few hundredths of a second
+    if (hitStop > 0) {
+      hitStop -= dt;
+      dt *= 0.06;
+    }
     punchTick(dt);
     clock = time;
     fireworks.update(dt);
     sparks.update(dt);
+    debris.update(dt);
     respawnSmashed(dt);
     squares.update(dt, time);
     if (!active) return;
