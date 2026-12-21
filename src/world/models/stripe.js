@@ -6,7 +6,7 @@
 import { P } from './palette.js';
 import { skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { x: 0, z: -1.8, w: 11, d: 8.5, h: 92, tiers: 3, crown: 'prism', skin: '#243047', glass: '#cfe3f5', clad: '#eef1f5', cladMat: 'std', logo: 'stripe' };
+const TOWER = { x: 0, z: -1.8, w: 13.5, d: 8.5, h: 92, tiers: 3, crown: 'prism', skin: '#243047', glass: '#cfe3f5', clad: '#eef1f5', cladMat: 'std', logo: 'stripe' };
 export const meta = { footprint: [12, 12], height: 16, title: 'Stripe (2027)' , sign: towerSign(TOWER) };
 
 const BLURPLE = P.stripe;

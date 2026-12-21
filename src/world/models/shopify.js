@@ -4,7 +4,7 @@
 import { P } from './palette.js';
 import { skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { x: 0, z: -2, w: 11, d: 7, h: 70, tiers: 3, crown: 'plant', skin: '#2c3a30', glass: '#e2f0d6', clad: '#1b231e', logo: 'shopify', logoSide: 'shopifyMark' };
+const TOWER = { x: 0, z: -2, w: 13.5, d: 7, h: 70, tiers: 3, crown: 'plant', skin: '#2c3a30', glass: '#e2f0d6', clad: '#1b231e', logo: 'shopify', logoSide: 'shopifyMark' };
 export const meta = { footprint: [12, 10], height: 11 , sign: towerSign(TOWER) };
 
 export function build(b) {
