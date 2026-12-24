@@ -9,7 +9,7 @@
 //                           furniture and trees never overlap streets, water, landmarks or each other
 import { P } from './models/palette.js';
 import { placeTree, placeLamp, placeModel, WORLD } from './city-assets.js';
-import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND } from './layout.js';
+import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND, SPREAD, RING_BOX, RING2_BOX } from './layout.js';
 import { heightAt, waterDist, JUNCTIONS, mouthHalf, PARK_PATHS, PARK_PLAZAS, CURB_H, PARKING_BAYS, kerbBump, BAY_TAPER } from './terrain.js';
 import { colliders } from './colliders.js';
 import { materials, makeStd } from './materials.js';
@@ -418,11 +418,11 @@ export function insideLoop(x, z) {
   return inside;
 }
 
-/** Inside the ring boulevard's centreline (a rounded rectangle at x ±84, z ±61, corner radius 20). */
+/** Inside the ring boulevard's centreline (a rounded rectangle). */
 export function insideRing(x, z, margin = 0) {
-  const ax = 84 - margin;
-  const az = 61 - margin;
-  const r = 20 - margin;
+  const ax = RING_BOX.ax - margin;
+  const az = RING_BOX.az - margin;
+  const r = RING_BOX.r - margin;
   const X = Math.abs(x);
   const Z = Math.abs(z);
   if (X > ax || Z > az) return false;
@@ -430,11 +430,11 @@ export function insideRing(x, z, margin = 0) {
   return true;
 }
 
-/** Inside the outer ring boulevard's centreline (x ±138, z ±98, corner radius 24). */
+/** Inside the outer ring boulevard's centreline. */
 export function insideRing2(x, z, margin = 0) {
-  const ax = 138 - margin;
-  const az = 98 - margin;
-  const r = 24 - margin;
+  const ax = RING2_BOX.ax - margin;
+  const az = RING2_BOX.az - margin;
+  const r = RING2_BOX.r - margin;
   const X = Math.abs(x);
   const Z = Math.abs(z);
   if (X > ax || Z > az) return false;
@@ -453,9 +453,9 @@ export function treesDef() {
     build(b) {
       const r = rng(4242);
       const pts = [];
-      const step = 3.3;
+      const step = 3.3 * SPREAD; // about as many trees as on the smaller plan, further apart
       // fewer trees on phones: they are the bulk of the vegetation geometry in a world this size
-      const treeDensity = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 ? 0.55 : 1;
+      const treeDensity = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700 ? 0.2 : 1;
       for (let gz = -HD + 2; gz < HD - 2; gz += step) {
         for (let gx = -HW + 2; gx < HW - 2; gx += step) {
           const x = gx + (r() - 0.5) * step * 0.9;
@@ -465,7 +465,7 @@ export function treesDef() {
           if (insideLoop(x, z)) {
             // groves and open lawns; the pond stays clear
             if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 4) continue;
-            p = grove(x, z) > 0.56 ? 0.85 : 0.1;
+            p = (grove(x, z) > 0.56 ? 0.85 : 0.1) * (treeDensity < 1 ? 0.6 : 1);
           } else if (!insideRing2(x, z, -6)) {
             p = 0.7 * treeDensity; // the green belt outside the outer ring
           } else if (!insideRing2(x, z, 6)) {
@@ -474,9 +474,9 @@ export function treesDef() {
             p = 0.16 * treeDensity; // the new districts: street trees do the work, a few more between lots
           } else if (!insideRing(x, z, 6)) {
             p = 0.08; // the ring's verges
-          } else if (z < -33) p = 0.12; // downtown
-          else if (x > 66) p = 0.18; // industrial
-          else p = 0.4;
+          } else if (z < -33 * SPREAD) p = 0.12 * treeDensity; // downtown
+          else if (x > 66 * SPREAD) p = 0.18 * treeDensity; // industrial
+          else p = 0.4 * treeDensity;
           if (roll > p) continue;
           if (occ.testCircle(x, z, 1.3, TREE_BLOCK)) continue;
           if (occ.testCircle(x, z, 2.1, OCC.BUILDING | OCC.LANDMARK | OCC.TREE)) continue;
@@ -502,7 +502,7 @@ export function treesDef() {
       const half = ring.width / 2;
       let n = 0;
       for (const k of [-1, 1]) {
-        for (let s = k > 0 ? 0 : 13; s < ring.path.length; s += 13) {
+        for (let s = k > 0 ? 0 : 13 * SPREAD; s < ring.path.length; s += 13 * SPREAD) {
           if (nearJunction(ring, s, 4)) continue;
           const a = along(ring.path, s, k * (half + kerbBump(ring, k, s) + 0.62));
           if (waterDist(a.x, a.z) < 3 || occ.testCircle(a.x, a.z, 0.7, OCC.FURN | OCC.LANDMARK)) continue;
@@ -666,11 +666,11 @@ export function roadFurniture() {
   const dry = (a) => heightAt(a.x, a.z) > -0.1 && waterDist(a.x, a.z) > 1.5;
   const free = (s) => !nearJunction(tl, s, 3) && !PATH_CROSSINGS.some((c) => Math.abs(c - s) < 3);
 
-  // Lamps every ~13 m, alternating sides; benches, bins, hydrants and street trees between them.
+  // Lamps every ~17 m, alternating sides; benches, bins, hydrants and street trees between them.
   let side = 1;
   let n = 0;
   const r = rng(808);
-  for (let s = 6; s < road.length - 4; s += 13) {
+  for (let s = 6; s < road.length - 4; s += 13 * SPREAD) {
     const k = side;
     side = -side;
     if (!free(s)) continue;
@@ -712,7 +712,7 @@ export function roadFurniture() {
     }
     // a street tree in a pit half-way to the next lamp on this side
     {
-      const st2 = s + 6.5;
+      const st2 = s + 6.5 * SPREAD;
       const tb = kerbBump(tl, k, st2);
       const tp = along(road, st2, k * (half + tb + 0.62));
       if (free(st2) && dry(tp) && waterDist(tp.x, tp.z) > 3 && !occ.testCircle(tp.x, tp.z, 0.7, OCC.LANDMARK | OCC.FURN)) {
@@ -766,8 +766,8 @@ export function streetFurnitureDefs() {
       bridgeColliders(st, s0, s1);
     }
     for (const k of [-1, 1]) {
-      const spacing = st.kind === 'ring' ? 26 : 22;
-      const first = st.closed ? (k > 0 ? 13 : 0) : k > 0 ? 7 : 16;
+      const spacing = (st.kind === 'ring' ? 26 : 22) * SPREAD;
+      const first = st.closed ? (k > 0 ? spacing / 2 : 0) : k > 0 ? 7 : 7 + spacing / 2;
       let n = 0;
       for (let s = first; s < L - 3; s += spacing) {
         if (nearJunction(st, s, 2.5)) continue;
