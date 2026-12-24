@@ -58,7 +58,7 @@ import {
 import { buildCarType, wheelGeometry, loadCarModels, KINDS, PAINTS } from './car-models.js';
 import { U } from './materials.js';
 import { surfaceAt, WATER_Y } from './terrain.js';
-import { HW, HD, rng, clampPlay } from './layout.js';
+import { HW, HD, SPREAD, rng, clampPlay } from './layout.js';
 
 /** World m/s → km/h-equivalent for the speedometer (the world is ~1.5× human scale). */
 const KMH = 3.6 / 1.5;
@@ -1243,7 +1243,9 @@ export class Vehicles {
       [-86, 62],
       [86, 62],
     ];
-    for (const [cx, cz] of cands) {
+    for (const [px, pz] of cands) {
+      const cx = px * SPREAD;
+      const cz = pz * SPREAD;
       for (let k = 0; k < 6; k++) {
         const x = cx + (k % 3) * Math.sign(cx) * -1.5;
         const z = cz + Math.floor(k / 3) * Math.sign(cz) * -1.5;
@@ -1262,8 +1264,8 @@ export class Vehicles {
     // no clear corner: park it at the end of a connector instead
     const car = this._newCar('sports', 'secret');
     car.secret = true;
-    const x = -90;
-    const z = -40;
+    const x = -90 * SPREAD;
+    const z = -40 * SPREAD;
     this._place(car, x, z, Math.PI / 2);
     car.home = { x, z, ry: Math.PI / 2 };
     this.secret = car;

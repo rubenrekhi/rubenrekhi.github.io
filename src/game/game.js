@@ -4,7 +4,7 @@
 import { Vector3 } from 'three';
 import { TREE_FADE, smashProps } from '../world/city-assets.js';
 import { smashPrims } from '../world/prims.js';
-import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, road, nearestStreet, rng, clampPlay } from '../world/layout.js';
+import { PLACES, HW, HD, POND, STREETS, CREEK, CREEK2, CREEK_W, ROAD_W, SIDEWALK, SPREAD, road, nearestStreet, rng, clampPlay } from '../world/layout.js';
 import { heightAt, WATER_Y } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { U } from '../world/materials.js';
@@ -447,7 +447,7 @@ export function createGame(world, opts) {
     ruben.facing = facing;
   }
 
-  const SPAWN_S = 238; // where on the main road a fresh game starts
+  const SPAWN_S = 238 * SPREAD; // where on the main road a fresh game starts
 
   function spawnNear(m) {
     if (!m) {
