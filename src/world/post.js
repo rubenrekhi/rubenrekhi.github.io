@@ -73,14 +73,19 @@ void main(){
   maxPx = ivec2(uFull) - 1;
   ivec2 p0 = ivec2(floor(vUv * uFull));
   float d0 = texelFetch(tDepth, clamp(p0, ivec2(0), maxPx), 0).x;
-  if (d0 >= 0.999999) { gl_FragColor = vec4(1.0, 1e5, 0.0, 1.0); return; }
+  if (d0 >= 0.999999) { gl_FragColor = vec4(1.0, 6e4, 0.0, 1.0); return; } // sky: a depth that still fits a half float
   vec3 P = viewPosPx(p0);
   // normal from depth: take the flatter neighbour on each axis so silhouettes stay crisp
   vec3 Pr = viewPosPx(p0 + ivec2(1, 0)), Pl = viewPosPx(p0 - ivec2(1, 0));
   vec3 Pu = viewPosPx(p0 + ivec2(0, 1)), Pd = viewPosPx(p0 - ivec2(0, 1));
   vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
   vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
-  vec3 N = normalize(cross(dx, dy));
+  // no usable normal (the frame's edge, hairline shapes): unoccluded. A NaN here would be spread
+  // into a black square by the blur
+  vec3 N = cross(dx, dy);
+  float nn = dot(N, N);
+  if (!(nn > 1e-24)) { gl_FragColor = vec4(1.0, -P.z, 0.0, 1.0); return; }
+  N *= inversesqrt(nn);
   float z = -P.z;
   float rad = min(uRadius + z * uRadiusK, uRadiusMax);
   vec2 rPx = vec2(uProj[0][0], uProj[1][1]) * 0.5 * rad / z * uFull;
@@ -108,7 +113,7 @@ varying vec2 vUv;
 void main(){
   vec4 c = texture2D(tAO, vUv);
   float z0 = c.y;
-  if (z0 > 9e4) { gl_FragColor = c; return; }
+  if (z0 > 5e4) { gl_FragColor = c; return; }
   float tol = z0 * 0.035 + 0.04;
   float sum = c.x, ws = 1.0;
   for (int i = -4; i <= 4; i++) {
