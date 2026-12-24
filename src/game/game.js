@@ -45,6 +45,8 @@ const COYOTE = 0.13; // grace period to jump after walking off an edge
 const BUFFER = 0.14; // a jump pressed just before landing still happens
 const STEP = 0.52; // step up onto kerbs, benches and low walls
 const R = 0.65; // the player's collision radius
+const TIGHT = 0.4; // his shoulders: never closer to a wall than this, however tight the gap
+const BODY = 2.3; // how much headroom he needs to walk under things
 const EYE = 2.4;
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
@@ -104,7 +106,7 @@ function entryPoint(pl) {
 }
 
 function insideSolid(o, x, z, y, pad) {
-  if (o.h < y || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp' || o.kind === 'bin' || o.kind === 'hydrant' || o.kind === 'bollard') return false;
+  if (o.h < y || o.y0 > y || o.carsOnly || o.kind === 'tree' || o.kind === 'post' || o.kind === 'lamp' || o.kind === 'bin' || o.kind === 'hydrant' || o.kind === 'bollard') return false;
   if (o.type === 'circle') return Math.hypot(x - o.x, z - o.z) < o.r + pad;
   const dx = x - o.x;
   const dz = z - o.z;
@@ -324,7 +326,7 @@ export function createGame(world, opts) {
   function smashThrough(x, z) {
     for (const o of colliders.query(x, z, R)) {
       if (!o.breakable || o.h <= P.y + STEP || !colliders.overlaps(o, x, z, R)) continue;
-      let handle = smashProps(o.x, o.z, Math.max(0.6, o.R + 0.3));
+      let handle = smashProps(o.x, o.z, o.type === 'box' ? 0.6 : Math.max(0.6, o.R + 0.3));
       if (!handle.count && (o.kind === 'bollard' || o.kind === 'lamp')) handle = smashPrims(o.x, o.z, 0.45); // prim-built (bollards, globe lamps)
       if (!handle.count) continue; // not an instanced model (or not loaded yet): stays solid
       colliders.remove(o);
@@ -432,9 +434,11 @@ export function createGame(world, opts) {
   }
 
   function placePlayer(x, z, facing) {
+    // never start inside something
+    ({ x, z } = colliders.resolve(x, z, R, undefined, STEP, BODY));
     P.x = x;
     P.z = z;
-    P.y = Math.max(0, groundAt(x, z));
+    P.y = Math.max(0, groundAt(x, z), colliders.topAt(x, z, R * 0.6, STEP));
     P.vx = P.vz = P.vy = 0;
     P.facing = facing;
     P.grounded = true;
@@ -565,7 +569,9 @@ export function createGame(world, opts) {
           smashThrough(nx, nz);
           wreckCars(nx, nz);
         }
-        const res = colliders.resolve(nx, nz, R, undefined, P.y + STEP);
+        const feet = P.y + STEP;
+        const head = P.y + BODY;
+        const res = colliders.resolve(nx, nz, R, undefined, feet, head);
         if (res.hit) {
           const d = P.vx * res.nx + P.vz * res.nz;
           if (d < -11) {
@@ -584,6 +590,12 @@ export function createGame(world, opts) {
         const c = vehicles.collideCircle(res.x, res.z, R);
         nx = c.x;
         nz = c.z;
+        // a car must not shove him through a wall, nor two walls squeeze him into one of them
+        if (c.hit) ({ x: nx, z: nz } = colliders.resolve(nx, nz, R, undefined, feet, head));
+        if (colliders.blocked(nx, nz, TIGHT, feet, head) && !colliders.blocked(P.x, P.z, TIGHT, feet, head)) {
+          nx = P.x;
+          nz = P.z;
+        }
       }
       P.x = nx;
       P.z = nz;
@@ -644,6 +656,11 @@ export function createGame(world, opts) {
     P.vy -= GRAVITY * (P.vy < 0 ? FALL_MUL : 1) * dt;
     const wasGrounded = P.grounded;
     const landV = P.vy;
+    if (P.vy > 0) {
+      // bump his head on whatever hangs above instead of rising through it
+      const room = colliders.ceilingAt(P.x, P.z, TIGHT, P.y + BODY) - BODY - 0.01;
+      if (P.y + P.vy * dt > room) P.vy = Math.max(0, (room - P.y) / dt);
+    }
     P.y += P.vy * dt;
     if (P.y <= ground) {
       // land, or walk up a step

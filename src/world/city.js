@@ -4,7 +4,8 @@
 //   export function buildCity(prims) -> { lots, parking }
 //     Adds prim defs for every city building / park / street furniture item to `prims` (a
 //     PrimSystem, via prims.add({ id, build, x, z, ry })), registers a collider for
-//     every solid thing in `colliders` (./colliders.js), and returns:
+//     what isn't a primitive or can be smashed in `colliders` (./colliders.js; solidify.js
+//     derives the rest from the primitives), and returns:
 //       lots:    [{ id, x, z, w, d, ry, h, kind, district }]   building footprints (minimap, AI)
 //       parking: [{ x, z, ry }]                                 curbside spots for parked cars
 //                (ry = heading of a car parked in the right-hand lane: local +z → direction of travel)
@@ -17,7 +18,7 @@
 // water, landmarks (+4 m) or other lots. Deterministic: everything comes from seeded rng().
 import { Matrix4, Quaternion, Euler, Vector3 } from 'three';
 import { P } from './models/palette.js';
-import { placeMatrix, placeModel, placeTree, buildCityAssets, WORLD } from './city-assets.js';
+import { placeMatrix, placeModel, placeTree, buildCityAssets, WORLD, BENCH } from './city-assets.js';
 import { STREETS, SIDEWALK, PLACES, rng, road, HW, HD, POND, nearestStreet } from './layout.js';
 import { PARK_PATHS, PARK_PLAZAS, PARK_BRIDGES, WATER_Y, bayParking, kerbBump } from './terrain.js';
 import { colliders } from './colliders.js';
@@ -199,6 +200,8 @@ function rooftop(b, r, { cx = 0, cz = 0, w, d, y, wallC = P.concrete, wallMat = 
 // face of a block and closes the volume with a dark core and a roof slab (prims).
 const KIT = 1.5;
 const BAY = 3 * KIT;
+/** How far the kit's plinths and corner piers stand proud of the walls, both sides together. */
+const KIT_PROUD = 0.5;
 const KIT_STYLES = [
   { up: ['bay_window_centered_large_01'], top: 'bay_window_centered_large_03', side: 'bay_window_centered_small_01' },
   { up: ['bay_window_centered_double_01'], top: 'bay_window_centered_large_03', side: 'bay_window_centered_small_01' },
@@ -236,10 +239,10 @@ function kitBlock(lot, { cx = 0, cz = 0, w, d, floors, style, tint = null, groun
     const [fx, fz, fry] = FACES[f];
     const L = fx === 0 ? w : d;
     const n = Math.max(1, Math.round(L / BAY));
-    const sx = L / (3 * n);
+    const sx = L / (3 * n); // stretches a 3 m module to an exact share of the wall (KIT included)
     bays[f] = { n, sx, L };
     const base = new Matrix4().multiplyMatrices(lotM, new Matrix4().compose(new Vector3(cx + (fx * w) / 2, 0, cz + (fz * d) / 2), _kq.setFromEuler(new Euler(0, fry, 0)), ONE));
-    const put = (name, u, y, sxx = sx * KIT) => {
+    const put = (name, u, y, sxx = sx) => {
       _km.compose(_kv.set(u, y, 0), IDQ, _ks.set(sxx, KIT, KIT));
       placeMatrix(name, _kw.multiplyMatrices(base, _km), opts);
     };
@@ -469,7 +472,7 @@ function midrise(b, lot, r, S) {
     g.box([mid, 4.12, -0.1], [x1 + L / 2, 0.3, 0.22], shopC);
   });
   kitRooftop(b, lot, r, { w, d, y: H, bulk: floors > 3 });
-  S.box(0, 0, w, d, H, 'building');
+  S.box(0, 0, w + KIT_PROUD, d + KIT_PROUD, H, 'building');
   return { foot: [0, 0, w, d], h: H + 1.1 };
 }
 
@@ -487,7 +490,7 @@ function shop(b, lot, r, S) {
     g.box([0, 4.2, -0.1], [L - 0.2, 0.25, 0.22], shopC);
   });
   kitRooftop(b, lot, r, { w, d, y: H, bulk: false });
-  S.box(0, 0, w, d, H, 'building');
+  S.box(0, 0, w + KIT_PROUD, d + KIT_PROUD, H, 'building');
   return { foot: [0, 0, w, d], h: H + 1.1 };
 }
 
@@ -573,7 +576,7 @@ function house(b, lot, r, S) {
     b.box([hx - side * hw * 0.3, 0, fz + 0.45], [1.8, 0.28, 0.6], P.stone, { mat: 'stone' });
     for (let i = 0; i < 3; i++) b.sphere([hx - side * hw * 0.3 + (i - 1) * 0.55, 0.22, fz + 0.45], [0.42, 0.32, 0.42], pick(r, ['#e86a8a', '#f2c14e', '#b48ee0', '#ff8a5c']), { detail: 0 });
   }
-  S.box(hx, hz, hw + 0.12, hd + 0.12, wallH + roofH, 'building');
+  S.box(hx, hz, hw + KIT_PROUD, hd + KIT_PROUD, wallH + roofH, 'building');
   return { foot: [hx, hz, hw, hd], h: wallH + roofH };
 }
 
@@ -1029,7 +1032,6 @@ function park(prims, r) {
     b.box([0, 2.95, -0.25], [2.4, 0.5, 0.1], P.signs[1], { mat: 'lit' });
     for (const [x, z] of [[-2.2, 1.6], [0.4, 2.2], [2.6, 1.2]]) table(b, x, z, r);
   });
-  colliders.addBox(C.x, C.z - 1.6, 3.4, 2.4, 0, { h: 3, kind: 'building' });
   occ.markCircle(C.x, C.z, 4.4, OCC.FURN);
 
   // playground
@@ -1056,7 +1058,6 @@ function park(prims, r) {
     b.cyl([2.4, 0, 0.6], [2.0, 0.25, 2.0], P.awnings[5], { seg: 12 });
     b.cyl([2.4, 0.25, 0.6], [0.12, 0.9, 0.12], P.charcoal, { seg: 8 });
   });
-  colliders.addCircle(G.x - 2.4, G.z - 2.0, 1.0, { h: 2, kind: 'furniture' });
   occ.markCircle(G.x, G.z, 6.2, OCC.FURN);
 
   // pier on the pond's west bank, with a rowboat
@@ -1177,7 +1178,7 @@ function park(prims, r) {
       });
     }
   });
-  for (const [x, z, ry] of benches) colliders.addBox(x, z, 1.7, 0.6, ry, { h: 0.6, kind: 'bench' });
+  for (const [x, z, ry] of benches) colliders.addBox(x, z, ...BENCH, ry, { h: 0.6, kind: 'bench' });
   for (const [x, z] of lamps) colliders.addCircle(x, z, 0.2, { h: 4, kind: 'lamp' });
   if (statueOk) colliders.addCircle(statue[0], statue[1], 0.9, { h: 3.5, kind: 'statue' });
   for (const [x, z] of picnic) colliders.addBox(x, z, 2.0, 1.6, 0.4, { h: 0.8, kind: 'furniture' });
@@ -1206,7 +1207,6 @@ function harbour(prims, r) {
       z += 6.4;
     }
   });
-  colliders.addBox(QX + 0.4, 0, 2.5, Z1 - Z0, 0, { h: 3, kind: 'quay' });
   occ.mark(QX, 0, 5.4, Z1 - Z0, 0, OCC.FURN);
   cranes.forEach((cz, i) => {
     addFixed(prims, `harbour-crane-${i}`, QX, cz, 0, (b) => {
@@ -1282,7 +1282,6 @@ function corners(prims, r) {
       b.cone([0, 15.2, 0], [5.4, 1.8, 5.4], P.slate, { seg: 16 });
       b.sphere([0, 17.0, 0], [0.35, 0.35, 0.35], '#ff3b30', { mat: 'blink' });
     });
-    colliders.addCircle(x, z, 2.0, { h: 17, kind: 'building' });
     occ.markCircle(x, z, 3, OCC.BUILDING);
   }
   // SW: the campus observatory

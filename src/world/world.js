@@ -34,6 +34,7 @@ import { buildCityAssets, lampSpots, setLowShadowDetail, setCityChunked, cullCit
 import { Vehicles } from './vehicles.js';
 import { createPost } from './post.js';
 import { colliders } from './colliders.js';
+import { solidifyPrims } from './solidify.js';
 import { treesDef, roadFurniture } from './decor.js';
 import { Ruben, Geese, Clouds, Townsfolk } from './actors.js';
 
@@ -124,17 +125,13 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     prims.add({ id: it.id, build: model.build, x: place.x, z: place.z, ry: place.ry,  });
   }
   await yieldNow();
-  // landmark footprints are solid (the graduation gate only at its two posts, so you can walk through)
+  // cars stay off the landmarks' plazas; what stops people there is the models' own shape (see
+  // solidifyPrims below)
   for (const it of items) {
     const pl = PLACES[it.id];
     if (!pl) continue;
-    if (it.id === 'graduation') {
-      for (const side of [-1, 1]) {
-        const ox = Math.cos(pl.ry) * side * pl.w * 0.42;
-        const oz = -Math.sin(pl.ry) * side * pl.w * 0.42;
-        colliders.addCircle(pl.x + ox, pl.z + oz, 0.9, { h: pl.h, kind: 'landmark', id: it.id });
-      }
-    } else colliders.addBox(pl.x, pl.z, pl.w * 0.92, pl.d * 0.92, pl.ry, { h: pl.h, kind: 'landmark', id: it.id });
+    if (it.id === 'graduation') continue; // the road runs through the gate
+    colliders.addBox(pl.x, pl.z, pl.w * 0.92, pl.d * 0.92, pl.ry, { h: pl.h, kind: 'landmark', id: it.id, carsOnly: true });
   }
   const cityInfo = buildCity(prims);
   await yieldNow();
@@ -142,6 +139,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const furniture = roadFurniture();
   for (const f of furniture) prims.add(f);
   await yieldNow();
+  solidifyPrims(prims, colliders);
   prims.finalize();
   // decor placed real models after buildCity's pass: build them too, light the pools under every
   // lamp, and put the scanned asphalt / sidewalk / lawn surfaces on the ground
