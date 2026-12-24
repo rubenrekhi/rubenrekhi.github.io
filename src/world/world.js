@@ -193,6 +193,31 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   controls.screenSpacePanning = false;
   controls.target.set(0, 0, 2);
 
+  // The near plane follows the camera out. Depth precision falls with distance² / near, and the
+  // windows stand only centimetres proud of the walls behind them, so a near plane fixed for
+  // street level makes them flicker through each other (z-fighting) in the overview.
+  const NEAR = 0.5;
+  const STREET_TOP = 18; // trees, lamps, people and traffic all stay below this height (m)
+  let nearMin = NEAR;
+  /** The largest safe near distance for a camera at `pos`: half way to the closest thing. */
+  function nearFor(pos, min = nearMin) {
+    let d = pos.y - STREET_TOP;
+    for (const o of prims.order) {
+      if (d * 0.5 <= min) return min;
+      d = Math.min(d, o.box.distanceToPoint(pos));
+    }
+    d = Math.min(d, clouds.distanceTo(pos));
+    return Math.max(min, d * 0.5);
+  }
+  function updateNear() {
+    const near = nearFor(camera.position);
+    // small changes are not worth a new projection
+    if (near >= camera.near * 0.8 && near <= camera.near * 1.25 && near !== nearMin) return;
+    if (near === camera.near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
+
   const OVERVIEW = { target: new Vector3(0, 0, 1), radius: (small ? 175 : 132) * SPREAD, theta: MathUtils.degToRad(16), phi: MathUtils.degToRad(52) };
   const sph = new Spherical(OVERVIEW.radius, OVERVIEW.phi, OVERVIEW.theta);
   camera.position.setFromSpherical(sph).add(OVERVIEW.target);
@@ -601,6 +626,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     controls.autoRotate = idle && !cameraOverride;
     controls.autoRotateSpeed = 0.35;
     if (!cameraOverride) controls.update(dt);
+    updateNear();
 
     if (pendingMove) {
       setHover(pick(pendingMove.clientX, pendingMove.clientY));
@@ -735,6 +761,10 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
         controls.target.copy(tgt);
       }
     },
+    /** How close the near plane may come (m); no argument restores the overview's. */
+    setNearMin(m = NEAR) {
+      nearMin = m;
+    },
     setPlayerPos(p) {
       playerPos = p;
     },
@@ -746,7 +776,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     /** Compile the shaders under obj (default: the whole scene, hidden parts too) before they are needed. */
     warmAll,
     project: (v) => project(v),
-    debug: { camera, controls, flyTo, scene, prims, folk },
+    debug: { camera, controls, flyTo, scene, prims, folk, nearFor },
     renderer,
     destroy() {
       running = false;

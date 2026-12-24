@@ -396,7 +396,6 @@ export function createGame(world, opts) {
   let reading = null;
   let announceNext = false;
   let prevTod = null;
-  let prevNear = 0.5;
   let clock = 0;
   let hudT = 0;
   let promptText = null;
@@ -1257,9 +1256,7 @@ export function createGame(world, opts) {
     active = true;
     sfx.unlock();
     opts.onStart?.();
-    prevNear = camera.near;
-    camera.near = 0.15;
-    camera.updateProjectionMatrix();
+    world.setNearMin(0.25); // the chase camera squeezes up against walls
     if (mission && mById.has(mission)) state.active = mission;
     ruben.body.rotation.set(0, 0, 0);
     ruben.wave = 0;
@@ -1335,8 +1332,8 @@ export function createGame(world, opts) {
     setGolden(false);
     world.setPlayerPos(null);
     camera.fov = 30;
-    camera.near = prevNear || 0.5;
     camera.updateProjectionMatrix();
+    world.setNearMin();
     world.setCameraOverride(null);
     TREE_FADE.on.value = 0;
     ruben.group.visible = false;

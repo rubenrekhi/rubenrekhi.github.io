@@ -267,6 +267,13 @@ export class Clouds {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Distance from a point to the nearest puff. */
+  distanceTo(v) {
+    let d = Infinity;
+    for (const c of this.clouds) for (const p of c.puffs) d = Math.min(d, Math.hypot(v.x - c.x - p.dx, v.y - c.y - p.dy, v.z - c.z - p.dz) - p.s);
+    return d;
+  }
+
   setOpacity(o) {
     this.mesh.material.opacity = o;
     this.mesh.visible = o > 0.02;
@@ -377,11 +384,23 @@ export class Townsfolk {
     // single SkinnedMesh; the materials' colours become per-vertex colours, one palette per person.
     const srcMeshes = [];
     gltf.scene.traverse((o) => o.isSkinnedMesh && srcMeshes.push(o));
+    // The compressed model stores each mesh's vertices in that mesh's own quantized box, and undoes
+    // it in that mesh's inverse bind matrices. The merged mesh binds to the first mesh's skeleton,
+    // so every part is first moved into the first mesh's space (as floats: the result can leave the
+    // quantized range).
+    const toFirst = new Matrix4();
     const parts = srcMeshes.map((o) => {
       const g = new BufferGeometry();
-      for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, o.geometry.getAttribute(n));
+      for (const n of ['skinIndex', 'skinWeight']) g.setAttribute(n, o.geometry.getAttribute(n));
+      for (const n of ['position', 'normal']) {
+        const from = o.geometry.getAttribute(n);
+        const to = new BufferAttribute(new Float32Array(from.count * 3), 3);
+        for (let i = 0; i < from.count; i++) to.setXYZ(i, from.getX(i), from.getY(i), from.getZ(i));
+        g.setAttribute(n, to);
+      }
       g.setIndex(o.geometry.index);
-      return g;
+      toFirst.copy(srcMeshes[0].skeleton.boneInverses[0]).invert().multiply(o.skeleton.boneInverses[0]);
+      return g.applyMatrix4(toFirst);
     });
     // glTF primitives of one mesh are separate SkinnedMeshes here; geometry groups need no unmerging
     const base = srcMeshes.length ? mergeGeometries(parts) : null;
