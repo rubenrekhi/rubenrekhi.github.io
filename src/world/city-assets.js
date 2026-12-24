@@ -32,6 +32,8 @@ const FILE_OF = {
 const fileFor = (name) => FILE_OF[name] || 'facade';
 /** Props are authored at human scale; the world is about 1.5× that. */
 export const WORLD = 1.5;
+/** Footprint (length, depth) of a bench placed at WORLD * 0.85, for its collider. */
+export const BENCH = [3.1, 0.85];
 const TINTABLE = /plaster|brick|bark/i;
 
 const pending = [];

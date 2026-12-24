@@ -8,7 +8,7 @@
 //   occ / OCC               the shared occupancy grid: what is where on the island, so lots,
 //                           furniture and trees never overlap streets, water, landmarks or each other
 import { P } from './models/palette.js';
-import { placeTree, placeLamp, placeModel, WORLD } from './city-assets.js';
+import { placeTree, placeLamp, placeModel, WORLD, BENCH } from './city-assets.js';
 import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND, SPREAD, RING_BOX, RING2_BOX } from './layout.js';
 import { heightAt, waterDist, JUNCTIONS, mouthHalf, PARK_PATHS, PARK_PLAZAS, CURB_H, PARKING_BAYS, kerbBump, BAY_TAPER } from './terrain.js';
 import { colliders } from './colliders.js';
@@ -508,7 +508,7 @@ export function treesDef() {
           if (waterDist(a.x, a.z) < 3 || occ.testCircle(a.x, a.z, 0.7, OCC.FURN | OCC.LANDMARK)) continue;
           occ.markCircle(a.x, a.z, 0.7, OCC.FURN);
           pitTree(b, a.x, a.z, n, r, CURB_H);
-          if (!treeColliders) colliders.addCircle(a.x, a.z, 0.22, { h: 4, kind: 'tree' });
+          if (!treeColliders) colliders.addCircle(a.x, a.z, 0.3, { h: 4, kind: 'tree' });
           n++;
         }
       }
@@ -690,13 +690,13 @@ export function roadFurniture() {
       if (!occ.testCircle(bp.x, bp.z, 0.9, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
         occ.markCircle(bp.x, bp.z, 0.9, OCC.FURN);
         items.push(() => placeModel('bench', bp.x, y, bp.z, ry, WORLD * 0.85));
-        colliders.addBox(bp.x, bp.z, 1.75, 0.6, ry, { h: 0.8, kind: 'bench' });
-        const sn = s + 3.6;
+        colliders.addBox(bp.x, bp.z, ...BENCH, ry, { h: 0.8, kind: 'bench' });
+        const sn = s + 4.5; // clear of the bench's end
         const bn = along(road, sn, k * (half + kerbBump(tl, k, sn) + SIDEWALK - 0.4));
         if (!occ.testCircle(bn.x, bn.z, 0.35, OCC.LANDMARK | OCC.BUILDING | OCC.FURN)) {
           occ.markCircle(bn.x, bn.z, 0.35, OCC.FURN);
           items.push(() => placeModel('bin', bn.x, y, bn.z, ry, WORLD));
-          colliders.addCircle(bn.x, bn.z, 0.28, { h: 1, kind: 'bin' });
+          colliders.addCircle(bn.x, bn.z, 0.42, { h: 1, kind: 'bin' });
         }
       }
     }
@@ -719,7 +719,7 @@ export function roadFurniture() {
         occ.markCircle(tp.x, tp.z, 0.7, OCC.FURN);
         const tn = n;
         items.push((g) => pitTree(g, tp.x, tp.z, tn, r, 0, y));
-        colliders.addCircle(tp.x, tp.z, 0.22, { h: 4, kind: 'tree' });
+        colliders.addCircle(tp.x, tp.z, 0.3, { h: 4, kind: 'tree' });
       }
     }
     colliders.addCircle(a.x, a.z, 0.2, { h: 4.3, kind: 'lamp' });
@@ -787,7 +787,7 @@ export function streetFurnitureDefs() {
           if (okAt(t, 0.7) && waterDist(t.x, t.z) > 3) {
             occ.markCircle(t.x, t.z, 0.7, OCC.FURN);
             trees.push([t.x, t.z, trees.length]);
-            colliders.addCircle(t.x, t.z, 0.22, { h: 4, kind: 'tree' });
+            colliders.addCircle(t.x, t.z, 0.3, { h: 4, kind: 'tree' });
           }
         }
         // a bin behind every other lamp, a hydrant at the kerb every third
@@ -797,7 +797,7 @@ export function streetFurnitureDefs() {
           if (okAt(bb, 0.35, OCC.LANDMARK | OCC.FURN | OCC.BUILDING)) {
             occ.markCircle(bb.x, bb.z, 0.35, OCC.FURN);
             bins.push([bb.x, bb.z]);
-            colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
+            colliders.addCircle(bb.x, bb.z, 0.42, { h: 1, kind: 'bin' });
           }
         }
         if (n % 3 === 1) {
@@ -846,7 +846,7 @@ export function streetFurnitureDefs() {
     colliders.addBox(a.x - Math.sin(ry) * 0.55, a.z - Math.cos(ry) * 0.55, 3.2, 0.25, ry, { h: 2.5, kind: 'wall' });
     const bb = along(ring.path, s + 2.4, rh + SIDEWALK - 0.4);
     bins.push([bb.x, bb.z]);
-    colliders.addCircle(bb.x, bb.z, 0.28, { h: 1, kind: 'bin' });
+    colliders.addCircle(bb.x, bb.z, 0.42, { h: 1, kind: 'bin' });
   }
   // stop signs where connectors meet the ring and the paved timeline road
   for (const j of JUNCTIONS) {

@@ -1,16 +1,20 @@
 // Static 2D collision for the walkable / drivable city: oriented boxes (buildings, walls) and
 // circles (tree trunks, lamp posts) in a uniform spatial hash. Everything is on the ground plane
-// (x, z); `h` is the obstacle height, so very low things can be ignored by callers if needed.
+// (x, z); `h` is the obstacle's top, so very low things can be ignored by callers if needed, and
+// `y0` its underside, so you can walk below things that hang overhead.
 //
 // Usage:
-//   colliders.addBox(x, z, w, d, ry, { h, kind, id })   w along local x, d along local z, ry like Object3D.rotation.y
-//   colliders.addCircle(x, z, r, { h, kind, id })
+//   colliders.addBox(x, z, w, d, ry, { h, y0, kind, id })   w along local x, d along local z, ry like Object3D.rotation.y
+//   colliders.addCircle(x, z, r, { h, y0, kind, id })
+//   carsOnly: true on either makes an obstacle that stops cars but not people.
 //   colliders.resolve(x, z, r, out)  -> pushes a circle of radius r out of every obstacle it overlaps.
 //                                       out = { x, z, hit, nx, nz } (n = summed push direction, normalised)
 //   colliders.query(x, z, r)         -> obstacles whose bounds touch the circle
 //   colliders.clear()
 
 const CELL = 8;
+/** Cars pass under anything higher than this (m). */
+const CAR_H = 2.2;
 
 /**
  * Prop kinds the surge can smash through. Breakable is a property of the collider (set from its kind
@@ -82,14 +86,14 @@ class Colliders {
     }
   }
 
-  addBox(x, z, w, d, ry = 0, { h = 10, kind = 'building', id = null, breakable } = {}) {
+  addBox(x, z, w, d, ry = 0, { h = 10, y0 = 0, kind = 'building', id = null, breakable, carsOnly = false } = {}) {
     const hw = w / 2;
     const hd = d / 2;
-    return this._insert({ type: 'box', x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), ry, R: Math.hypot(hw, hd), h, kind, id, breakable: isBreakable(kind, h, breakable) });
+    return this._insert({ type: 'box', x, z, hw, hd, c: Math.cos(ry), s: Math.sin(ry), ry, R: Math.hypot(hw, hd), h, y0, kind, id, carsOnly, breakable: isBreakable(kind, h, breakable) });
   }
 
-  addCircle(x, z, r, { h = 4, kind = 'post', id = null, breakable } = {}) {
-    return this._insert({ type: 'circle', x, z, r, R: r, h, kind, id, breakable: isBreakable(kind, h, breakable) });
+  addCircle(x, z, r, { h = 4, y0 = 0, kind = 'post', id = null, breakable, carsOnly = false } = {}) {
+    return this._insert({ type: 'circle', x, z, r, R: r, h, y0, kind, id, carsOnly, breakable: isBreakable(kind, h, breakable) });
   }
 
   query(x, z, r) {
@@ -133,16 +137,31 @@ class Colliders {
   /** The highest top (h) no higher than maxH among obstacles under the circle, or 0. */
   topAt(x, z, r, maxH) {
     let top = 0;
-    for (const o of this.query(x, z, r)) if (o.h <= maxH && o.h > top && this.overlaps(o, x, z, r)) top = o.h;
+    for (const o of this.query(x, z, r)) if (!o.carsOnly && o.h <= maxH && o.h > top && this.overlaps(o, x, z, r)) top = o.h;
     return top;
+  }
+
+  /** The lowest underside at or above minY among obstacles over the circle, or Infinity. */
+  ceilingAt(x, z, r, minY) {
+    let low = Infinity;
+    for (const o of this.query(x, z, r)) if (!o.carsOnly && o.y0 >= minY && o.y0 < low && this.overlaps(o, x, z, r)) low = o.y0;
+    return low;
+  }
+
+  /** Is a person (circle, feet able to step up to `feet`, crown at `head`) overlapping anything? */
+  blocked(x, z, r, feet, head) {
+    for (const o of this.query(x, z, r)) if (!o.carsOnly && o.h > feet && o.y0 < head && this.overlaps(o, x, z, r)) return true;
+    return false;
   }
 
   /**
    * Push a circle out of all overlapping obstacles (a few relaxation passes).
    * ignoreBelow: obstacles whose top is at or below this height are skipped (something standing
    * or jumping above them, or able to step up onto them).
+   * head: a walking person's crown height; obstacles above it are skipped. Leave it out for cars.
    */
-  resolve(x, z, r, out = { x: 0, z: 0, hit: false, nx: 0, nz: 0, obstacle: null }, ignoreBelow = -Infinity) {
+  resolve(x, z, r, out = { x: 0, z: 0, hit: false, nx: 0, nz: 0, obstacle: null }, ignoreBelow = -Infinity, head = null) {
+    const top = head ?? CAR_H;
     out.hit = false;
     out.obstacle = null;
     let px = x;
@@ -152,7 +171,7 @@ class Colliders {
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       for (const o of this.query(px, pz, r)) {
-        if (o.h <= ignoreBelow) continue;
+        if (o.h <= ignoreBelow || o.y0 >= top || (o.carsOnly && head !== null)) continue;
         let nx;
         let nz;
         let depth;
@@ -181,6 +200,8 @@ class Colliders {
             ex /= d;
             ez /= d;
           } else {
+            // stepped up underneath something at head height: let him walk out from under it
+            if (head !== null && o.y0 > ignoreBelow + 0.7) continue;
             // centre inside the box: push out through the nearest face
             const fx = o.hw - Math.abs(lx);
             const fz = o.hd - Math.abs(lz);
