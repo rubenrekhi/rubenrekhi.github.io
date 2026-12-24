@@ -27,7 +27,7 @@ import { PrimSystem } from './prims.js';
 import { buildSigns } from './signs.js';
 import { MODELS } from './models/index.js';
 import { P as PAL } from './models/palette.js';
-import { PLACES, FOOT, road, HW, HD, STREETS } from './layout.js';
+import { PLACES, FOOT, road, HW, HD, SPREAD, STREETS } from './layout.js';
 import { buildTerrain, heightAt } from './terrain.js';
 import { buildCity } from './city.js';
 import { buildCityAssets, lampSpots, setLowShadowDetail, setCityChunked, cullCityCells } from './city-assets.js';
@@ -218,7 +218,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     camera.updateProjectionMatrix();
   }
 
-  const OVERVIEW = { target: new Vector3(0, 0, 1), radius: small ? 175 : 132, theta: MathUtils.degToRad(16), phi: MathUtils.degToRad(52) };
+  const OVERVIEW = { target: new Vector3(0, 0, 1), radius: (small ? 175 : 132) * SPREAD, theta: MathUtils.degToRad(16), phi: MathUtils.degToRad(52) };
   const sph = new Spherical(OVERVIEW.radius, OVERVIEW.phi, OVERVIEW.theta);
   camera.position.setFromSpherical(sph).add(OVERVIEW.target);
   controls.target.copy(OVERVIEW.target);
@@ -295,7 +295,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       return true;
     };
     let lo = pts ? 8 : 40;
-    let hi = pts ? 420 : 1100;
+    let hi = pts ? 420 : 1100 * SPREAD;
     for (let i = 0; i < 16; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;
@@ -303,7 +303,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     }
     // the whole city may pull back further on narrow landscape windows; portrait phones keep it
     // larger and let the island's ends run off the sides
-    return Math.min(hi, pts ? 300 : W < H ? 520 : 820);
+    return Math.min(hi, pts ? 300 : W < H ? 520 * SPREAD : 820 * SPREAD);
   }
 
   // ---- view insets: keep the city centred in the area not covered by panels --------------

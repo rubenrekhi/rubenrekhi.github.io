@@ -26,7 +26,7 @@ import {
   CatmullRomCurve3,
 } from 'three';
 import { U, makeWater } from './materials.js';
-import { ISLAND, ROAD_W, SIDEWALK, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, road, rng } from './layout.js';
+import { ISLAND, ROAD_W, SIDEWALK, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, SPREAD, road, rng } from './layout.js';
 
 const HW = ISLAND.w / 2;
 const HD = ISLAND.d / 2;
@@ -499,19 +499,22 @@ const circle = (cx, cz, r, n, a0 = 0) => Array.from({ length: n }, (_, i) => [cx
 const LOOP_R = POND.r + 5.5;
 const onLoop = (deg) => [POND.x + Math.cos((deg * Math.PI) / 180) * LOOP_R, POND.z + Math.sin((deg * Math.PI) / 180) * LOOP_R];
 
+/** A point given on the original plan. */
+const at = (x, z) => [x * SPREAD, z * SPREAD];
+
 /** Central Park paths: a loop round the pond and spokes out to the timeline road's sidewalks. */
 export const PARK_PATHS = [
   { id: 'pond-loop', w: 2.4, closed: true, ctrl: circle(POND.x, POND.z, LOOP_R, 24) },
-  { id: 'west', w: 2.2, ctrl: [onLoop(180), [-24, 4.5], [-38, 3], [-50, 0.5], [-61, -0.8]] },
-  { id: 'west-lawn', w: 1.8, ctrl: [[-38, 3], [-40.5, 14], [-37.5, 25], [-31, 36]] },
-  { id: 'south-west', w: 2.0, ctrl: [onLoop(128), [-6.5, 24], [-5.5, 30], [-5.2, 37]] },
-  { id: 'south-east', w: 2.0, ctrl: [onLoop(58), [18, 26], [20.5, 31], [21.2, 37.5]] },
-  { id: 'east', w: 2.2, ctrl: [onLoop(-12), [34, -3.5], [46, -7.2], [62, -9.6]] },
-  { id: 'north', w: 2.0, ctrl: [onLoop(-112), [-10, -13], [-14, -18.5], [-15.4, -29]] },
-  { id: 'north-east', w: 1.8, ctrl: [onLoop(-58), [17.5, -18], [18.6, -24], [19.4, -29.5]] },
-  { id: 'pavilion', w: 1.8, ctrl: [[-25, 4.5], [-26, 7.5]] },
-  { id: 'cafe', w: 1.6, ctrl: [[18, 26], [13.5, 26.5]] },
-  { id: 'playground', w: 1.6, ctrl: [[34, -3.5], [36, 1]] },
+  { id: 'west', w: 2.2, ctrl: [onLoop(180), at(-24, 4.5), at(-38, 3), at(-50, 0.5), at(-61, -0.8)] },
+  { id: 'west-lawn', w: 1.8, ctrl: [at(-38, 3), at(-40.5, 14), at(-37.5, 25), at(-31, 36)] },
+  { id: 'south-west', w: 2.0, ctrl: [onLoop(128), at(-6.5, 24), at(-5.5, 30), at(-5.2, 37)] },
+  { id: 'south-east', w: 2.0, ctrl: [onLoop(58), at(18, 26), at(20.5, 31), at(21.2, 37.5)] },
+  { id: 'east', w: 2.2, ctrl: [onLoop(-12), at(34, -3.5), at(46, -7.2), at(62, -9.6)] },
+  { id: 'north', w: 2.0, ctrl: [onLoop(-112), at(-10, -13), at(-14, -18.5), at(-15.4, -29)] },
+  { id: 'north-east', w: 1.8, ctrl: [onLoop(-58), at(17.5, -18), at(18.6, -24), at(19.4, -29.5)] },
+  { id: 'pavilion', w: 1.8, ctrl: [at(-25, 4.5), at(-26, 7.5)] },
+  { id: 'cafe', w: 1.6, ctrl: [at(18, 26), at(13.5, 26.5)] },
+  { id: 'playground', w: 1.6, ctrl: [at(34, -3.5), at(36, 1)] },
 ].map((p) => {
   const curve = new CatmullRomCurve3(p.ctrl.map(([x, z]) => new Vector3(x, 0, z)), !!p.closed, 'centripetal');
   const n = Math.max(4, Math.ceil(curve.getLength() / 0.6));
@@ -521,9 +524,9 @@ export const PARK_PATHS = [
 /** Paved plazas in the park (fountain, bandstand, café terrace, playground). */
 export const PARK_PLAZAS = [
   { id: 'fountain', x: onLoop(180)[0], z: onLoop(180)[1], r: 3.6 },
-  { id: 'pavilion', x: -26.5, z: 11.5, r: 5.4 },
-  { id: 'cafe', x: 11, z: 27, r: 4.2 },
-  { id: 'playground', x: 36.5, z: 6, r: 6 },
+  { id: 'pavilion', x: -26.5 * SPREAD, z: 11.5 * SPREAD, r: 5.4 },
+  { id: 'cafe', x: 11 * SPREAD, z: 27 * SPREAD, r: 4.2 },
+  { id: 'playground', x: 36.5 * SPREAD, z: 6 * SPREAD, r: 6 },
 ];
 
 /** Stretches where a park path crosses water: footbridges (built in city.js). */
@@ -1066,7 +1069,7 @@ function buildParkPaths() {
 
 export function buildTerrain(scene, { lowDetail = false } = {}) {
   const group = new Group();
-  const hf = buildHeightfield(lowDetail ? 1.0 : 0.75);
+  const hf = buildHeightfield(lowDetail ? 1.0 : 0.8);
   const terrainMat = makeTerrainMaterial();
   const land = new Mesh(hf.geometry, terrainMat);
   land.receiveShadow = true;

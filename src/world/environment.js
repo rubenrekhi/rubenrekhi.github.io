@@ -48,6 +48,7 @@ import {
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { hdriSun } from './hdri-sun.js';
 import { U, RENDER_STATE, updateLampPools, setLampPools } from './materials.js';
+import { HD } from './layout.js';
 
 // sky: [zenith, upper sky, horizon, below-horizon haze] (display colours; scaled by skyI)
 export const TOD = {
@@ -771,8 +772,8 @@ export class Environment {
     const nearS = 14 + d * 0.6;
     const farS = nearS + Math.max(40, 150 - nearS) / fogX(0.35 * haze);
     // overview: clear in front, ≤ ~16% at the island's far edge
-    const nearO = Math.max(1, d - 70);
-    const farO = nearO + (d + 110 - nearO) / fogX(0.16 * haze);
+    const nearO = Math.max(1, d - HD * 0.64);
+    const farO = nearO + (d + HD - nearO) / fogX(0.16 * haze);
     this.fog.near = nearS + (nearO - nearS) * t;
     this.fog.far = farS + (farO - farS) * t;
   }
@@ -831,7 +832,7 @@ export class Environment {
     cam.right = e;
     cam.top = e;
     cam.bottom = -e;
-    cam.far = this.following ? 220 : 300;
+    cam.far = 2 * this._sunDist();
     cam.updateProjectionMatrix();
     const texel = (2 * e) / this._mapSize;
     // penumbra ≈ 5 cm (soft contact edges), within what the 5 rotated PCF taps can blur cleanly
@@ -839,6 +840,11 @@ export class Environment {
     this.sun.shadow.normalBias = Math.max(0.012, texel * 0.9);
     this.sun.shadow.bias = -(texel * 0.6 + 0.004) / (cam.far - cam.near);
     this._placeSun();
+  }
+
+  /** How far the sun's shadow camera stands off: enough to clear the towers and a box that wide. */
+  _sunDist() {
+    return Math.max(110, this.shadowExtent * 0.88);
   }
 
   _placeSun() {
@@ -855,7 +861,7 @@ export class Environment {
     const pz = c.dot(dir);
     _v.copy(_x).multiplyScalar(px).addScaledVector(_y, py).addScaledVector(dir, pz);
     this.sun.target.position.copy(_v);
-    this.sun.position.copy(_v).addScaledVector(dir, this.following ? 110 : 140);
+    this.sun.position.copy(_v).addScaledVector(dir, this._sunDist());
     this.sun.target.updateMatrixWorld();
     this.sun.updateMatrixWorld();
     // snowfall follows the shadow box (denser around the player in the game view)

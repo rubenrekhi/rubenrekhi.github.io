@@ -5,7 +5,7 @@
 // the ring and the timeline road, and districts of procedural buildings (see city.js).
 //
 // Shared contract (other modules rely on these exports):
-//   K, ISLAND, HW, HD, ROAD_W, SIDEWALK, RING_W, STREET_W
+//   SPREAD, K, ISLAND, HW, HD, ROAD_W, SIDEWALK, RING_W, STREET_W
 //   road              the timeline road path (pointAt / tangentAt / project / length / pts)
 //   RING              the ring boulevard path (closed loop)
 //   STREETS           [{ id, path, width, kind: 'timeline' | 'ring' | 'street', closed }]
@@ -14,9 +14,15 @@
 //   CREEK, CREEK2, POND, CREEK_W
 import { CatmullRomCurve3, Vector3 } from 'three';
 
+/**
+ * How far the city is stretched while its buildings, streets and people keep their size. Everything
+ * hand-placed on the 300 × 220 plan (streets, park paths, districts) is multiplied by this, so it is
+ * the one number to change for more or less room between things.
+ */
+export const SPREAD = 1.35;
 /** Core scale: the original 100 × 74 maquette's road, creek and pond are spread out by this much. */
-export const K = 1.6;
-export const ISLAND = { w: 300, d: 220 }; // x ±150, z ±110 (2.5× the original area)
+export const K = 1.6 * SPREAD;
+export const ISLAND = { w: 404, d: 296 }; // x ±202, z ±148 (300 × 220 times SPREAD, on whole metres)
 export const HW = ISLAND.w / 2;
 export const HD = ISLAND.d / 2;
 export const ROAD_W = 6.6; // timeline road: two lanes
@@ -24,7 +30,7 @@ export const SIDEWALK = 1.8; // each side of every road
 export const RING_W = 7.2;
 export const STREET_W = 6.6;
 
-/** The playable area: a few metres outside the outer ring road (RING2 ends ~141.6 / 101.6). */
+/** The playable area: a few metres outside the outer ring road (RING2's kerb is 8 m from the island edge). */
 export const PLAY_X = HW - 5.5;
 export const PLAY_Z = HD - 5.5;
 /**
@@ -152,11 +158,13 @@ export const road = (() => {
   return { ...path, curve, pointAt, tangentAt };
 })();
 
-/** Ring boulevard: a rounded rectangle 9–11 m inside the island edge. */
+/** Centreline half-sizes and corner radii of the two ring boulevards (rounded rectangles). */
+export const RING_BOX = { ax: 84 * SPREAD, az: 61 * SPREAD, r: 20 * SPREAD };
+export const RING2_BOX = { ax: HW - 12, az: HD - 12, r: 24 * SPREAD };
+
+/** Ring boulevard: round the core of the city. */
 export const RING = (() => {
-  const ax = 84;
-  const az = 61;
-  const r = 20;
+  const { ax, az, r } = RING_BOX;
   // corners joined by straight edges: front edge (−x → +x), right edge (+z → −z),
   // back edge (+x → −x), left edge (−z → +z)
   const corner = (cx, cz, from, to) => {
@@ -176,11 +184,9 @@ export const RING = (() => {
   return pathFromSamples(polyline(loop, 0.75, true), true);
 })();
 
-/** Outer ring boulevard: a bigger rounded rectangle 10–13 m inside the island edge. */
+/** Outer ring boulevard: a bigger rounded rectangle 12 m inside the island edge. */
 export const RING2 = (() => {
-  const ax = 138;
-  const az = 98;
-  const r = 24;
+  const { ax, az, r } = RING2_BOX;
   const corner = (cx, cz, from, to) => {
     const out = [];
     for (let i = 0; i <= 12; i++) {
@@ -202,6 +208,7 @@ export const RING2 = (() => {
  * Connector streets between the ring and the timeline road. Straight runs, placed in gaps between
  * landmarks (checked against PLACES below). Each starts on the ring and ends on the timeline road.
  */
+const onPlan = (st) => ({ ...st, from: st.from.map((v) => v * SPREAD) });
 const CONNECTOR_STARTS = [
   { id: 'front-west', from: [-30, 61], dir: [0, -1] },
   { id: 'front-east', from: [40, 61], dir: [0, -1] },
@@ -209,7 +216,7 @@ const CONNECTOR_STARTS = [
   { id: 'back-east', from: [28.5, -61], dir: [0, 1] },
   { id: 'east', from: [84, -2], dir: [-1, 0] },
   { id: 'west', from: [-84, -1], dir: [1, 0] },
-];
+].map(onPlan);
 /** Straight links between the inner ring (start) and the outer ring (end), found by marching outwards. */
 const LINK_STARTS = [
   { id: 'link-n1', from: [-60, 61], dir: [0, 1] },
@@ -222,7 +229,7 @@ const LINK_STARTS = [
   { id: 'link-e2', from: [84, -35], dir: [1, 0] },
   { id: 'link-w1', from: [-84, 30], dir: [-1, 0] },
   { id: 'link-w2', from: [-84, -35], dir: [-1, 0] },
-];
+].map(onPlan);
 const LINKS = LINK_STARTS.map(({ id, from, dir }) => {
   let [x, z] = from;
   for (let i = 0; i < 2000; i++) {
