@@ -267,6 +267,13 @@ export class Clouds {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Distance from a point to the nearest puff. */
+  distanceTo(v) {
+    let d = Infinity;
+    for (const c of this.clouds) for (const p of c.puffs) d = Math.min(d, Math.hypot(v.x - c.x - p.dx, v.y - c.y - p.dy, v.z - c.z - p.dz) - p.s);
+    return d;
+  }
+
   setOpacity(o) {
     this.mesh.material.opacity = o;
     this.mesh.visible = o > 0.02;
