@@ -610,36 +610,46 @@ html:not(.ready) .hud * {
   }
 }
 
-/* ---------------------------------------------------------------- controls help (bottom right) */
+/* ---------------------------------------------------------------- controls help (above the minimap) */
 
+/* No panel: bare text over the city, so it stays light in both themes and carries its own shadow. */
 .hud-help {
+  --help-ink: #fff;
+  --help-shadow: 0 0 1px #000, 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 10px rgba(0, 0, 0, 0.45);
   position: absolute;
-  right: var(--hud-right);
-  bottom: var(--hud-bottom);
+  left: var(--hud-left);
+  bottom: calc(var(--hud-bottom) + var(--map-size) + 10px);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  pointer-events: auto;
+  align-items: flex-start;
+  color: var(--help-ink);
+  text-shadow: var(--help-shadow);
 }
 .hud-help-card {
   position: relative;
   width: 232px;
 }
+.hud-help kbd {
+  border-color: rgba(255, 255, 255, 0.75);
+  background: none;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6), inset 0 0 3px rgba(0, 0, 0, 0.45);
+  color: inherit;
+}
 .hud-help-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius) var(--radius) 0 0;
+  gap: 8px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  text-shadow: inherit; /* buttons reset it */
 }
-.hud-help-head:hover .hud-kicker {
-  color: var(--ink);
+.hud-help .hud-kicker {
+  color: inherit;
 }
 .hud-help-head svg {
   width: 13px;
   height: 13px;
-  color: var(--muted);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.85));
   transition: transform 0.2s;
 }
 .hud-help-q {
@@ -648,11 +658,11 @@ html:not(.ready) .hud * {
   height: 32px;
   place-items: center;
   border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6), inset 0 0 3px rgba(0, 0, 0, 0.45);
   font: 600 14px/1 var(--mono);
-  color: var(--ink-2);
-}
-.hud-help-q:hover {
-  color: var(--ink);
+  color: inherit;
+  text-shadow: inherit;
 }
 /* folded to the "?" chip; hovering or focusing it peeks at the card above it */
 .hud-help.folded .hud-help-card {
@@ -665,8 +675,9 @@ html:not(.ready) .hud * {
 .hud-help.folded:focus-within .hud-help-card {
   display: block;
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: calc(100% + 8px);
+  pointer-events: auto;
 }
 .hud-help.folded .hud-help-card::after {
   /* bridge the gap so the pointer can travel from the chip to the card */
@@ -685,7 +696,7 @@ html:not(.ready) .hud * {
   grid-template-columns: auto 1fr;
   gap: 6px 10px;
   margin: 0;
-  padding: 0 12px 12px;
+  padding: 0 4px 4px;
   font-size: 12px;
   line-height: 18px;
 }
@@ -699,7 +710,7 @@ html:not(.ready) .hud * {
 }
 .hud-keys dd {
   margin: 0;
-  color: var(--ink-2);
+  font-weight: 500;
 }
 
 /* ---------------------------------------------------------------- missions list */
