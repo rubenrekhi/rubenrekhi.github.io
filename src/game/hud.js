@@ -132,12 +132,12 @@ const TEMPLATE = `
   </div>
   <div class="hud-prompt card" role="status" aria-live="polite" hidden></div>
   <aside class="hud-help" aria-label="Controls">
-    <div class="hud-help-card card">
+    <div class="hud-help-card">
       <button type="button" class="hud-help-head" aria-expanded="true"><span class="hud-kicker">Controls</span>${I.chev}</button>
       ${keysHtml(FOOT_KEYS, 'hud-keys-foot')}
       ${keysHtml(CAR_KEYS, 'hud-keys-car')}
     </div>
-    <button type="button" class="hud-help-q card" aria-label="Show controls" title="Controls">?</button>
+    <button type="button" class="hud-help-q" aria-label="Show controls" title="Controls">?</button>
   </aside>
   <div class="hud-touch">
     <div class="hud-zone">
@@ -481,7 +481,8 @@ export function createHud(root, opts = {}) {
     ui.helpHead.setAttribute('aria-expanded', String(open));
     ui.helpQ.setAttribute('aria-expanded', String(open));
   };
-  on(ui.helpHead, 'click', () => {
+  on(ui.helpHead, 'click', (e) => {
+    if (e.detail) ui.helpHead.blur(); // a mouse click must not leave a focus ring over the city
     if (help.open) {
       setHelp(false);
       help.pinned = false;
@@ -491,10 +492,10 @@ export function createHud(root, opts = {}) {
       help.pinned = true;
     }
   });
-  on(ui.helpQ, 'click', () => {
+  on(ui.helpQ, 'click', (e) => {
     setHelp(true);
     help.pinned = true;
-    ui.helpHead.focus({ preventScroll: true });
+    if (!e.detail) ui.helpHead.focus({ preventScroll: true }); // keyboard only
   });
   function trackMovement(p) {
     if (!help.open || help.pinned || !p) return;
