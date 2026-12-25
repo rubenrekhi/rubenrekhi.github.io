@@ -91,7 +91,7 @@ function seeded(seed) {
  */
 const OFFICE = 0xffe6c4;
 function pane(glass, rnd) {
-  const k = rnd() < 0.25 ? 0.08 : 0.72 + 0.28 * rnd();
+  const k = 0.85 + 0.15 * rnd();
   const ch = (sh) => Math.round(((OFFICE >> sh) & 255) * k).toString(16).padStart(2, '0');
   return '#' + ch(16) + ch(8) + ch(0);
 }

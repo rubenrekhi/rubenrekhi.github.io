@@ -544,117 +544,162 @@ export function makeStd({
   return m;
 }
 
-/**
- * Windows: coated glass (strong fresnel, mirrors the sky environment), a dark interior with blinds
- * on some panes and slim mullions; lit from inside by night in the instance colour. ~18% of
- * windows stay dark so the city looks lived in.
- */
-export function makeWindow() {
-  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 2.0 });
-  m.onBeforeCompile = (shader) => {
-    addUniforms(shader, ['uNight', 'uGlass']);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vSeed;\nvarying vec3 vLocal;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;\n#ifdef USE_INSTANCING\nvSeed = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);\n#else\nvSeed = 0.5;\n#endif',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform float uNight;\nuniform vec3 uGlass;\nvarying float vSeed;\nvarying vec3 vLocal;\nfloat wMull; float wBlind; float wWU; float wWV;',
-      )
-      .replace(
-        '#include <color_fragment>',
-        `vec3 glowCol = vColor.rgb;
-         // across-the-pane coordinate: x on ±z faces, z on ±x faces
-         wWU = abs( vLocal.z ) > 0.499 ? vLocal.x : vLocal.z;
-         wWV = vLocal.y;
-         // mullions (a slim cross), faded out once they get smaller than a pixel
-         float mw = 0.022;
-         float fwu = fwidth( wWU ), fwv = fwidth( wWV );
-         wMull = max( 1.0 - smoothstep( mw, mw + fwu, abs( wWU ) ), 1.0 - smoothstep( mw, mw + fwv, abs( wWV - 0.12 ) ) );
-         wMull *= 1.0 - smoothstep( 0.03, 0.08, max( fwu, fwv ) );
-         // the room behind: dark, some panes with blinds drawn
-         wBlind = step( 0.74, fract( vSeed * 7.13 ) );
-         vec3 room = uGlass * ( 0.6 + 0.5 * fract( vSeed * 5.3 ) );
-         vec3 glass = mix( room, vec3( 0.52, 0.49, 0.43 ), wBlind * 0.55 );
-         diffuseColor.rgb = mix( glass, glass * 0.6, uNight );
-         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.13, 0.13, 0.14 ), wMull * 0.9 );`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-         roughnessFactor = mix( roughnessFactor + 0.04 * fract( vSeed * 9.1 ), 0.55, wMull );`,
-      )
-      .replace('#include <lights_fragment_maps>', HORIZON_OCCLUSION(0.45))
-      .replace(
-        '#include <emissivemap_fragment>',
-        `{
-           // night: interior light, brighter towards the ceiling, varied per window
-           float lit = step( 0.18, vSeed );
-           float var = 0.7 + 0.6 * fract( vSeed * 13.7 );
-           float lamp = mix( 0.72, 1.12, smoothstep( -0.5, 0.5, wWV ) );
-           vec3 col = mix( glowCol, glowCol * vec3( 0.72, 0.86, 1.08 ), step( 0.86, fract( vSeed * 3.31 ) ) ); // a few cool (screen-lit) rooms
-           totalEmissiveRadiance = col * uNight * lit * var * lamp * 2.4 * ( 1.0 - wMull * 0.85 ) * ( 1.0 - wBlind * 0.35 );
-         }`,
-      );
-  };
-  m.customProgramCacheKey = () => 'win4';
-  return m;
-}
+// Interior mapping, shared by the window and curtain-wall glass. Each glass prim is cut into
+// rooms about ROOM metres wide and a storey tall; for every pixel the view ray is traced into a
+// box-shaped room behind the glass (side walls, floor, ceiling, back wall), so offices have real
+// depth and parallax instead of a flat colour. Every room gets its own wall tint, desks, blinds
+// and light (warm or cool, or switched off), seeded by prim and room. The prim colour tints the
+// light; a near-black prim colour keeps that pane dark.
+const INTERIOR_VERT_HEAD = /* glsl */ `
+varying float vSeed;
+varying vec3 vLocal;
+varying vec3 vSize;
+varying vec3 vRay;`;
+const INTERIOR_VERT = /* glsl */ `
+vLocal = position;
+#ifdef USE_INSTANCING
+  vSeed = fract( sin( float( gl_InstanceID ) * 12.9898 ) * 43758.5453 );
+  mat4 iwM = modelMatrix * instanceMatrix;
+#else
+  vSeed = 0.5;
+  mat4 iwM = modelMatrix;
+#endif
+{
+  vec3 ax0 = iwM[0].xyz, ax1 = iwM[1].xyz, ax2 = iwM[2].xyz;
+  vSize = vec3( length( ax0 ), length( ax1 ), length( ax2 ) );
+  vec3 iwP = ( iwM * vec4( position, 1.0 ) ).xyz - cameraPosition;
+  vRay = vec3( dot( iwP, ax0 ) / vSize.x, dot( iwP, ax1 ) / vSize.y, dot( iwP, ax2 ) / vSize.z );
+}`;
+const INTERIOR_FRAG = (room, mullW) => /* glsl */ `
+uniform float uNight;
+uniform vec3 uGlass;
+varying float vSeed;
+varying vec3 vLocal;
+varying vec3 vSize;
+varying vec3 vRay;
+float rmHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+// returns the room radiance (rgb) and, in .a, how much of this pixel is frame / mullion
+vec4 interiorRoom( vec3 tint ) {
+  bool zf = abs( vLocal.z ) > 0.499 && vSize.z <= vSize.x * 1.01;
+  bool xf = abs( vLocal.x ) > 0.499 && vSize.x < vSize.z;
+  if ( !zf && !xf ) return vec4( 0.0, 0.0, 0.0, 1.0 );
+  float uW = zf ? vSize.x : vSize.z;
+  float vH = vSize.y;
+  float uu = ( ( zf ? vLocal.x : vLocal.z ) + 0.5 ) * uW;
+  float vv = ( vLocal.y + 0.5 ) * vH;
+  float side = zf ? sign( vLocal.z ) : sign( vLocal.x );
+  vec3 rd = zf ? vec3( vRay.x, vRay.y, - vRay.z * side ) : vec3( vRay.z, vRay.y, - vRay.x * side );
+  rd = normalize( rd );
+  rd.z = max( rd.z, 0.02 );
+  float nx = max( 1.0, floor( uW / ${room.toFixed(2)} + 0.5 ) );
+  float ny = max( 1.0, floor( vH / 3.3 + 0.45 ) );
+  float cw = uW / nx, ch = vH / ny;
+  float ci = floor( uu / cw ), cj = floor( vv / ch );
+  float fu = uu - ci * cw, fv = vv - cj * ch;
+  float D = max( cw, 3.2 ) * 0.95;
+  float tx = rd.x > 0.0 ? ( cw - fu ) / max( rd.x, 1e-4 ) : fu / max( - rd.x, 1e-4 );
+  float ty = rd.y > 0.0 ? ( ch - fv ) / max( rd.y, 1e-4 ) : fv / max( - rd.y, 1e-4 );
+  float tz = D / rd.z;
+  float t = min( tz, min( tx, ty ) );
+  vec3 hp = vec3( fu, fv, 0.0 ) + rd * t;
+  vec3 cell = vec3( ci, cj, floor( vSeed * 977.0 ) );
+  float h1 = rmHash( cell + 0.13 ), h2 = rmHash( cell + 7.71 ), h3 = rmHash( cell + 3.37 );
+  float h4 = rmHash( cell + 5.19 ), h5 = rmHash( cell + 9.43 );
+  // surfaces
+  vec3 wall = mix( vec3( 0.62, 0.58, 0.52 ), vec3( 0.5, 0.54, 0.58 ), h2 ) * ( 0.85 + 0.3 * h3 );
+  vec3 alb; float shade = 1.0; float panel = 0.0;
+  if ( t == tz ) {
+    alb = wall;
+    // desks and screens along the back of the room
+    float desk = step( hp.y, 0.78 ) * step( 0.25, h4 );
+    alb = mix( alb, vec3( 0.12, 0.11, 0.1 ), desk );
+    float scr = step( 0.78, hp.y ) * step( hp.y, 1.15 ) * step( 0.4, fract( hp.x / 1.4 + h5 ) ) * step( fract( hp.x / 1.4 + h5 ), 0.75 ) * step( 0.25, h4 );
+    alb = mix( alb, vec3( 0.05, 0.06, 0.08 ), scr );
+  } else if ( t == ty ) {
+    if ( rd.y > 0.0 ) {
+      alb = vec3( 0.82 );
+      // recessed ceiling light panels
+      vec2 g = fract( vec2( hp.x / 1.8, hp.z / 1.8 ) + 0.5 * h5 );
+      panel = step( 0.3, g.x ) * step( g.x, 0.7 ) * step( 0.35, g.y ) * step( g.y, 0.65 );
+    } else {
+      alb = mix( vec3( 0.16, 0.15, 0.14 ), vec3( 0.24, 0.2, 0.16 ), h3 );
+    }
+  } else {
+    alb = wall * 0.9;
+    float desk = step( hp.y, 0.78 ) * step( 0.5, h5 ) * step( 0.8, hp.z );
+    alb = mix( alb, vec3( 0.13, 0.12, 0.11 ), desk );
+  }
+  shade = mix( 1.0, 0.55, clamp( hp.z / D, 0.0, 1.0 ) ) * mix( 0.75, 1.0, clamp( hp.y / ch, 0.0, 1.0 ) );
+  // light: about 60% of rooms on at night, warm or cool, varied
+  float tmax = max( tint.r, max( tint.g, tint.b ) );
+  vec3 tn = tint / max( tmax, 1e-3 );
+  float on = step( 0.4, h1 ) * step( 0.16, tmax );
+  vec3 lc = mix( vec3( 1.0, 0.8, 0.58 ), vec3( 0.86, 0.94, 1.0 ), step( 0.6, h2 ) ) * mix( vec3( 1.0 ), tn, 0.5 );
+  float I = 0.55 + 0.6 * h3;
+  vec3 nightC = on > 0.5 ? alb * lc * I * shade * 1.5 + lc * panel * 2.6 : alb * vec3( 0.012, 0.016, 0.026 );
+  vec3 dayC = alb * ( 0.16 + 0.08 * on ) * shade + lc * panel * on * 0.25;
+  vec3 col = mix( dayC, nightC, uNight );
+  // blinds part-drawn in some rooms; lit from behind they glow softly
+  float bl = h4 < 0.3 ? 0.2 + 0.65 * h5 : 0.0;
+  if ( fv > ch * ( 1.0 - bl ) ) {
+    vec3 bc = vec3( 0.78, 0.74, 0.66 );
+    col = mix( bc * 0.42, on > 0.5 ? bc * lc * I * 0.75 : bc * 0.012, uNight );
+  }
+  // frame at the room edges, a slimmer mullion through the middle of wide rooms
+  float e = min( min( fu, cw - fu ), min( fv, ch - fv ) );
+  float m = abs( fu - cw * 0.5 );
+  float fw = max( fwidth( uu ), 1e-4 );
+  float frame = 1.0 - smoothstep( ${mullW.toFixed(3)}, ${mullW.toFixed(3)} + fw, e );
+  frame = max( frame, ( 1.0 - smoothstep( ${(mullW * 0.6).toFixed(3)}, ${(mullW * 0.6).toFixed(3)} + fw, m ) ) * step( 2.2, cw ) );
+  frame *= 1.0 - smoothstep( 0.05, 0.12, fw );
+  return vec4( col, frame );
+}`;
 
-/**
- * Curtain-wall glass for office towers: a coated, reflective skin rather than a lit window. It
- * mirrors the sky (about 25% reflectance face-on, rising to a mirror at grazing angles, like
- * solar-control glass), each pane is tilted a fraction of a degree so the reflection breaks up
- * pane by pane the way real facades do, and the dark rooms behind vary only slightly. After dark
- * the offices light up per pane (colour = the prim's colour, so the builder can dim some).
- */
-export function makeCurtain() {
-  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.3, specularIntensity: 1, specularColor: new Color(2.2, 2.2, 2.2), envMapIntensity: 1.6 });
+function interiorGlass(m, { room, mullW, occl, key }) {
   m.onBeforeCompile = (shader) => {
     addUniforms(shader, ['uNight', 'uGlass']);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vSeed;\nvarying vec3 vLocal;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;\n#ifdef USE_INSTANCING\nvSeed = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);\n#else\nvSeed = 0.5;\n#endif',
-      );
+      .replace('#include <common>', '#include <common>\n' + INTERIOR_VERT_HEAD)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + INTERIOR_VERT);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform vec3 uGlass;\nvarying float vSeed;\nvarying vec3 vLocal;')
+      .replace('#include <common>', '#include <common>\nvec4 rmRoom;' + INTERIOR_FRAG(room, mullW))
       .replace(
         '#include <color_fragment>',
-        `vec3 glowCol = vColor.rgb;
-         // the room behind the coated glass: dark, varying only a little from pane to pane
-         vec3 room = uGlass * 0.85 * ( 0.9 + 0.2 * fract( vSeed * 5.3 ) );
-         diffuseColor.rgb = mix( room, room * 0.5, uNight );`,
+        `rmRoom = interiorRoom( vColor.rgb );
+         // the glass itself is near-black: what you see is the room (emissive) plus reflections
+         diffuseColor.rgb = mix( vec3( 0.02 ), vec3( 0.14, 0.14, 0.15 ), rmRoom.a );`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         roughnessFactor += 0.025 * fract( vSeed * 9.1 );`,
+         roughnessFactor = mix( roughnessFactor + 0.02 * fract( vSeed * 9.1 ), 0.5, rmRoom.a );`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          // each pane sits a fraction of a degree off true, so reflections jump at the joints
-         normal = normalize( normal + vec3( fract( vSeed * 17.3 ) - 0.5, fract( vSeed * 29.1 ) - 0.5, 0.0 ) * 0.05 );`,
+         normal = normalize( normal + vec3( fract( vSeed * 17.3 ) - 0.5, fract( vSeed * 29.1 ) - 0.5, 0.0 ) * 0.03 );`,
       )
-      .replace('#include <lights_fragment_maps>', HORIZON_OCCLUSION(0.8))
-      .replace(
-        '#include <emissivemap_fragment>',
-        `{
-           float lit = step( 0.3, vSeed );
-           float var = 0.7 + 0.6 * fract( vSeed * 13.7 );
-           float lamp = mix( 0.75, 1.1, smoothstep( -0.5, 0.5, vLocal.y ) );
-           vec3 col = mix( glowCol, glowCol * vec3( 0.72, 0.86, 1.08 ), step( 0.86, fract( vSeed * 3.31 ) ) );
-           totalEmissiveRadiance = col * uNight * lit * var * lamp * 2.0;
-         }`,
-      );
+      .replace('#include <lights_fragment_maps>', HORIZON_OCCLUSION(occl))
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = rmRoom.rgb * ( 1.0 - rmRoom.a );');
   };
-  m.customProgramCacheKey = () => 'curtain1';
+  m.customProgramCacheKey = () => key;
   return m;
+}
+
+/** Punched windows: one room behind each window, with a slim frame. */
+export function makeWindow() {
+  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
+  return interiorGlass(m, { room: 3.0, mullW: 0.05, occl: 0.45, key: 'win5' });
+}
+
+/**
+ * Curtain-wall glass for office towers: coated, reflective (solar-control glass mirrors the sky),
+ * with rooms traced behind it and slim mullions on a 1.5 m module.
+ */
+export function makeCurtain() {
+  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.1, specularIntensity: 1, specularColor: new Color(1.8, 1.8, 1.8), envMapIntensity: 1.4 });
+  return interiorGlass(m, { room: 3.0, mullW: 0.04, occl: 0.7, key: 'curtain2' });
 }
 
 /** Always-on emissive (screens, neon, signs); brighter at night so they bloom. */
