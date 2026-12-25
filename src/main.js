@@ -72,7 +72,7 @@ function boot() {
   if (!matchMedia('(min-resolution: 1.5dppx)').matches && navigator.hardwareConcurrency <= 4) root.classList.add('lowfx');
 
 
-  // ---------- story panel (shown while playing, when a mission is reached) ----------
+  // ---------- story panel (a landmark clicked on the title screen, or a mission reached while playing) ----------
   /** The story sheet on phones and tablets. */
   function openSheet(open) {
     const m = isMobile();
@@ -109,8 +109,10 @@ function boot() {
     el.detail.innerHTML = renderDetail(id);
     el.detail.hidden = false;
     el.body.scrollTop = 0;
+    el.app.classList.add('reading');
     if (isMobile()) openSheet(true);
     world?.select(byId.has(id) ? id : null);
+    requestAnimationFrame(updateInsets);
     el.detail.querySelector('.d-title')?.focus({ preventScroll: true });
   }
 
@@ -135,7 +137,7 @@ function boot() {
       else if (el.panel.classList.contains('open')) openSheet(false);
       return;
     }
-    if (!game?.active && !e.repeat && (tag === 'body' || e.target === el.canvas) && /^(Key[WASD]|Space|Enter|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
+    if (!game?.active && !selected && !e.repeat && (tag === 'body' || e.target === el.canvas) && /^(Key[WASD]|Space|Enter|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
       e.preventDefault();
       startGame();
     }
@@ -177,9 +179,7 @@ function boot() {
             el.playGame?.focus({ preventScroll: true });
           },
           onRead: (id) => {
-            el.app.classList.add('reading');
             select(id);
-            requestAnimationFrame(updateInsets);
           },
           onCloseRead: () => select(null),
         }),
@@ -195,7 +195,8 @@ function boot() {
     if (skipTo) game.skip();
   }
   let pendingGame = /[?&]play\b/.test(location.search);
-  el.playGame?.addEventListener('click', () => startGame());
+  // with a story open, Play heads for that landmark
+  el.playGame?.addEventListener('click', () => startGame(byId.has(selected) ? selected : undefined));
 
   // "Back to the 3D city" from the text version (shown via the skip link)
   $('.s-back')?.addEventListener('click', (e) => {
@@ -210,13 +211,19 @@ function boot() {
     if (!world || !el.app.getClientRects().length) return; // the text version is showing instead
     const W = innerWidth;
     const H = innerHeight;
-    // keep Ruben centred in whatever the open story panel leaves uncovered
+    // keep the city (or Ruben, while playing) centred in whatever the open story panel leaves uncovered
     const reading = el.app.classList.contains('reading');
     const p = el.panel.getBoundingClientRect();
     const ins = { left: 0, right: 0, top: 0, bottom: 0 };
     if (reading && p.width && p.height) {
-      if (isMobile()) ins.bottom = Math.min(H * 0.6, H - p.top);
+      // (the sheet's height, not its position: it may still be sliding in)
+      if (isMobile()) ins.bottom = Math.min(H * 0.6, el.panel.offsetHeight);
       else ins.right = W - p.left;
+      // on the title screen the chosen landmark can be anywhere: slide the view so its label stays in
+      // sight, above the sheet or left of the panel (an inset moves the view by half its size)
+      const at = !game?.active && world.labelSpot(selected);
+      if (at && isMobile()) ins.bottom = Math.min(ins.bottom, 2 * Math.max(0, at.y - (H - ins.bottom) / 2));
+      else if (at) ins.right = Math.max(ins.right, 2 * (at.x - (p.left - 100)));
     }
     world.setInsets(ins);
     world.setObstacles([]);
@@ -226,17 +233,18 @@ function boot() {
     updateInsets.tm = setTimeout(updateInsets, 60);
   });
   mobileMQ.addEventListener?.('change', () => {
-    openSheet(false);
+    openSheet(!!selected);
     updateInsets();
   });
 
-  function onSelect(id, source) {
+  function onSelect(id) {
     if (game?.active) {
       if (id) game.target(id); // clicking a landmark while playing makes it the destination
       return;
     }
-    // title screen: clicking a landmark starts the game with it as the mission
-    if (id && source === 'scene') startGame({ mission: id });
+    // title screen: clicking a landmark (or its label) opens its story; clicking elsewhere closes it
+    world.interact();
+    select(id);
   }
 
   // ---------- load the world ----------

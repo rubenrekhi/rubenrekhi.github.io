@@ -306,6 +306,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
 
   // ---- view insets: keep the city centred in the area not covered by panels --------------
   let insets = { left: 0, right: 0, top: 0, bottom: 0 };
+  const offset = { x: 0, y: 0 }; // the view's shift in px, easing towards the insets' centre
   let W = 1;
   let H = 1;
   function resize() {
@@ -318,10 +319,17 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     applyOffset();
   }
   function applyOffset() {
-    const dx = (insets.left - insets.right) / 2;
-    const dy = (insets.top - insets.bottom) / 2;
-    camera.setViewOffset(W, H, -dx, -dy, W, H);
+    camera.setViewOffset(W, H, -offset.x, -offset.y, W, H);
     camera.updateProjectionMatrix();
+  }
+  function easeOffset(dt) {
+    const dx = (insets.left - insets.right) / 2 - offset.x;
+    const dy = (insets.top - insets.bottom) / 2 - offset.y;
+    if (!dx && !dy) return;
+    const k = reducedMotion || Math.hypot(dx, dy) < 0.3 ? 1 : 1 - Math.exp(-dt * 9);
+    offset.x += dx * k;
+    offset.y += dy * k;
+    applyOffset();
   }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
@@ -346,7 +354,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     el.querySelector('.lbl-t').textContent = text;
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      onSelect?.(id, 'label');
+      onSelect?.(id);
     });
     el.addEventListener('pointerenter', () => setHover(id));
     el.addEventListener('pointerleave', () => setHover(null));
@@ -548,7 +556,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
     if (moved < 6 && performance.now() - downAt.t < 600) {
       const id = pick(e.clientX, e.clientY);
-      onSelect?.(id, 'scene');
+      onSelect?.(id);
     }
     downAt = null;
   });
@@ -624,6 +632,7 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     controls.autoRotate = idle && !cameraOverride;
     controls.autoRotateSpeed = 0.35;
     if (!cameraOverride) controls.update(dt);
+    easeOffset(dt);
     updateNear();
 
     if (pendingMove) {
@@ -695,8 +704,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
       },
     setInsets(v) {
       insets = { ...insets, ...v };
-      applyOffset();
-      if (atOverview && !userDragging) {
+      // a story opening over the overview only slides the city aside; it keeps its size
+      const covered = insets.left || insets.right || insets.top || insets.bottom;
+      if (atOverview && !userDragging && !covered) {
         const R = fitRadius(OVERVIEW.target, OVERVIEW.theta, OVERVIEW.phi);
         allowZoomOut(R);
         if (fly) fly.to.radius = R;
@@ -707,6 +717,12 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
           camera.position.setFromSpherical(sp).add(controls.target);
         }
       }
+    },
+    /** Where a landmark's label points on screen with no insets applied, or null when it is out of view. */
+    labelSpot(id) {
+      const l = labels.find((q) => q.id === id);
+      const p = l && project(l.anchor);
+      return p && p.z < 1 ? { x: p.x - offset.x, y: p.y - offset.y } : null;
     },
     /** Screen rectangles ([x0, y0, x1, y1]) covered by the interface. */
     setObstacles(list) {

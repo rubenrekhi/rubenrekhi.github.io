@@ -65,6 +65,62 @@ async function open(ctxOpts, { path = '' } = {}) {
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- reading from the title screen, without playing
+for (const [name, ctxOpts] of [
+  ['desktop', { viewport: { width: 1000, height: 640 } }],
+  ['phone', { ...devices['iPhone 13'] }],
+]) {
+  const { page, ctx, errors } = await open(ctxOpts);
+  const hit = (x, y) => (ctxOpts.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const story = () => page.evaluate(() => {
+    const p = document.getElementById('panel');
+    const app = document.getElementById('app');
+    return {
+      id: getComputedStyle(p).display !== 'none' && getComputedStyle(p).visibility === 'visible' ? p.querySelector('.detail')?.dataset.id ?? null : null,
+      playing: app.classList.contains('playing'),
+    };
+  });
+  const waitStory = (id) => page.waitForFunction((id) => (document.querySelector('#app.reading .detail')?.dataset.id ?? null) === id, id, { timeout: 30000 }).catch(() => {});
+  const label = (text) => page.evaluate((text) => {
+    const t = [...document.querySelectorAll('.lbl.on .lbl-t')].find((e) => e.textContent === text);
+    const r = t.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  }, text);
+  // a point on the canvas (not under a label or a card) where the pick finds this landmark, or nothing
+  const spot = (id) => page.evaluate((id) => {
+    for (let y = 60; y < innerHeight; y += 6) for (let x = 6; x < innerWidth; x += 6) {
+      if (document.elementFromPoint(x, y)?.id === 'scene' && window.__world.pickLandmark(x, y) === id) return [x, y];
+    }
+    return null;
+  }, id);
+
+  await page.waitForTimeout(3000);
+  await hit(...(await label('Shopify')));
+  await waitStory('shopify');
+  await page.waitForTimeout(3000);
+  let s = await story();
+  ok(s.id === 'shopify' && !s.playing, `${name}: clicking a label opens its story without starting the game (${s.id})`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  await hit(...(await spot('jenna')));
+  await waitStory('jenna');
+  s = await story();
+  ok(s.id === 'jenna' && !s.playing, `${name}: clicking another building switches to it (${s.id})`);
+  await hit(...(await spot(null)));
+  await waitStory(null);
+  s = await story();
+  ok(s.id === null && !s.playing, `${name}: clicking away from the landmarks closes it`);
+  await page.waitForTimeout(3000);
+  await hit(...(await spot('jenna')));
+  await waitStory('jenna');
+  await page.waitForTimeout(1500);
+  await hit(...(await page.$eval('#panel .close', (b) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })));
+  await waitStory(null);
+  ok((await story()).id === null, `${name}: the close button closes it`);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-title.png` });
+  ok(errors.length === 0, `${name}: no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
 // ---------------------------------------------------------------- arriving at a mission shows its story
 {
   const { page, ctx, errors } = await open({ viewport: { width: 1440, height: 900 } }, { path: '?debug#prime' });
