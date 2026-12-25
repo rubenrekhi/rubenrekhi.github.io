@@ -19,11 +19,12 @@ const CAR_H = 2.2;
 /**
  * Prop kinds the surge can smash through. Breakable is a property of the collider (set from its kind
  * unless `breakable` is passed explicitly to addBox / addCircle), so new props only need a kind here.
- * Taller things (crane legs, towers) never break.
+ * Taller things (crane legs, towers) never break, unless `breakable: true` is passed.
  */
 export const BREAKABLE_KINDS = new Set(['lamp', 'tree', 'bench', 'bin', 'hydrant', 'bollard', 'furniture']);
 const MAX_BREAK_H = 7;
-const isBreakable = (kind, h, breakable) => (breakable ?? BREAKABLE_KINDS.has(kind)) && h <= MAX_BREAK_H;
+// an explicit `breakable` wins (park trees are tall but still smash); otherwise kind and height decide
+const isBreakable = (kind, h, breakable) => breakable ?? (BREAKABLE_KINDS.has(kind) && h <= MAX_BREAK_H);
 
 function key(ix, iz) {
   return ix * 73856093 ^ iz * 19349663;
