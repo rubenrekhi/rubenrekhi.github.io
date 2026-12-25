@@ -1,6 +1,6 @@
 # rubenrekhi.github.io
 
-My personal site. It is an open-world 3D city that you explore as me. Each job, project and post is a landmark along the main road, and the companies stand as skyscrapers with their logos on top. Missions walk you through the story in order, starting at Waterloo. Arrive at a landmark and press E to read about it.
+My personal site. It is an open-world 3D city that you explore as me. Each job, project and post is a landmark along the main road, and the companies stand as skyscrapers with their logos on top. Missions walk you through the story in order, starting at Waterloo. Arrive at a landmark and press E to read about it. Or skip the game: on the title screen, click any landmark or its label to open its story.
 
 You can also:
 

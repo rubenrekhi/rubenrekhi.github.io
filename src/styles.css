@@ -367,7 +367,7 @@ html.lowfx .card {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  display: none;
+  display: grid;
   place-items: center;
   color: var(--muted);
 }
@@ -724,9 +724,6 @@ html.lowfx .card {
     visibility: visible;
     transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
   }
-  .close {
-    display: grid;
-  }
 }
 
 
@@ -764,11 +761,14 @@ html.lowfx .card {
   gap: 14px;
   transform: translateX(-50%);
   transition: opacity 0.4s ease, transform 0.4s ease;
+  pointer-events: none; /* only the button: the city behind stays clickable */
+}
+:root.ready #play-game {
+  pointer-events: auto;
 }
 :root:not(.ready) #start-card {
   opacity: 0;
   transform: translate(-50%, 12px);
-  pointer-events: none;
 }
 #app.playing #start-card {
   display: none;
@@ -844,6 +844,15 @@ html.lowfx .card {
   }
   .sc-touch {
     display: block;
+  }
+}
+@media (min-width: 901px) {
+  /* centred in what the open story leaves free */
+  #app:not(.playing) #panel {
+    bottom: var(--gap); /* no minimap below it yet */
+  }
+  #app.reading #start-card {
+    left: calc((100% - var(--panel-w) - var(--gap)) / 2);
   }
 }
 #app:not(.reading) #panel {
