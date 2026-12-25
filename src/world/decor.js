@@ -494,7 +494,8 @@ export function treesDef() {
         }
         // real trees (EZ-Tree, see city-assets.js): pines in the green belt, oaks and ashes elsewhere
         const t = placeTree(x, z, { kind: kind < (outer ? 0.55 : 0.3) ? 'pine' : 'broadleaf', height: 9.5 * k + 1.5, seed: i });
-        if (!treeColliders) colliders.addCircle(x, z, Math.max(0.3, t.trunk), { h: t.height * 0.6, kind: 'tree' });
+        // every tree can be smashed by the surge, however tall (the height cap is for crane legs and towers)
+        if (!treeColliders) colliders.addCircle(x, z, Math.max(0.3, t.trunk), { h: t.height * 0.6, kind: 'tree', breakable: true });
       });
 
       // street trees along the ring, between the lamps, in tree pits at the kerb
