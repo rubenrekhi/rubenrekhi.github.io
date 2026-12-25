@@ -13,7 +13,8 @@
 //                 running unbroken up the facade, wedding-cake setbacks and a lit lantern.
 //
 // Original models in the spirit of those buildings, not replicas. Everything is boxes built from
-// floor plates and facade segments, so the 'win' material lights each pane on its own at night.
+// floor plates and facade segments. Curtain walls use the reflective 'curtain' glass (materials.js),
+// one prim per pane, so reflections break at the joints and offices light one by one at night.
 //
 //   cfg = { type, x, z, w, d, h, glass, logo, logoSide, logoBase }
 //   skyscraper(b, cfg)   builds the tower into the model builder
@@ -84,14 +85,14 @@ function seeded(seed) {
 }
 
 /**
- * A pane colour. The window material uses it only for the glow after dark (by day the glass shows
- * the sky), so this sets how lit each office is: about half dark, the rest softly varied, close to
- * the city's own towers.
+ * A pane colour. The glass materials use it only for the glow after dark (by day the glass shows
+ * the sky), so this sets each office's light: about a quarter dark, the rest warm white with a
+ * little variation, so the company towers read as busy, evenly lit offices at night.
  */
+const OFFICE = 0xffe6c4;
 function pane(glass, rnd) {
-  const k = rnd() < 0.5 ? 0.06 : 0.3 + 0.3 * rnd();
-  const c = parseInt(glass.slice(1), 16);
-  const ch = (sh) => Math.round(((c >> sh) & 255) * k).toString(16).padStart(2, '0');
+  const k = rnd() < 0.25 ? 0.08 : 0.72 + 0.28 * rnd();
+  const ch = (sh) => Math.round(((OFFICE >> sh) & 255) * k).toString(16).padStart(2, '0');
   return '#' + ch(16) + ch(8) + ch(0);
 }
 
@@ -107,7 +108,7 @@ function curtain(b, s, y, floors, f) {
     for (let k = 0; k < floors; k++) {
       const fy = y + k * FH;
       g.box([0, fy, 0.0], [s.L, sp, 0.14], f.spandrel, { mat: f.spMat || 'metal' });
-      for (let i = 0; i < n; i++) g.box([-s.L / 2 + (i + 0.5) * pw, fy + sp, 0.0], [pw - 0.06, FH - sp, 0.1], pane(f.glass, f.rnd), { mat: 'win' });
+      for (let i = 0; i < n; i++) g.box([-s.L / 2 + (i + 0.5) * pw, fy + sp, 0.0], [pw - 0.06, FH - sp, 0.1], pane(f.glass, f.rnd), { mat: 'curtain' });
     }
     if (f.finD) for (let i = 0; i <= n; i++) g.box([-s.L / 2 + i * pw, y, f.finD / 2], [f.finW || 0.12, floors * FH, f.finD], f.fin, { mat: f.finMat || 'metal' });
   });
@@ -302,7 +303,7 @@ const TYPES = {
     const p = size(N);
     const ty = N * FH;
     plate(b, cx, ty, cz, p.w, p.d, p.c, p.rot, 0.6, '#b8c2c8');
-    b.group({ at: [cx, 0, cz], ry: p.rot }, (g) => g.wedge([0, ty + 0.6, 0], [p.w * 0.9, 5, p.d * 0.9], glass, { mat: 'win' }));
+    b.group({ at: [cx, 0, cz], ry: p.rot }, (g) => g.wedge([0, ty + 0.6, 0], [p.w * 0.9, 5, p.d * 0.9], glass, { mat: 'curtain' }));
     beacon(b, cx, ty + 6, cz);
     if (logos) {
       for (const s of SP.filter((s) => s.nz > 0.9)) logos.push(logoOn(s, PODIUM * FH - 1.8, cfg.logoBase || cfg.logo, 0.3, 2.6, 0.8));
@@ -342,7 +343,7 @@ const TYPES = {
     // the sloping glass top
     const ty = N * FH;
     plate(b, cx, ty, cz, w + 0.2, d + 0.2, 0, 0, 0.5, white);
-    b.group({ at: [cx, 0, cz], ry: Math.PI / 2 }, (g) => g.wedge([0, ty + 0.5, 0], [d, 7, w], glass, { mat: 'win' }));
+    b.group({ at: [cx, 0, cz], ry: Math.PI / 2 }, (g) => g.wedge([0, ty + 0.5, 0], [d, 7, w], glass, { mat: 'curtain' }));
     beacon(b, cx - w * 0.45, ty + 7.2, cz);
     if (logos) for (const s of S) logos.push(logoOn(s, top * FH + 1.5 * FH, Math.abs(s.nz) > 0.5 ? cfg.logo : cfg.logoSide || cfg.logo, 0.3, 2 * FH, 0.9));
   },
@@ -356,11 +357,12 @@ const TYPES = {
     const N = Math.round(h / FH);
     lobby(b, cx, cz, w, d, 0, glass, '#3b3f44');
     const S = sides(outline(cx, cz, w, d, 0), cx, cz);
-    for (let k0 = 2; k0 < N; k0 += 12) {
-      const n = Math.min(10, N - k0);
+    const TOPB = N - 2; // the top two floors are a solid concrete band that carries the logo
+    for (let k0 = 2; k0 < TOPB; k0 += 12) {
+      const n = Math.min(10, TOPB - k0);
       plate(b, cx, k0 * FH, cz, w - 0.3, d - 0.3, 0, 0, n * FH, '#24282c');
       for (const s of S) grid(b, s, k0 * FH, n, { glass, frame, rnd });
-      if (k0 + n < N) {
+      if (k0 + n < TOPB) {
         // an open mechanical double floor: the frame only, a dark core with a lit ring
         const y = (k0 + n) * FH;
         plate(b, cx, y, cz, w * 0.6, d * 0.6, 0, 0, 2 * FH, '#2e3236', 'concrete');
@@ -373,13 +375,13 @@ const TYPES = {
         }
       }
     }
+    plate(b, cx, TOPB * FH, cz, w + 0.46, d + 0.46, 0, 0, 2 * FH, frame, 'concrete');
     const ty = N * FH;
     b.box([cx, ty, cz], [w + 0.1, 0.8, d + 0.1], frame, { mat: 'concrete' });
     beacon(b, cx + w * 0.4, ty + 1.1, cz + d * 0.4, 0.25);
     beacon(b, cx - w * 0.4, ty + 1.1, cz + d * 0.4, 0.25);
     if (logos) {
-      const k = N - 2;
-      for (const s of S.filter((s) => Math.abs(s.nz) > 0.5)) logos.push(logoOn(s, k * FH + FH, cfg.logo, 0.4, 2 * FH - 1, 0.9));
+      for (const s of S) logos.push(logoOn(s, TOPB * FH + FH, cfg.logo, 0.29, 2 * FH - 1.6, 0.9));
     }
   },
 

@@ -367,7 +367,9 @@ function tower(b, lot, r, S) {
   const H = lot.h;
   const glass = lot.style === 'glass';
   const stone = wallFor(r, [['stone', 3], ['concrete', 1]]);
-  const glow = r() < 0.7 ? P.officeLight : '#ffe9c4';
+  // office glow at about half strength: a whole floor strip lights at once, and at full strength the
+  // generic towers blew out to white and outshone the company landmarks at night
+  const glow = r() < 0.7 ? '#6c7680' : '#807562';
   const frameC = pick(r, [P.frameDark, P.frameBronze, '#5b636b']);
   // podium: two tall storeys in stone, shopfronts and a lobby on the street
   const podH = 8.4;
@@ -405,7 +407,7 @@ function tower(b, lot, r, S) {
       // curtain wall: a dark spandrel core, a glass band per floor, slim fins on a 1.5 m grid
       b.box([0, y, tz], [tw, th, td], skin, { mat: 'metal' });
       eachFace(b, { cz: tz, w: tw, d: td }, (g, L) => {
-        for (let f = 0; f < floors; f++) g.box([0, y + f * fh + 0.55, 0.02], [L - 0.1, fh - 0.85, 0.1], glow, { mat: 'win' });
+        for (let f = 0; f < floors; f++) g.box([0, y + f * fh + 0.55, 0.02], [L - 0.1, fh - 0.85, 0.1], glow, { mat: 'curtain' });
         const nF = Math.max(2, Math.round(L / 1.5));
         for (let k = 0; k <= nF; k++) g.box([-L / 2 + (k * L) / nF, y, 0.1], [0.07, th, 0.2], P.mullion, { mat: 'metal' });
       });

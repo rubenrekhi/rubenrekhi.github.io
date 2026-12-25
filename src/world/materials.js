@@ -604,6 +604,59 @@ export function makeWindow() {
   return m;
 }
 
+/**
+ * Curtain-wall glass for office towers: a coated, reflective skin rather than a lit window. It
+ * mirrors the sky (about 25% reflectance face-on, rising to a mirror at grazing angles, like
+ * solar-control glass), each pane is tilted a fraction of a degree so the reflection breaks up
+ * pane by pane the way real facades do, and the dark rooms behind vary only slightly. After dark
+ * the offices light up per pane (colour = the prim's colour, so the builder can dim some).
+ */
+export function makeCurtain() {
+  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.3, specularIntensity: 1, specularColor: new Color(2.2, 2.2, 2.2), envMapIntensity: 1.6 });
+  m.onBeforeCompile = (shader) => {
+    addUniforms(shader, ['uNight', 'uGlass']);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vSeed;\nvarying vec3 vLocal;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvLocal = position;\n#ifdef USE_INSTANCING\nvSeed = fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);\n#else\nvSeed = 0.5;\n#endif',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform vec3 uGlass;\nvarying float vSeed;\nvarying vec3 vLocal;')
+      .replace(
+        '#include <color_fragment>',
+        `vec3 glowCol = vColor.rgb;
+         // the room behind the coated glass: dark, varying only a little from pane to pane
+         vec3 room = uGlass * 0.85 * ( 0.9 + 0.2 * fract( vSeed * 5.3 ) );
+         diffuseColor.rgb = mix( room, room * 0.5, uNight );`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor += 0.025 * fract( vSeed * 9.1 );`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         // each pane sits a fraction of a degree off true, so reflections jump at the joints
+         normal = normalize( normal + vec3( fract( vSeed * 17.3 ) - 0.5, fract( vSeed * 29.1 ) - 0.5, 0.0 ) * 0.05 );`,
+      )
+      .replace('#include <lights_fragment_maps>', HORIZON_OCCLUSION(0.8))
+      .replace(
+        '#include <emissivemap_fragment>',
+        `{
+           float lit = step( 0.3, vSeed );
+           float var = 0.7 + 0.6 * fract( vSeed * 13.7 );
+           float lamp = mix( 0.75, 1.1, smoothstep( -0.5, 0.5, vLocal.y ) );
+           vec3 col = mix( glowCol, glowCol * vec3( 0.72, 0.86, 1.08 ), step( 0.86, fract( vSeed * 3.31 ) ) );
+           totalEmissiveRadiance = col * uNight * lit * var * lamp * 2.0;
+         }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'curtain1';
+  return m;
+}
+
 /** Always-on emissive (screens, neon, signs); brighter at night so they bloom. */
 export function makeLit() {
   const m = new MeshBasicMaterial({ color: '#ffffff' });
@@ -1150,6 +1203,7 @@ export function materials() {
     conifer: makeStd({ snowLo: 0.12, snowHi: 0.38, roughness: 0.85, detail: false }),
     road: makeStd({ snowMul: 0.45, roughness: 0.9, paving: true }),
     win: makeWindow(),
+    curtain: makeCurtain(),
     lit: makeLit(),
     blink: makeBlink(),
     leaf: makeLeaf(),
