@@ -117,13 +117,27 @@ function boot() {
   el.close.addEventListener('click', () => select(null));
   for (const row of $$('.links, .topnav')) row.addEventListener('focusin', (e) => e.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 
-  function setTod(name, immediate = false) {
+  // The page opens at night (set in index.html), then moves on to the next part of the day every
+  // TOD_EVERY seconds, with a slow fade. N skips ahead and restarts the wait.
+  const TOD_ORDER = ['night', 'day', 'dusk'];
+  const TOD_EVERY = 120;
+  const TOD_FADE = 5;
+  let todAge = 0; // seconds the city has been on screen at the current time of day
+
+  function setTod(name, { immediate = false, fade } = {}) {
+    todAge = 0;
     root.dataset.tod = name;
     root.dataset.theme = name === 'night' ? 'dark' : 'light';
     $('meta[name="theme-color"]').setAttribute('content', name === 'night' ? '#0e1424' : name === 'dusk' ? '#e9b48c' : '#f3ede2');
-    world?.setTimeOfDay(name, immediate);
+    world?.setTimeOfDay(name, immediate, fade);
   }
-  setTod(root.dataset.tod || 'dusk', true);
+  const nextTod = (fade) => setTod(TOD_ORDER[(TOD_ORDER.indexOf(root.dataset.tod) + 1) % TOD_ORDER.length], { fade });
+  setTod(root.dataset.tod || 'night', { immediate: true });
+  setInterval(() => {
+    // wait while the tab is in the background, the city is loading or the text version is showing
+    if (document.hidden || !root.classList.contains('ready') || !el.app.getClientRects().length) return;
+    if (++todAge >= TOD_EVERY) nextTod(TOD_FADE);
+  }, 1000);
 
   // keyboard
   addEventListener('keydown', (e) => {
@@ -159,8 +173,7 @@ function boot() {
           items,
           reducedMotion,
           accent: (id) => ACCENT[id] || null,
-          setTod: (name) => setTod(name),
-          getTod: () => root.dataset.tod,
+          nextTod: () => nextTod(),
           onStart: () => {
             if (selected) select(null);
             openSheet(false);
@@ -248,12 +261,12 @@ function boot() {
       items,
       reducedMotion,
       onSelect,
-      tod: root.dataset.tod || 'dusk',
+      tod: root.dataset.tod,
     });
     if (import.meta.env.DEV || /[?&]debug\b/.test(location.search)) window.__world = world;
     // the title screen's shadow map is static (redrawn only on changes), so moving cars cast none there
     world.vehicles.castShadows = false;
-    world.setTimeOfDay(root.dataset.tod || 'dusk', true);
+    world.setTimeOfDay(root.dataset.tod, true);
     updateInsets();
     // the open world: everything built, the camera slowly circling until they press Play
     world.overview(0.01);

@@ -19,8 +19,8 @@
 //                      13-tap downsample / tent upsample chain (5 levels);
 //   composite          scene × AO + bloom, then the renderer's own tone mapping and output
 //                      colour space (so it matches direct rendering exactly), plus dither.
-// 'low' (phones, small screens): no AO; by day it renders directly, at night the same chain
-// runs at quarter-resolution bloom so windows, neon and lamps glow.
+// 'low' (phones, small screens): no AO and quarter-resolution bloom. It runs by day too: switching
+// to direct rendering would rebuild every shader (see compile) each time the city turns to day.
 import {
   WebGLRenderTarget,
   HalfFloatType,
@@ -431,7 +431,7 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
     const w = Math.max(1, size.x);
     const h = Math.max(1, size.y);
     // 4× MSAA, or 2× on very dense screens where the pixels are already small; none on phones
-    // ('low'), which render without antialiasing in the daytime too (their screens are dense)
+    // ('low'), whose screens are dense
     const want = !high ? 0 : w * h > 3.2e6 ? 2 : 4;
     if (!sceneRT || want !== samples) {
       samples = want;
@@ -457,7 +457,7 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
   }
 
   /** Whether this frame goes through the HDR target (false: straight to the screen). */
-  const composited = () => enabled && !broken && (high || night >= 0.04);
+  const composited = () => enabled && !broken;
 
   /**
    * Compile `obj`'s shaders, lit by the scene, for the buffer the scene is really drawn into.
