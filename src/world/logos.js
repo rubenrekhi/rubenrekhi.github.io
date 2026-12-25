@@ -11,5 +11,7 @@ export const LOGOS = {
   primeMark: { url: new URL('./logos/prime-mark.svg', import.meta.url).href, aspect: 1.577 },
   robinhoodMark: { url: new URL('./logos/robinhood-mark.svg', import.meta.url).href, aspect: 0.833 },
   shopifyMark: { url: new URL('./logos/shopify-mark.svg', import.meta.url).href, aspect: 0.896 },
+  // black artwork (as supplied): reads dark by day, its letters lit white at night (see signs.js)
+  jenna: { url: new URL('./logos/jenna.svg', import.meta.url).href, aspect: 3.057, dark: true },
   sevino: { url: new URL('./logos/sevino.svg', import.meta.url).href, aspect: 0.675 },
 };

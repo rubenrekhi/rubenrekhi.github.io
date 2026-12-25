@@ -204,7 +204,16 @@ function logoMaterial(id) {
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.5, metalness: 0, alphaTest: 0.45 });
+  // dark artwork glows white at night (halo-lit letters), so it gets its own white emissive map
+  const ec = L.dark ? document.createElement('canvas') : null;
+  const etex = ec ? new CanvasTexture(ec) : tex;
+  if (ec) {
+    ec.width = c.width;
+    ec.height = c.height;
+    etex.colorSpace = SRGBColorSpace;
+  }
+  const mat = new MeshStandardMaterial({ map: tex, emissiveMap: etex, emissive: 0xffffff, emissiveIntensity: L.dark ? 0 : 0.45, roughness: 0.5, metalness: 0, alphaTest: 0.45 });
+  mat.userData.dark = !!L.dark;
   const img = new Image();
   img.decoding = 'async';
   img.onload = () => {
@@ -212,6 +221,14 @@ function logoMaterial(id) {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
     tex.needsUpdate = true;
+    if (ec) {
+      const e = ec.getContext('2d');
+      e.drawImage(img, 0, 0, ec.width, ec.height);
+      e.globalCompositeOperation = 'source-in';
+      e.fillStyle = '#ffffff';
+      e.fillRect(0, 0, ec.width, ec.height);
+      etex.needsUpdate = true;
+    }
   };
   img.src = L.url;
   logoMats.set(id, mat);
@@ -274,7 +291,7 @@ export function buildSigns(parent, prims, local, ids = Object.keys(DESIGNS), cus
         s.root.matrixWorldNeedsUpdate = true;
       }
       mat.emissiveIntensity = 0.45 + 0.55 * night;
-      for (const m of logoMats.values()) m.emissiveIntensity = 0.45 + 0.55 * night;
+      for (const m of logoMats.values()) m.emissiveIntensity = m.userData.dark ? 1.2 * night : 0.45 + 0.55 * night;
     },
   };
 }
