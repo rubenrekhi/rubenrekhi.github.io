@@ -20,7 +20,7 @@
 //
 // Placement is plain math and works anywhere (the node smoke test builds the city); loading only
 // happens in a browser.
-import { InstancedMesh, Matrix4, Vector3, Quaternion, Euler, Color, Group, BufferGeometry, BufferAttribute } from 'three';
+import { InstancedMesh, Matrix4, Vector3, Quaternion, Euler, Color, Group, BufferGeometry, BufferAttribute, FrontSide } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U } from './materials.js';
 
@@ -132,6 +132,9 @@ function tuneMaterial(m) {
     m.roughnessMap = null;
     m.envMapIntensity = 1.2;
     m.depthWrite = true;
+    // each lantern pane is two sheets back to back in the same plane: drawn double-sided they
+    // fight for every pixel (a flickering dot grid), so draw only the one facing the camera
+    if (/lamp/i.test(n)) m.side = FrontSide;
   }
   if (/leaves/i.test(n)) {
     m.alphaTest = 0.5;
