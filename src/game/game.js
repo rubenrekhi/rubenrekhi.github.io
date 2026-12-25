@@ -151,7 +151,7 @@ function squareSpots() {
 }
 
 /**
- * createGame(world, { items, accent, onStart, onStop, onRead, onCloseRead, setTod, getTod, reducedMotion })
+ * createGame(world, { items, accent, onStart, onStop, onRead, onCloseRead, nextTod, reducedMotion })
  *   items: the landmarks (content.landmarks()); accent(id) -> CSS colour or null
  *   onRead(id) / onCloseRead(): open / close the detail panel for a landmark
  */
@@ -1214,9 +1214,7 @@ export function createGame(world, opts) {
       hud.setSound?.(!sfx.muted);
       toast(sfx.muted ? 'Sound off' : 'Sound on', 'Press V to toggle', 'info', 1400);
     } else if (c === 'KeyN') {
-      const order = ['dusk', 'night', 'day'];
-      const cur = order.indexOf(opts.getTod?.());
-      opts.setTod?.(order[(cur + 1) % order.length]);
+      opts.nextTod?.();
     }
     else if (c === 'KeyC') {
       cam.yaw = P.facing;

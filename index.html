@@ -29,9 +29,9 @@
       {"@context":"https://schema.org","@type":"Person","name":"Ruben Rekhi","url":"https://rubenrekhi.github.io/","jobTitle":"ML Research Resident","worksFor":{"@type":"Organization","name":"Prime Intellect"},"affiliation":{"@type":"CollegeOrUniversity","name":"University of Waterloo"},"sameAs":["https://x.com/RubenRekhi","https://github.com/rubenrekhi","https://huggingface.co/rubenrekhi","https://www.linkedin.com/in/rubenrekhi"]}
     </script>
     <script>
-      // The city is a fixed open world, always at golden hour. Set before first paint so there is no flash.
+      // The city is a fixed open world, and it opens at night (main.js then cycles the time of day). Set before first paint so there is no flash.
       (function () {
-        var tod = 'dusk';
+        var tod = 'night';
         var d = document.documentElement;
         d.dataset.tod = tod;
         d.dataset.theme = tod === 'night' ? 'dark' : 'light';

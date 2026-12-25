@@ -427,6 +427,7 @@ export class Environment {
     this.from = this._clonePreset(TOD.day);
     this.to = this.cur;
     this.blend = 1;
+    this.fade = 1.6; // seconds a time-of-day transition takes
     this.clock = 0;
 
     // filmic tone mapping; exposure follows the time of day (see _apply)
@@ -640,8 +641,10 @@ export class Environment {
     return o;
   }
 
-  setTimeOfDay(name, immediate = false) {
+  /** Move to a time-of-day preset, over `fade` seconds unless `immediate`. */
+  setTimeOfDay(name, immediate = false, fade = 1.6) {
     if (!TOD[name]) return;
+    this.fade = fade;
     this.todName = name;
     this.from = this._clonePreset(this.cur);
     this.to = this._clonePreset(TOD[name]);
@@ -878,7 +881,7 @@ export class Environment {
     this.clock += dt;
     let moving = false;
     if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / 1.6);
+      this.blend = Math.min(1, this.blend + dt / this.fade);
       this._apply(this.blend);
       moving = true;
     }
@@ -889,7 +892,7 @@ export class Environment {
     }
     const s = this.season;
     if (this._envKey !== `${U.uSnow.value.toFixed(2)}`) this._envDirty = true;
-    if (this._envDirty && (this.blend >= 1 || this.clock - this._envT > 0.12)) this._bakeEnv();
+    if (this._envDirty && (this.blend >= 1 || this.clock - this._envT > this.fade * 0.075)) this._bakeEnv();
     const su = this.snowfall.material.uniforms;
     su.uTime.value = time;
     const fall = Math.max(0, s.snow - 0.15) * (s.month > 10.5 || s.month < 3.2 ? 1 : 0);

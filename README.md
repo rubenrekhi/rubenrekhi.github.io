@@ -8,7 +8,7 @@ You can also:
 - Punch the townsfolk (J) to knock skill words out of them.
 - Get into a car (E) and drive around the city.
 
-Time of day follows your clock, so the windows light up at night. Press N to cycle dusk, night and day.
+The city opens at night and moves on every two minutes: night, day, dusk, and round again. Press N to skip ahead.
 
 **Stack:** Vite and three.js, with no framework.
 

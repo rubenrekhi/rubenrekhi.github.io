@@ -695,8 +695,8 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   return {
     select,
     overview,
-    setTimeOfDay: (name, immediate = false) => {
-      env.setTimeOfDay(name, immediate || reducedMotion);
+    setTimeOfDay: (name, immediate = false, fade) => {
+      env.setTimeOfDay(name, immediate || reducedMotion, fade);
       shadowCountdown = 3;
     },
     hover: (id) => setHover(id),
