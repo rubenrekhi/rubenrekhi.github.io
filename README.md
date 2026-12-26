@@ -19,7 +19,7 @@ The city opens at night and moves on every two minutes: night, day, dusk, and ro
 
 | On foot | | In a car | |
 |---|---|---|---|
-| Mouse | Look around | Mouse | Look around |
+| Mouse | Look around | | |
 | WASD or arrows | Move, relative to where you look | W / S | Throttle, brake |
 | Shift | Surge | A / D | Steer |
 | Space | Jump | Shift | Boost |
@@ -29,7 +29,7 @@ The city opens at night and moves on every two minutes: night, day, dusk, and ro
 | H | Horn | H | Horn |
 | V | Sound on or off | V | Sound on or off |
 
-T skips to the current mission. The game captures the mouse while you play and gives it back when a story or the missions list opens. Esc frees the cursor, and Esc again leaves the game. C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
+T skips to the current mission. The game captures the mouse while you are on foot and gives it back when a story or the missions list opens or you get in a car, where the camera follows the car. Esc frees the cursor, and Esc again leaves the game. C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
 
 ## Editing the content
 

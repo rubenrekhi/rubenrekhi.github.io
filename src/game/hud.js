@@ -94,14 +94,13 @@ const FOOT_KEYS = [
 const CAR_KEYS = [
   [['W', 'S'], 'Throttle · brake'],
   [['A', 'D'], 'Steer'],
-  [['Mouse'], 'Look around'],
   [['Space'], 'Handbrake'],
   [['Shift'], 'Boost'],
   [['E'], 'Get out'],
   [['H'], 'Horn'],
   [['M'], 'Missions'],
   [['V'], 'Sound on / off'],
-  [['Esc'], 'Free cursor · exit'],
+  [['Esc'], 'Exit game'],
 ];
 const keysHtml = (rows, cls) =>
   `<dl class="hud-keys ${cls}">${rows.map(([keys, label]) => `<dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${label}</dd>`).join('')}</dl>`;
