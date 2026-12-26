@@ -75,7 +75,7 @@ function shapesOf(geo, arg, m) {
 
   if (Math.hypot(e[4], e[6]) < 0.02 * sy) {
     const y0 = e[13] - sy / 2;
-    const slope = geo === 'roof' || geo === 'wedge' || geo === 'pyramid' || geo === 'cone';
+    const slope = geo === 'roof' || geo === 'wedge' || geo === 'pyramid' || geo === 'cone' || geo === 'corner';
     const n = slope ? Math.max(1, Math.min(8, Math.ceil(sy / LAYER))) : 1;
     const dir = e[5] < 0 ? -1 : 1; // a cone can hang point down
     for (let i = 0; i < n; i++) {

@@ -77,6 +77,7 @@ export class Builder {
   roof(pos, size, color, opts) { return this._add('roof', pos, size, color, opts); }
   wedge(pos, size, color, opts) { return this._add('wedge', pos, size, color, opts); }
   pyramid(pos, size, color, opts) { return this._add('pyramid', pos, size, color, opts); }
+  corner(pos, size, color, opts) { return this._add('corner', pos, size, color, opts); }
 
   /**
    * A grid of windows on a facade.
