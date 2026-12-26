@@ -34,7 +34,7 @@ export const experience = [
     end: '2027-12',
     fuzzy: true, // exact term not public: shown as "2027"
     place: '2027',
-    summary: 'Joining Robinhood for an internship in 2027.',
+    summary: 'Joining the AI Platform team in 2027 to build the infrastructure that enables agentic trading.',
     points: [],
   },
   {
@@ -46,7 +46,7 @@ export const experience = [
     end: '2027-12',
     fuzzy: true,
     place: '2027',
-    summary: 'Joining Stripe for an internship in 2027. Foundations poured, blueprints drawn.',
+    summary: 'Joining the Vault (Platform) team in 2027 to work on agentic payments.',
     points: [],
   },
   {
@@ -68,7 +68,7 @@ export const experience = [
     id: 'shopify',
     model: 'shopify',
     org: 'Shopify',
-    role: 'Applied ML Engineer Intern',
+    role: 'Software Engineer Intern',
     start: '2026-05',
     end: '2026-08',
     place: 'Toronto',

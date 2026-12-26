@@ -556,12 +556,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
     if (moved < 6 && performance.now() - downAt.t < 600) {
       const id = pick(e.clientX, e.clientY);
-      onSelect?.(id);
+      onSelect?.(id, e);
     }
     downAt = null;
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') pendingMove = e;
+    if (document.pointerLockElement) {
+      pendingMove = null; // the game has the mouse: nothing is under the cursor
+      setHover(null);
+    } else if (e.pointerType === 'mouse') pendingMove = e;
   });
   canvas.addEventListener('pointerleave', () => {
     pendingMove = null;
@@ -585,9 +588,19 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
   const season = seasonAt(2026.62);
   terrain.terrainMat.userData.grass.value.copy(env.setSeason(season));
 
+  let nextDpr = 0; // a resolution change waiting for the next frame
+  let dprTop = dprMax; // lowered once a resolution proves too heavy, so it does not go up and down
+
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
+    // resizing clears the canvas, so it happens before the frame is drawn, never after
+    if (nextDpr) {
+      dpr = nextDpr;
+      nextDpr = 0;
+      renderer.setPixelRatio(dpr);
+      resize();
+    }
     const raw = (now - last) / 1000;
     const dt = MathUtils.clamp(raw, 0, 0.05); // the first rAF stamp can predate `last`
     last = now;
@@ -662,13 +675,9 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     if (frameAcc > 2.5) {
       const avg = frameAcc / frameN;
       if (avg > 1 / 40 && dpr > 1) {
-        dpr = Math.max(1, dpr - 0.25);
-        renderer.setPixelRatio(dpr);
-        resize();
-      } else if (avg < 1 / 58 && dpr < dprMax) {
-        dpr = Math.min(dprMax, dpr + 0.25);
-        renderer.setPixelRatio(dpr);
-        resize();
+        nextDpr = dprTop = Math.max(1, dpr - 0.25);
+      } else if (avg < 1 / 58 && dpr < dprTop) {
+        nextDpr = Math.min(dprTop, dpr + 0.25);
       }
       frameAcc = 0;
       frameN = 0;

@@ -250,9 +250,10 @@ function boot() {
     updateInsets();
   });
 
-  function onSelect(id) {
+  function onSelect(id, e) {
     if (game?.active) {
-      if (id) game.target(id); // clicking a landmark while playing makes it the destination
+      // tapping a landmark while playing makes it the destination (a mouse click punches instead)
+      if (id && e?.pointerType !== 'mouse') game.target(id);
       return;
     }
     // title screen: clicking a landmark (or its label) opens its story; clicking elsewhere closes it

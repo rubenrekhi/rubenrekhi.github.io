@@ -63,7 +63,7 @@ Outputs: `verify/report.md` (a pass/fail table with notes), and `verify/shots/*.
 
 | ID | Check | How |
 |---|---|---|
-| 5.1 | Punch on a key (J/X) and a touch button | Keyboard press, then a tap on the button in the phone viewport |
+| 5.1 | Punch on left click and a touch button | Mouse click, then a tap on the button in the phone viewport |
 | 5.2 | Punch animation on the player | Screenshot mid-punch, or assert the punch action is active |
 | 5.3 | The NPC is knocked back, staggers, then recovers and walks on | Record the NPC position and state over 3 s after a hit |
 | 5.4 | A word pops up with upward velocity, falls with gravity, bounces once or twice, then fades after a few seconds | Sample the word's y position and opacity every 100 ms for 6 s. Assert it rises, then falls, has at least 1 bounce, and opacity reaches 0. Screenshot it mid-air and on the ground |

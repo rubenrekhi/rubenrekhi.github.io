@@ -65,6 +65,83 @@ async function open(ctxOpts, { path = '' } = {}) {
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- the mouse looks around and punches
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' });
+  const get = (fn) => page.evaluate(fn);
+  const until = (fn) => page.waitForFunction(fn, null, { timeout: 60000 }).then(() => true, () => false);
+  await page.click('#play-game', { noWaitAfter: true, timeout: 90000 });
+  await until(() => window.__game?.active);
+  if (process.env.SHOTS) await page.waitForTimeout(4000), await page.screenshot({ path: `${process.env.SHOTS}/playing.png` });
+  ok(await until(() => document.pointerLockElement?.id === 'scene'), 'Play captures the mouse');
+
+  // turning: right is clockwise (yaw falls), up tilts the view above the horizon
+  await page.mouse.move(100, 200);
+  const c0 = await get(() => ({ yaw: window.__game.cam.yaw, pitch: window.__game.cam.pitch }));
+  await page.mouse.move(300, 200, { steps: 4 });
+  const c1 = await get(() => ({ yaw: window.__game.cam.yaw, pitch: window.__game.cam.pitch }));
+  ok(c1.yaw < c0.yaw - 0.2, `moving the mouse right turns the view right, no button held (${(c1.yaw - c0.yaw).toFixed(2)})`);
+  await page.mouse.move(300, 10, { steps: 4 });
+  const c2 = await get(() => window.__game.cam.pitch);
+  ok(c2 < c1.pitch - 0.2, `moving it up looks up (${c1.pitch.toFixed(2)} to ${c2.toFixed(2)})`);
+  await page.mouse.move(300, 200, { steps: 4 });
+
+  // WASD follows the view, and strafing leaves the view alone
+  for (const [key, turn] of [['KeyW', 0], ['KeyD', -Math.PI / 2], ['KeyS', Math.PI], ['KeyA', Math.PI / 2]]) {
+    // an open stretch of road, looking somewhere new
+    await get(() => { const { P, cam } = window.__game; P.x = window.__spot?.x ?? P.x; P.z = window.__spot?.z ?? P.z; window.__spot = { x: P.x, z: P.z }; P.vx = P.vz = 0; });
+    const yaw = await get(() => window.__game.cam.yaw);
+    await page.keyboard.down(key);
+    await until(() => Math.hypot(window.__game.P.vx, window.__game.P.vz) > 3);
+    const v = await get(() => ({ dir: Math.atan2(window.__game.P.vx, window.__game.P.vz), yaw: window.__game.cam.yaw }));
+    await page.keyboard.up(key);
+    const off = Math.abs(Math.atan2(Math.sin(v.dir - yaw - turn), Math.cos(v.dir - yaw - turn)));
+    ok(off < 0.35 && v.yaw === yaw, `${key} moves relative to the view, which stays put (off by ${off.toFixed(2)})`);
+  }
+
+  // punching: left button only, toward the view, and it never sets a waypoint
+  const target = () => page.$eval('.hud-m-title', (t) => t.textContent);
+  const t0 = await target();
+  await get(() => {
+    const f = window.__world.folk;
+    const hit = f.hit.bind(f);
+    window.__hits = [];
+    f.hit = (x, z, facing, ...r) => (window.__hits.push(Math.cos(facing - window.__game.cam.yaw)), hit(x, z, facing, ...r));
+  });
+  const hits = () => get(() => window.__hits.length);
+  for (const k of ['KeyJ', 'KeyX']) await page.keyboard.press(k);
+  await page.mouse.click(300, 200, { button: 'right' });
+  await page.waitForTimeout(2500);
+  ok((await hits()) === 0, 'J, X and the right button do not punch');
+  await page.mouse.down();
+  await page.mouse.up();
+  ok(await until(() => window.__hits.length === 1 && window.__hits[0] > 0.99), 'the left button punches where he is looking');
+  ok((await target()) === t0, 'and does not change the mission');
+
+  // the cursor comes back when there is something to click, and is captured again after
+  await page.keyboard.press('KeyM');
+  ok(await until(() => !document.pointerLockElement && !document.querySelector('.hud-missions').hidden), 'the missions list frees the cursor');
+  await page.keyboard.press('KeyM');
+  ok(await until(() => document.pointerLockElement), 'closing it captures the mouse again');
+  await page.keyboard.press('Escape');
+  ok(await until(() => !document.pointerLockElement), 'Esc frees the cursor');
+  ok(await get(() => window.__game.active), 'and that press does not leave the game');
+  ok(await until(() => /Look around/.test(document.querySelector('.hud-prompt:not([hidden])')?.textContent)), 'a hint says how to go on');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/freed.png` });
+  await page.mouse.click(300, 200);
+  ok(await until(() => document.pointerLockElement), 'a click captures it again');
+  await page.keyboard.press('KeyT');
+  ok(await until(() => window.__game.reading && !document.pointerLockElement), 'T skips to the mission, and its story frees the cursor');
+  await page.keyboard.press('Escape');
+  ok(await until(() => !window.__game.reading && document.pointerLockElement), 'closing the story captures the mouse again');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  ok(await until(() => !window.__game.active && !document.pointerLockElement), 'Esc twice leaves the game with the cursor free');
+  ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
 // ---------------------------------------------------------------- reading from the title screen, without playing
 for (const [name, ctxOpts] of [
   ['desktop', { viewport: { width: 1000, height: 640 } }],
@@ -118,6 +195,34 @@ for (const [name, ctxOpts] of [
   ok((await story()).id === null, `${name}: the close button closes it`);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-title.png` });
   ok(errors.length === 0, `${name}: no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- progress starts over on reload
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' });
+  // what an older version of the site left behind
+  await page.evaluate(() => localStorage.setItem('rr-game-v1', JSON.stringify({ done: ['waterloo', 'jenna'], squares: [0, 1], secrets: ['car'], active: 'shopify' })));
+  const play = async () => {
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 90000 });
+    await page.evaluate(() => document.getElementById('play-game').click());
+    await page.waitForFunction(() => window.__game?.active, null, { timeout: 90000 });
+  };
+  const counts = () => page.evaluate(() => [...document.querySelectorAll('#app [title]')].map((e) => e.title).filter((t) => /^\d+ of \d+ (missions|secrets)/.test(t)).map((t) => parseInt(t, 10)).join());
+  await play();
+  ok((await counts()) === '0,0', `progress saved by older versions is ignored (${await counts()})`);
+  await page.evaluate(() => window.__game.skip());
+  await page.waitForFunction(() => window.__game.reading, null, { timeout: 60000 });
+  const first = await page.evaluate(() => window.__game.reading);
+  ok((await counts()) === '1,0', `finishing a mission counts (${await counts()})`);
+  await play();
+  ok((await counts()) === '0,0', `a reload resets the progress (${await counts()})`);
+  await page.evaluate(() => window.__game.skip());
+  await page.waitForFunction(() => window.__game.reading, null, { timeout: 60000 });
+  ok((await page.evaluate(() => window.__game.reading)) === first, `the story starts from the first mission again (${first})`);
+  ok((await page.evaluate(() => localStorage.getItem('rr-game-v1'))) === null, 'no progress is left in storage');
+  ok(!errors.length, `no page errors ${errors.join(' | ')}`);
   await ctx.close();
 }
 

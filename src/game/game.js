@@ -18,7 +18,6 @@ import { SurgeFx } from './surge.js';
 
 const STORY = ['waterloo', 'jenna', 'shopify', 'sevino', 'studio', 'prime', 'studio3d', 'stripe', 'robinhood'];
 const EXTRA = ['blog', 'contact', 'graduation'];
-const STORE = 'rr-game-v1';
 
 // Movement feel. A Quake-style ground model (friction first, then acceleration only along the
 // wished direction) gives snappy starts and short glides to a stop; air control can steer but not
@@ -48,6 +47,8 @@ const R = 0.65; // the player's collision radius
 const TIGHT = 0.4; // his shoulders: never closer to a wall than this, however tight the gap
 const BODY = 2.3; // how much headroom he needs to walk under things
 const EYE = 2.4;
+const LOOK = 0.0024; // radians per pixel of mouse movement
+const CAM_FLOOR = 0.6; // the camera never sinks below this height
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
 
@@ -63,15 +64,6 @@ const SECRETS = {
 
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-
-function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE) || '{}');
-    return { done: new Set(s.done || []), squares: new Set(s.squares || []), secrets: new Set(s.secrets || []), active: s.active || null };
-  } catch {
-    return { done: new Set(), squares: new Set(), secrets: new Set(), active: null };
-  }
-}
 
 /** Distance from (x, z) to a landmark's footprint box (0 inside). */
 function boxDist(pl, x, z) {
@@ -161,15 +153,11 @@ export function createGame(world, opts) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const shadowAt = { n: 0, x: 0, z: 0 }; // last shadow-map redraw in the game view
   const byId = new Map(opts.items.map((i) => [i.id, i]));
-  const state = load();
-  const save = () => {
-    try {
-      localStorage.setItem(
-        STORE,
-        JSON.stringify({ done: [...state.done], squares: [...state.squares], secrets: [...state.secrets], active: state.active }),
-      );
-    } catch {}
-  };
+  // Progress lives only as long as the page: every reload starts the story over.
+  const state = { done: new Set(), squares: new Set(), secrets: new Set(), active: null };
+  try {
+    localStorage.removeItem('rr-game-v1'); // progress saved by older versions of the site
+  } catch {}
 
   const cssColor = (c) => {
     if (!c) return '#ffd166';
@@ -195,7 +183,6 @@ export function createGame(world, opts) {
     };
   });
   const mById = new Map(missions.map((m) => [m.id, m]));
-  if (state.active && !mById.has(state.active)) state.active = null;
   const nextMission = (after) => {
     const order = missions.map((m) => m.id);
     const from = after ? order.indexOf(after) + 1 : 0;
@@ -205,7 +192,7 @@ export function createGame(world, opts) {
     }
     return null;
   };
-  if (!state.active) state.active = nextMission(null);
+  state.active = nextMission(null);
   const kindLabel = (m) => (m.story ? `Story · ${m.index} of ${storyIds.length}` : 'Place');
 
   const sfx = createAudio();
@@ -256,6 +243,7 @@ export function createGame(world, opts) {
       vehicles.muted = !on;
     },
     missions: () => missionList(),
+    onList: () => syncMouse(),
   });
   const missionList = () =>
     missions.map((m) => ({ id: m.id, title: m.title, subtitle: m.subtitle, kindLabel: kindLabel(m), done: state.done.has(m.id), active: m.id === state.active }));
@@ -273,7 +261,6 @@ export function createGame(world, opts) {
   function secret(key) {
     if (state.secrets.has(key)) return false;
     state.secrets.add(key);
-    save();
     const s = SECRETS[key];
     if (s) toast(s.title, s.body, 'egg', 4200);
     return true;
@@ -605,7 +592,10 @@ export function createGame(world, opts) {
 
     // face where he's heading, leaning into turns and forward with speed
     const prevFacing = P.facing;
-    if (L > 0.05) P.facing = lerpAngle(P.facing, Math.atan2(mx, mz), 1 - Math.exp(-TURN * dt));
+    // (punches go where the visitor is looking, and standing still he turns to look there too)
+    if (punchAim > 0) P.facing = lerpAngle(P.facing, cam.yaw, 1 - Math.exp(-30 * dt));
+    else if (L > 0.05) P.facing = lerpAngle(P.facing, Math.atan2(mx, mz), 1 - Math.exp(-TURN * dt));
+    else if (mouse.locked && P.grounded) P.facing = lerpAngle(P.facing, cam.yaw, 1 - Math.exp(-8 * dt));
     const turnRate = Math.atan2(Math.sin(P.facing - prevFacing), Math.cos(P.facing - prevFacing)) / Math.max(dt, 1e-3);
     P.lean += (clamp(-turnRate * sp * 0.012, -0.32, 0.32) - P.lean) * Math.min(1, dt * 10);
     P.tilt += (clamp(sp / SPRINT, 0, 1) * 0.16 * (P.grounded ? 1 : 0.3) - P.tilt) * Math.min(1, dt * 8);
@@ -790,6 +780,7 @@ export function createGame(world, opts) {
       vehicles.enter(car);
       P.mode = 'car';
       P.surge = 0;
+      cam.pitch = clamp(cam.pitch, 0.04, 0.28);
       ruben.group.visible = false;
       if (hero) hero.group.visible = false;
       surgeFx.reset();
@@ -802,19 +793,22 @@ export function createGame(world, opts) {
   const words = new SkillWords(scene, skills);
   let punchCd = 0;
   let punchHit = 0; // seconds until the fist lands
+  let punchAim = 0; // seconds he keeps facing where the mouse is looking
   function punch() {
     if (P.mode !== 'foot' || punchCd > 0) return;
     punchCd = 0.45;
     punchHit = 0.12;
+    if (mouse.locked) punchAim = 0.35;
     sfx.punch();
     if (hero) hero.punch();
     else ruben.wave = 0.6;
   }
   function punchTick(dt) {
     punchCd = Math.max(0, punchCd - dt);
+    punchAim = Math.max(0, punchAim - dt);
     words.update(dt);
     if (punchHit > 0 && (punchHit -= dt) <= 0) {
-      const h = world.folk.hit(P.x, P.z, P.facing);
+      const h = world.folk.hit(P.x, P.z, punchAim > 0 ? cam.yaw : P.facing);
       if (h) {
         sfx.thump();
         cam.shake = Math.max(cam.shake, 0.3);
@@ -879,7 +873,6 @@ export function createGame(world, opts) {
   function pick(id) {
     if (!mById.has(id)) return;
     state.active = id;
-    save();
     setMissionHud();
     openList(false);
     toast(`Waypoint set · ${mById.get(id).title}`, null, 'info', 1800);
@@ -904,7 +897,6 @@ export function createGame(world, opts) {
       }
     }
     if (id === state.active || state.done.has(state.active)) state.active = nextMission(id);
-    save();
     setMissionHud();
     progress();
     read(id);
@@ -913,6 +905,7 @@ export function createGame(world, opts) {
   function read(id) {
     reading = id;
     hud.setReading?.(true);
+    syncMouse();
     opts.onRead?.(id);
   }
 
@@ -920,6 +913,7 @@ export function createGame(world, opts) {
     if (!reading) return;
     reading = null;
     hud.setReading?.(false);
+    syncMouse();
     const m = mById.get(state.active);
     const say = announceNext;
     announceNext = false;
@@ -1002,22 +996,25 @@ export function createGame(world, opts) {
     cam.focus.x += (P.x + vx * ahead - cam.focus.x) * kh;
     cam.focus.z += (P.z + vz * ahead - cam.focus.z) * kh;
     cam.focus.y += (fyTarget - cam.focus.y) * kv;
-    // drifting behind the player when he runs (not while the visitor is steering the view)
-    if (clock - cam.lastDrag > (coarse ? 0.6 : 1.6) && speed > (car ? 1 : 3.5)) {
+    // drifting behind the player when he runs (not while the visitor is steering the view; on foot
+    // the mouse alone turns it)
+    if ((car || !mouse.used) && clock - cam.lastDrag > (coarse ? 0.6 : 1.6) && speed > (car ? 1 : 3.5)) {
       const fwd = !car || car.speed > -0.5;
       if (fwd) cam.yaw = lerpAngle(cam.yaw, heading, 1 - Math.exp(-dt * (car ? 3.4 : (coarse ? 2.5 : 0.9) + P.surge * 3.2)));
     }
-    const want = car ? cam.dist * 1.3 + speed * 0.1 : cam.dist + P.surge * 2.6;
-    const pitch = car ? Math.min(cam.pitch, 0.28) : cam.pitch - P.surge * 0.08;
+    let want = car ? cam.dist * 1.3 + speed * 0.1 : cam.dist + P.surge * 2.6;
+    const pitch = car ? cam.pitch : cam.pitch - P.surge * 0.08;
     const fx = Math.sin(cam.yaw);
     const fz = Math.cos(cam.yaw);
     const F = cam.focus;
+    // looking up: the camera slides in along the ground instead of sinking through it
+    if (pitch < 0) want = Math.min(want, Math.max(0, F.y - CAM_FLOOR) / Math.sin(-pitch));
     // pull in fast when a wall gets in the way, ease back out slowly
     const t = occlusion(F.x, F.y, F.z, F.x - fx * Math.cos(pitch) * want, F.y + Math.sin(pitch) * want, F.z - fz * Math.cos(pitch) * want);
     const d = Math.max(1.6, want * t - (t < 1 ? 0.3 : 0));
     cam.curDist += (d - cam.curDist) * (d < cam.curDist ? 1 - Math.exp(-dt * 22) : 1 - Math.exp(-dt * 2.5));
     const horiz = Math.cos(pitch) * cam.curDist;
-    tmp.set(F.x - fx * horiz, Math.max(0.6, F.y + Math.sin(pitch) * cam.curDist + cam.dip * 0.06), F.z - fz * horiz);
+    tmp.set(F.x - fx * horiz, Math.max(CAM_FLOOR, F.y + Math.sin(pitch) * cam.curDist + cam.dip * 0.06), F.z - fz * horiz);
     // landing / take-off dip: a damped spring
     cam.dipV += (-cam.dip * 170 - cam.dipV * 15) * dt;
     cam.dip += cam.dipV * dt;
@@ -1108,7 +1105,6 @@ export function createGame(world, opts) {
     // squares
     const got = squares.collect(P.x, P.y + 1.3, P.z, P.mode === 'car' ? 2.8 : 1.6);
     if (got >= 0) {
-      save();
       const p = squares.spots[got];
       sparks.sparkle(p.x, p.y, p.z);
       sfx.collect(state.squares.size);
@@ -1146,6 +1142,7 @@ export function createGame(world, opts) {
         if (lm && reading !== lm.id) pr = `${key} · Read about ${lm.title}`;
         else if (!lm && vehicles.nearest(P.x, P.z, 3.8)) pr = `${key} · Get in`;
       }
+      if (mouseHint()) pr = 'Click · Look around · Esc exits';
       if (pr !== promptText) hud.prompt((promptText = pr));
     }
     mapState.player.x = P.x;
@@ -1180,6 +1177,11 @@ export function createGame(world, opts) {
     const c = e.code;
     if (c === 'Escape') {
       e.preventDefault();
+      if (e.repeat) return;
+      // the press that hands the cursor back does only that (browsers differ on whether we see it)
+      // (`want` is off once the release is under way, so a quick second press still leaves the game)
+      if (mouse.locked && mouse.want) return freeMouse();
+      if (performance.now() - mouse.lostAt < 250) return;
       if (missionsOpen()) openList(false);
       else if (reading) opts.onCloseRead?.();
       else stop();
@@ -1197,13 +1199,11 @@ export function createGame(world, opts) {
       e.preventDefault();
       keys.add(c);
       if (P.mode === 'foot') jumpQueued = BUFFER;
-    } else if (c === 'KeyJ' || c === 'KeyX') {
-      e.preventDefault();
-      punch();
     } else if (c === 'KeyE' || c === 'KeyF') {
       e.preventDefault();
       use();
     } else if (c === 'KeyH') horn();
+    else if (c === 'KeyT') skip();
     else if (c === 'KeyM') {
       openList(!missionsOpen());
     } else if (c === 'KeyR' && P.mode === 'car') {
@@ -1232,10 +1232,76 @@ export function createGame(world, opts) {
   addEventListener('keyup', onKeyUp, true);
   addEventListener('blur', () => keys.clear());
 
-  // drag to look around; wheel to zoom
+  // Mouse: the cursor is captured while playing, so moving it looks around and the left button
+  // punches. It is handed back for the story panel and the missions list, and by Esc.
+  const mouse = {
+    locked: false,
+    used: false, // captured at least once since Play: the view no longer drifts by itself
+    want: false,
+    lostAt: -1e9,
+    askedAt: -1e9,
+    refused: 0, // failed attempts in a row
+  };
+  const canLock = typeof canvas.requestPointerLock === 'function';
+  function captureMouse() {
+    if (!canLock || mouse.locked) return;
+    mouse.want = true;
+    mouse.askedAt = performance.now();
+    // refusals also arrive as pointerlockerror; older browsers return no promise
+    canvas.requestPointerLock()?.catch?.(() => {});
+  }
+  function freeMouse() {
+    mouse.want = false;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  /** Captured while exploring, free while there is something to click. */
+  function syncMouse() {
+    if (!active || reading || missionsOpen()) freeMouse();
+    else if (!coarse) captureMouse();
+  }
+  /** Should the HUD say how to get the mouse look back? (not when the browser keeps refusing it) */
+  const mouseHint = () => canLock && !coarse && !mouse.locked && !reading && !missionsOpen() && mouse.refused < 3 && performance.now() - mouse.askedAt > 500;
+  document.addEventListener('pointerlockchange', () => {
+    const was = mouse.locked;
+    mouse.locked = document.pointerLockElement === canvas;
+    if (mouse.locked) {
+      if (!mouse.want) return freeMouse(); // granted too late: a story has opened meanwhile
+      mouse.used = true;
+      mouse.refused = 0;
+      drag = null;
+      if (document.activeElement !== document.body) document.activeElement?.blur?.(); // Space jumps, not clicks
+    } else if (was && mouse.want) {
+      mouse.want = false; // Esc, or the window lost focus
+      mouse.lostAt = performance.now();
+    }
+  });
+  document.addEventListener('pointerlockerror', () => mouse.refused++);
+  addEventListener('mousemove', (e) => {
+    if (!active || !mouse.locked) return;
+    // some systems report a huge jump now and then
+    look(clamp(e.movementX, -300, 300) * LOOK, clamp(e.movementY, -300, 300) * LOOK);
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) cam.lastDrag = clock;
+  });
+  canvas.addEventListener('contextmenu', (e) => {
+    if (active) e.preventDefault();
+  });
+  function look(right, down) {
+    cam.yaw -= right;
+    // up at the towers on foot; in a car the camera stays above the road
+    cam.pitch = clamp(cam.pitch + down, P.mode === 'car' || !mouse.locked ? 0.04 : -0.65, 1.25);
+  }
+
+  // Touch (or a mouse the browser won't capture): drag to look around. Wheel to zoom.
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (!active) return;
+    if (e.pointerType === 'mouse') {
+      if (e.button !== 0) return;
+      sfx.unlock();
+      punch();
+      captureMouse();
+      if (mouse.locked) return;
+    }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
   addEventListener('pointermove', (e) => {
@@ -1246,8 +1312,7 @@ export function createGame(world, opts) {
     drag.y = e.clientY;
     if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
     const s = e.pointerType === 'touch' ? 0.009 : 0.006;
-    cam.yaw -= dx * s;
-    cam.pitch = clamp(cam.pitch + dy * s * 0.7, 0.04, 1.25);
+    look(dx * s, dy * s * 0.7);
     cam.lastDrag = clock;
   });
   const endDrag = (e) => {
@@ -1301,6 +1366,8 @@ export function createGame(world, opts) {
     cam.intro = reducedMotion ? 0 : 1.8;
     cam.snap = reducedMotion;
     cam.lastDrag = -10;
+    mouse.used = false;
+    mouse.refused = 0;
     world.setCameraOverride(cameraUpdate);
     world.setPlayerPos(P);
     squares.mesh.visible = squares.halo.visible = true;
@@ -1311,6 +1378,7 @@ export function createGame(world, opts) {
     vehicles.muted = sfx.muted;
     progress();
     setMissionHud();
+    syncMouse();
     const m = mById.get(state.active);
     const fresh = state.done.size === 0;
     setTimeout(
@@ -1329,6 +1397,7 @@ export function createGame(world, opts) {
   function stop() {
     if (!active) return;
     active = false;
+    freeMouse();
     if (P.mode === 'car') vehicles.exit();
     P.mode = 'foot';
     keys.clear();
@@ -1369,7 +1438,7 @@ export function createGame(world, opts) {
       return reading;
     },
     readClosed,
-    /** A landmark clicked in the scene while playing: make it the destination. */
+    /** A landmark tapped in the scene while playing: make it the destination. */
     target(id) {
       if (mById.has(id)) pick(id);
     },

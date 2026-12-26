@@ -555,8 +555,9 @@ const INTERIOR_VERT_HEAD = /* glsl */ `
 varying float vSeed;
 varying vec3 vLocal;
 varying vec3 vSize;
-varying vec3 vRay;`;
-const INTERIOR_VERT = /* glsl */ `
+varying vec3 vRay;
+varying vec4 vRooms;`;
+const INTERIOR_VERT = (room, storey) => /* glsl */ `
 vLocal = position;
 #ifdef USE_INSTANCING
   vSeed = fract( sin( float( gl_InstanceID ) * 12.9898 ) * 43758.5453 );
@@ -570,6 +571,10 @@ vLocal = position;
   vSize = vec3( length( ax0 ), length( ax1 ), length( ax2 ) );
   vec3 iwP = ( iwM * vec4( position, 1.0 ) ).xyz - cameraPosition;
   vRay = vec3( dot( iwP, ax0 ) / vSize.x, dot( iwP, ax1 ) / vSize.y, dot( iwP, ax2 ) / vSize.z );
+  // rooms along x, storeys, rooms along z, and the prim's own number. Whole numbers + 0.5, so the
+  // floor() in the fragment shader cannot land on either side of a step from pixel to pixel
+  // (interpolated values carry rounding noise, which switched rooms on and off as dots)
+  vRooms = vec4( max( vec3( 1.0 ), floor( vSize / vec3( ${room.toFixed(2)}, ${storey.toFixed(2)}, ${room.toFixed(2)} ) + vec3( 0.5, 0.45, 0.5 ) ) ), floor( vSeed * 977.0 ) ) + 0.5;
 }`;
 const INTERIOR_FRAG = (room, mullW, storey = 5.5) => /* glsl */ `
 uniform float uNight;
@@ -578,9 +583,29 @@ varying float vSeed;
 varying vec3 vLocal;
 varying vec3 vSize;
 varying vec3 vRay;
+varying vec4 vRooms;
 float rmHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+// how much of a pixel p wide, its centre e from a line's centre, the line (half width w) covers
+float rmLine( float e, float w, float p ) { return clamp( ( min( w, e + 0.5 * p ) - max( - w, e - 0.5 * p ) ) / p, 0.0, 1.0 ); }
+// a room's overall colour: what it averages to once it is too small on screen to show detail.
+// up = how much of it is ceiling (> 0, seen from below) or floor (< 0)
+vec3 rmTone( vec3 cell, vec3 tn, float lightable, float up ) {
+  float h1 = rmHash( cell + 0.13 ), h2 = rmHash( cell + 7.71 ), h3 = rmHash( cell + 3.37 );
+  vec3 alb = mix( vec3( 0.62, 0.58, 0.52 ), vec3( 0.5, 0.54, 0.58 ), h2 ) * ( 0.85 + 0.3 * h3 );
+  alb = mix( alb, vec3( up > 0.0 ? 0.82 : 0.25 ), abs( up ) );
+  float on = step( 0.4, h1 ) * lightable;
+  vec3 lc = mix( vec3( 1.0, 0.8, 0.58 ), vec3( 0.86, 0.94, 1.0 ), step( 0.6, h2 ) ) * mix( vec3( 1.0 ), tn, 0.5 );
+  float pan = 0.12 * max( up, 0.0 );
+  vec3 night = on > 0.5 ? lc * ( alb * ( 0.55 + 0.6 * h3 ) * 1.05 + pan * 2.6 ) : alb * vec3( 0.025, 0.03, 0.042 );
+  vec3 col = mix( alb * ( 0.11 + 0.055 * on ) + lc * pan * on * 0.25, night, uNight );
+  // drawn blinds cover part of some rooms (as in interiorRoom)
+  float bl = rmHash( cell + 5.19 ) < 0.3 ? 0.2 + 0.65 * rmHash( cell + 9.43 ) : 0.0;
+  vec3 bc = vec3( 0.78, 0.74, 0.66 );
+  return mix( col, mix( bc * 0.42, on > 0.5 ? bc * lc * ( 0.55 + 0.6 * h3 ) * 0.75 : bc * 0.04, uNight ), bl );
+}
 // returns the room radiance (rgb) and, in .a, how much of this pixel is frame / mullion
 vec4 interiorRoom( vec3 tint ) {
+  vec3 px3 = max( fwidth( vLocal ) * vSize, vec3( 1e-4 ) ); // a pixel's size on the glass (m)
   bool zf = abs( vLocal.z ) > 0.499 && vSize.z <= vSize.x * 1.01;
   bool xf = abs( vLocal.x ) > 0.499 && vSize.x < vSize.z;
   if ( !zf && !xf ) return vec4( 0.0, 0.0, 0.0, 1.0 );
@@ -592,10 +617,12 @@ vec4 interiorRoom( vec3 tint ) {
   vec3 rd = zf ? vec3( vRay.x, vRay.y, - vRay.z * side ) : vec3( vRay.z, vRay.y, - vRay.x * side );
   rd = normalize( rd );
   rd.z = max( rd.z, 0.02 );
-  float nx = max( 1.0, floor( uW / ${room.toFixed(2)} + 0.5 ) );
-  float ny = max( 1.0, floor( vH / ${storey.toFixed(2)} + 0.45 ) );
+  float nx = floor( zf ? vRooms.x : vRooms.z ), ny = floor( vRooms.y );
+  float pu = zf ? px3.x : px3.z, pv = px3.y;
+  float w = 1.2 * max( pu, pv ); // softens every edge drawn inside the room
   float cw = uW / nx, ch = vH / ny;
-  float ci = floor( uu / cw ), cj = floor( vv / ch );
+  // clamped: at a silhouette the multisampled pixel centre can lie just outside the pane
+  float ci = clamp( floor( uu / cw ), 0.0, nx - 1.0 ), cj = clamp( floor( vv / ch ), 0.0, ny - 1.0 );
   float fu = uu - ci * cw, fv = vv - cj * ch;
   float D = max( cw, ${(storey*0.97).toFixed(2)} ) * 0.95;
   float tx = rd.x > 0.0 ? ( cw - fu ) / max( rd.x, 1e-4 ) : fu / max( - rd.x, 1e-4 );
@@ -603,7 +630,7 @@ vec4 interiorRoom( vec3 tint ) {
   float tz = D / rd.z;
   float t = min( tz, min( tx, ty ) );
   vec3 hp = vec3( fu, fv, 0.0 ) + rd * t;
-  vec3 cell = vec3( ci, cj, floor( vSeed * 977.0 ) );
+  vec3 cell = vec3( ci, cj, floor( vRooms.w ) );
   float h1 = rmHash( cell + 0.13 ), h2 = rmHash( cell + 7.71 ), h3 = rmHash( cell + 3.37 );
   float h4 = rmHash( cell + 5.19 ), h5 = rmHash( cell + 9.43 );
   // surfaces
@@ -612,18 +639,21 @@ vec4 interiorRoom( vec3 tint ) {
   if ( t == tz ) {
     alb = wall;
     // a low credenza / desk run along the back wall: a lighter top edge over a mid-tone front
-    float desk = step( hp.y, 1.14 ) * step( 0.3, h4 );
+    float desk = ( 1.0 - smoothstep( 1.14 - w, 1.14 + w, hp.y ) ) * step( 0.3, h4 );
     alb = mix( alb, wall * 0.55, desk );
-    alb = mix( alb, wall * 1.1, step( 1.05, hp.y ) * step( hp.y, 1.14 ) * step( 0.3, h4 ) );
+    alb = mix( alb, wall * 1.1, rmLine( abs( hp.y - 1.1 ), 0.045, w ) * step( 0.3, h4 ) );
     // a picture or pinboard on some back walls
     vec2 pic = vec2( abs( hp.x - cw * ( 0.3 + 0.4 * h5 ) ), abs( hp.y - 2.4 ) );
-    alb = mix( alb, mix( vec3( 0.55, 0.42, 0.3 ), vec3( 0.3, 0.42, 0.5 ), h3 ), step( pic.x, 0.7 ) * step( pic.y, 0.45 ) * step( 0.55, h2 ) );
+    alb = mix( alb, mix( vec3( 0.55, 0.42, 0.3 ), vec3( 0.3, 0.42, 0.5 ), h3 ), ( 1.0 - smoothstep( 0.7 - w, 0.7 + w, pic.x ) ) * ( 1.0 - smoothstep( 0.45 - w, 0.45 + w, pic.y ) ) * step( 0.55, h2 ) );
   } else if ( t == ty ) {
     if ( rd.y > 0.0 ) {
       alb = vec3( 0.82 );
       // recessed ceiling light panels
       vec2 g = fract( vec2( hp.x / 2.7, hp.z / 2.7 ) + 0.5 * h5 );
-      panel = step( 0.3, g.x ) * step( g.x, 0.7 ) * step( 0.35, g.y ) * step( g.y, 0.65 );
+      // the ceiling is seen at a slant: a pixel covers more of it in depth than across
+      vec2 gw = vec2( w, w * max( 1.0, rd.z / max( rd.y, 0.02 ) ) ) / 2.7;
+      panel = rmLine( abs( g.x - 0.5 ), 0.2, gw.x ) * rmLine( abs( g.y - 0.5 ), 0.15, gw.y );
+      panel = mix( panel, 0.12, smoothstep( 0.3, 0.8, max( gw.x, gw.y ) ) );
     } else {
       alb = mix( vec3( 0.2, 0.19, 0.18 ), vec3( 0.3, 0.25, 0.2 ), h3 );
     }
@@ -634,7 +664,8 @@ vec4 interiorRoom( vec3 tint ) {
   // light: about 60% of rooms on at night, warm or cool, varied
   float tmax = max( tint.r, max( tint.g, tint.b ) );
   vec3 tn = tint / max( tmax, 1e-3 );
-  float on = step( 0.4, h1 ) * step( 0.16, tmax );
+  float lightable = step( 0.16, tmax );
+  float on = step( 0.4, h1 ) * lightable;
   vec3 lc = mix( vec3( 1.0, 0.8, 0.58 ), vec3( 0.86, 0.94, 1.0 ), step( 0.6, h2 ) ) * mix( vec3( 1.0 ), tn, 0.5 );
   float I = 0.55 + 0.6 * h3;
   vec3 nightC = on > 0.5 ? alb * lc * I * shade * 1.5 + lc * panel * 2.6 : alb * vec3( 0.035, 0.042, 0.06 ) * shade;
@@ -642,17 +673,35 @@ vec4 interiorRoom( vec3 tint ) {
   vec3 col = mix( dayC, nightC, uNight );
   // blinds part-drawn in some rooms; lit from behind they glow softly
   float bl = h4 < 0.3 ? 0.2 + 0.65 * h5 : 0.0;
-  if ( fv > ch * ( 1.0 - bl ) ) {
+  if ( bl > 0.0 ) {
     vec3 bc = vec3( 0.78, 0.74, 0.66 );
-    col = mix( bc * 0.42, on > 0.5 ? bc * lc * I * 0.75 : bc * 0.04, uNight );
+    float edge = ch * ( 1.0 - bl );
+    col = mix( col, mix( bc * 0.42, on > 0.5 ? bc * lc * I * 0.75 : bc * 0.04, uNight ), smoothstep( edge - w, edge + w, fv ) );
   }
-  // frame at the room edges, a slimmer mullion through the middle of wide rooms
-  float e = min( min( fu, cw - fu ), min( fv, ch - fv ) );
-  float m = abs( fu - cw * 0.5 );
-  float fw = max( fwidth( uu ), 1e-4 );
-  float frame = 1.0 - smoothstep( ${mullW.toFixed(3)}, ${mullW.toFixed(3)} + fw, e );
-  frame = max( frame, ( 1.0 - smoothstep( ${(mullW * 0.6).toFixed(3)}, ${(mullW * 0.6).toFixed(3)} + fw, m ) ) * step( 2.2, cw ) );
-  frame *= 1.0 - smoothstep( 0.05, 0.12, fw );
+  // far away: the room's average colour, blended with next door's where a pixel straddles both,
+  // and at last the facade's own average. Without this, distant windows flicker as you move
+  float far = smoothstep( 0.08, 0.3, max( pu, pv ) );
+  float up = clamp( rd.y / rd.z * D / ch * 0.6, - 1.0, 1.0 );
+  if ( far > 0.0 ) col = mix( col, rmTone( cell, tn, lightable, up ), far );
+  float su = fu < cw * 0.5 ? - 1.0 : 1.0, sv = fv < ch * 0.5 ? - 1.0 : 1.0;
+  float eu = min( fu, cw - fu ), ev = min( fv, ch - fv );
+  float bu = ci + su < 0.0 || ci + su >= nx ? 0.0 : clamp( 0.5 - eu / pu, 0.0, 0.5 );
+  float bv = cj + sv < 0.0 || cj + sv >= ny ? 0.0 : clamp( 0.5 - ev / pv, 0.0, 0.5 );
+  if ( bu > 0.0 ) col = mix( col, rmTone( cell + vec3( su, 0.0, 0.0 ), tn, lightable, up ), bu );
+  if ( bv > 0.0 ) {
+    vec3 above = rmTone( cell + vec3( 0.0, sv, 0.0 ), tn, lightable, up );
+    if ( bu > 0.0 ) above = mix( above, rmTone( cell + vec3( su, sv, 0.0 ), tn, lightable, up ), bu );
+    col = mix( col, above, bv );
+  }
+  float mean = smoothstep( 0.5, 1.3, max( pu / cw, pv / ch ) );
+  if ( mean > 0.0 ) {
+    vec3 all = mix( vec3( 0.08 ), mix( vec3( 1.0 ), tn, 0.5 ) * vec3( 0.95, 0.86, 0.75 ) * 0.32 * lightable, uNight );
+    col = mix( col, all, mean );
+  }
+  // frame at the room edges, a slimmer mullion through the middle of wide rooms; as much of the
+  // pixel as they really cover, so they thin out with distance instead of breaking up
+  float frame = max( rmLine( eu, ${mullW.toFixed(3)}, pu ), rmLine( ev, ${mullW.toFixed(3)}, pv ) );
+  frame = max( frame, rmLine( abs( fu - cw * 0.5 ), ${(mullW * 0.6).toFixed(3)}, pu ) * step( 2.2, cw ) );
   return vec4( col, frame );
 }`;
 
@@ -661,7 +710,7 @@ function interiorGlass(m, { room, mullW, occl, key, storey = 5.5 }) {
     addUniforms(shader, ['uNight', 'uGlass']);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + INTERIOR_VERT_HEAD)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + INTERIOR_VERT);
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + INTERIOR_VERT(room, storey));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvec4 rmRoom;' + INTERIOR_FRAG(room, mullW, storey))
       .replace(
@@ -685,19 +734,23 @@ function interiorGlass(m, { room, mullW, occl, key, storey = 5.5 }) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = rmRoom.rgb * ( 1.0 - rmRoom.a );');
   };
   m.customProgramCacheKey = () => key;
+  // where a wall or fin shares the glass's plane exactly, the solid piece wins, always
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = 0;
+  m.polygonOffsetUnits = 4;
   return m;
 }
 
 /** Punched windows: one room behind each window, with a slim frame. */
 export function makeWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 4.5, mullW: 0.06, occl: 0.45, key: 'win7' });
+  return interiorGlass(m, { room: 4.5, mullW: 0.05, occl: 0.45, key: 'win8' });
 }
 
 /** Square-gridded windows (432 Park): one small room per 1.4 m cell. */
 export function makeGridWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 1.4, storey: 1.4, mullW: 0.04, occl: 0.5, key: 'grid3' });
+  return interiorGlass(m, { room: 1.4, storey: 1.4, mullW: 0.03, occl: 0.5, key: 'grid4' });
 }
 
 /**
@@ -706,7 +759,7 @@ export function makeGridWindow() {
  */
 export function makeCurtain() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.1, specularIntensity: 1, specularColor: new Color(1.8, 1.8, 1.8), envMapIntensity: 1.4 });
-  return interiorGlass(m, { room: 4.5, mullW: 0.05, occl: 0.7, key: 'curtain4' });
+  return interiorGlass(m, { room: 4.5, mullW: 0.04, occl: 0.7, key: 'curtain5' });
 }
 
 /** Always-on emissive (screens, neon, signs); brighter at night so they bloom. */
