@@ -5,7 +5,7 @@ My personal site. It is an open-world 3D city that you explore as me. Each job, 
 You can also:
 
 - Surge (Shift) to sprint at speed and smash through lamps, benches and other street props.
-- Punch the townsfolk (J) to knock skill words out of them.
+- Punch the townsfolk (left click) to knock skill words out of them.
 - Get into a car (E) and drive around the city.
 
 The city opens at night and moves on every two minutes: night, day, dusk, and round again. Press N to skip ahead.
@@ -19,16 +19,17 @@ The city opens at night and moves on every two minutes: night, day, dusk, and ro
 
 | On foot | | In a car | |
 |---|---|---|---|
-| WASD or arrows | Move | W / S | Throttle, brake |
+| Mouse | Look around | Mouse | Look around |
+| WASD or arrows | Move, relative to where you look | W / S | Throttle, brake |
 | Shift | Surge | A / D | Steer |
 | Space | Jump | Shift | Boost |
-| J | Punch | Space | Handbrake |
+| Left click | Punch | Space | Handbrake |
 | E | Use, read, get in a car | E | Get out |
-| M | Missions | R | Recover the car |
+| M | Missions list | R | Recover the car |
 | H | Horn | H | Horn |
 | V | Sound on or off | V | Sound on or off |
 
-Esc leaves the game, C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
+T skips to the current mission. The game captures the mouse while you play and gives it back when a story or the missions list opens. Esc frees the cursor, and Esc again leaves the game. C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
 
 ## Editing the content
 

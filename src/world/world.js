@@ -556,12 +556,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
     if (moved < 6 && performance.now() - downAt.t < 600) {
       const id = pick(e.clientX, e.clientY);
-      onSelect?.(id);
+      onSelect?.(id, e);
     }
     downAt = null;
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') pendingMove = e;
+    if (document.pointerLockElement) {
+      pendingMove = null; // the game has the mouse: nothing is under the cursor
+      setHover(null);
+    } else if (e.pointerType === 'mouse') pendingMove = e;
   });
   canvas.addEventListener('pointerleave', () => {
     pendingMove = null;
