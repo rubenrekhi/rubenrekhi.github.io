@@ -134,6 +134,36 @@ async function open(ctxOpts, { path = '' } = {}) {
   ok(await until(() => window.__game.reading && !document.pointerLockElement), 'T skips to the mission, and its story frees the cursor');
   await page.keyboard.press('Escape');
   ok(await until(() => !window.__game.reading && document.pointerLockElement), 'closing the story captures the mouse again');
+
+  // driving: the cursor is free and the camera follows the car, wherever the mouse goes
+  await get(() => {
+    const { vehicles } = window.__world;
+    const c = vehicles.cars.find((c) => c.state === 'parked') || vehicles.cars[0];
+    window.__game.P.x = c.x + Math.cos(c.heading) * 2.4;
+    window.__game.P.z = c.z - Math.sin(c.heading) * 2.4;
+  });
+  await page.waitForTimeout(500);
+  await page.keyboard.press('KeyE');
+  ok(await until(() => window.__game.P.mode === 'car' && !document.pointerLockElement), 'getting in a car frees the cursor');
+  const y0 = await get(() => window.__game.cam.yaw);
+  await page.mouse.move(100, 200);
+  await page.mouse.move(500, 120, { steps: 4 });
+  await page.mouse.click(300, 200);
+  await page.waitForTimeout(1500);
+  ok((await get(() => window.__game.cam.yaw)) === y0 && !(await get(() => document.pointerLockElement)), 'moving or clicking the mouse does not turn the view in a car');
+  // start off to the side of the car: driving brings the view back behind it
+  await get(() => (window.__game.cam.yaw = window.__world.vehicles.driven.heading + 1));
+  await page.keyboard.down('KeyW');
+  const behind = await page.waitForFunction(() => {
+    const d = window.__game.cam.yaw - window.__world.vehicles.driven.heading;
+    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.3;
+  }, null, { timeout: 40000 }).then(() => true, () => false);
+  await page.keyboard.up('KeyW');
+  ok(behind, 'the camera follows behind the car');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/car.png` });
+  await page.keyboard.press('KeyE');
+  ok(await until(() => window.__game.P.mode === 'foot' && document.pointerLockElement), 'getting out captures the mouse again');
+
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
   await page.keyboard.press('Escape');

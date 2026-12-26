@@ -746,6 +746,7 @@ export function createGame(world, opts) {
       P.mode = 'foot';
       ruben.group.visible = !hero;
       hud.setMode('foot');
+      syncMouse();
       return;
     }
     const { ix, iz, run, brake } = input();
@@ -767,6 +768,7 @@ export function createGame(world, opts) {
       P.mode = 'foot';
       ruben.group.visible = !hero;
       hud.setMode('foot');
+      syncMouse();
       if (p) placePlayer(p.x, p.z, p.ry ?? P.facing);
       return;
     }
@@ -780,11 +782,11 @@ export function createGame(world, opts) {
       vehicles.enter(car);
       P.mode = 'car';
       P.surge = 0;
-      cam.pitch = clamp(cam.pitch, 0.04, 0.28);
       ruben.group.visible = false;
       if (hero) hero.group.visible = false;
       surgeFx.reset();
       hud.setMode('car');
+      syncMouse();
       if (car.secret) secret('car');
     }
   }
@@ -1003,7 +1005,7 @@ export function createGame(world, opts) {
       if (fwd) cam.yaw = lerpAngle(cam.yaw, heading, 1 - Math.exp(-dt * (car ? 3.4 : (coarse ? 2.5 : 0.9) + P.surge * 3.2)));
     }
     let want = car ? cam.dist * 1.3 + speed * 0.1 : cam.dist + P.surge * 2.6;
-    const pitch = car ? cam.pitch : cam.pitch - P.surge * 0.08;
+    const pitch = car ? clamp(cam.pitch, 0.04, 0.28) : cam.pitch - P.surge * 0.08;
     const fx = Math.sin(cam.yaw);
     const fz = Math.cos(cam.yaw);
     const F = cam.focus;
@@ -1094,6 +1096,7 @@ export function createGame(world, opts) {
         P.mode = 'foot';
         ruben.group.visible = !hero;
         hud.setMode('foot');
+        syncMouse();
         respawn();
       }
       if (e.type === 'crash' && e.speed > 4) {
@@ -1232,8 +1235,9 @@ export function createGame(world, opts) {
   addEventListener('keyup', onKeyUp, true);
   addEventListener('blur', () => keys.clear());
 
-  // Mouse: the cursor is captured while playing, so moving it looks around and the left button
-  // punches. It is handed back for the story panel and the missions list, and by Esc.
+  // Mouse: on foot the cursor is captured, so moving it looks around and the left button
+  // punches. It is handed back for the story panel and the missions list, and by Esc. In a car it
+  // stays free and the camera follows the car.
   const mouse = {
     locked: false,
     used: false, // captured at least once since Play: the view no longer drifts by itself
@@ -1254,13 +1258,13 @@ export function createGame(world, opts) {
     mouse.want = false;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   }
-  /** Captured while exploring, free while there is something to click. */
+  /** Captured while exploring on foot, free in a car and while there is something to click. */
   function syncMouse() {
-    if (!active || reading || missionsOpen()) freeMouse();
+    if (!active || P.mode === 'car' || reading || missionsOpen()) freeMouse();
     else if (!coarse) captureMouse();
   }
   /** Should the HUD say how to get the mouse look back? (not when the browser keeps refusing it) */
-  const mouseHint = () => canLock && !coarse && !mouse.locked && !reading && !missionsOpen() && mouse.refused < 3 && performance.now() - mouse.askedAt > 500;
+  const mouseHint = () => canLock && !coarse && P.mode === 'foot' && !mouse.locked && !reading && !missionsOpen() && mouse.refused < 3 && performance.now() - mouse.askedAt > 500;
   document.addEventListener('pointerlockchange', () => {
     const was = mouse.locked;
     mouse.locked = document.pointerLockElement === canvas;
@@ -1277,7 +1281,7 @@ export function createGame(world, opts) {
   });
   document.addEventListener('pointerlockerror', () => mouse.refused++);
   addEventListener('mousemove', (e) => {
-    if (!active || !mouse.locked) return;
+    if (!active || !mouse.locked || P.mode === 'car') return;
     // some systems report a huge jump now and then
     look(clamp(e.movementX, -300, 300) * LOOK, clamp(e.movementY, -300, 300) * LOOK);
     if (Math.abs(e.movementX) + Math.abs(e.movementY) > 1) cam.lastDrag = clock;
@@ -1287,15 +1291,15 @@ export function createGame(world, opts) {
   });
   function look(right, down) {
     cam.yaw -= right;
-    // up at the towers on foot; in a car the camera stays above the road
-    cam.pitch = clamp(cam.pitch + down, P.mode === 'car' || !mouse.locked ? 0.04 : -0.65, 1.25);
+    // up at the towers with the mouse captured
+    cam.pitch = clamp(cam.pitch + down, !mouse.locked ? 0.04 : -0.65, 1.25);
   }
 
-  // Touch (or a mouse the browser won't capture): drag to look around. Wheel to zoom.
+  // Touch, driving, or a mouse the browser won't capture: drag to look around. Wheel to zoom.
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (!active) return;
-    if (e.pointerType === 'mouse') {
+    if (e.pointerType === 'mouse' && P.mode === 'foot') {
       if (e.button !== 0) return;
       sfx.unlock();
       punch();
