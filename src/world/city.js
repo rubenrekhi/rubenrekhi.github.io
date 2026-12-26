@@ -595,7 +595,7 @@ function hall(b, lot, r, S) {
   const w = lot.w - 0.6;
   const d = Math.min(lot.d - 3.2, 11);
   const storeys = lot.storeys;
-  const sh = 4.0;
+  const sh = 5.2; // the world is ~1.5x human scale: a campus storey is twice the 2.6 m player
   const base = 0.9;
   const H = base + storeys * sh;
   const wall = wallFor(r, [['brick', 2], ['stone', 2]]);
@@ -683,9 +683,9 @@ function warehouse(b, lot, r, S) {
   const ox = w / 2 - ow / 2 - 0.1;
   b.box([ox, 0, z0], [ow, h + 0.8, d + 0.2], pick(r, [P.white, '#d6d2c8', P.concrete]), { mat: 'concrete' });
   eachFace(b, { cx: ox, cz: z0, w: ow, d: d + 0.2, faces: ['+z'] }, (g, L) => {
-    punched(g, L, { y0: 0, floors: 2, fh: 3.3, ww: 1.4, wh: 1.4, sill: 1.0, pitch: 2.2, margin: 0.5, glow: P.officeLight, frameC: P.frameDark, frameMat: 'metal', skip: (f, i) => f === 0 && i === 0 });
-    g.box([-L / 2 + 1.1, 0, -0.02], [1.1, 2.3, 0.08], '#a9bcc6', { mat: 'win' });
-    g.box([-L / 2 + 1.1, 2.4, 0.4], [1.6, 0.1, 0.8], P.frameDark, { mat: 'metal' });
+    punched(g, L, { y0: 0, floors: 2, fh: Math.max(3.6, (h + 0.8) / 2), ww: 1.4, wh: 1.8, sill: 1.0, pitch: 2.2, margin: 0.5, glow: P.officeLight, frameC: P.frameDark, frameMat: 'metal', skip: (f, i) => f === 0 && i === 0 });
+    g.box([-L / 2 + 1.1, 0, -0.02], [1.3, 3.4, 0.08], '#a9bcc6', { mat: 'win' });
+    g.box([-L / 2 + 1.1, 3.5, 0.4], [1.8, 0.1, 0.8], P.frameDark, { mat: 'metal' });
   });
   b.box([-w * 0.12, h - 2.3, z0 + d / 2 + 0.07], [Math.min(6, w * 0.35), 0.9, 0.12], pick(r, P.signs), { mat: 'lit' });
   for (const vx of [-w * 0.3, w * 0.05]) b.cyl([vx, h + 0.6, z0], [0.7, 1.0, 0.7], P.steel, { seg: 12, mat: 'metal' });

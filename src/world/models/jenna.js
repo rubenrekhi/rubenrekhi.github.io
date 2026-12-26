@@ -4,7 +4,7 @@
 // open mechanical double floor every twelve storeys. The Jenna AI logo is near the top.
 import { plaza, skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { type: 'park432', x: 0, z: -0.5, w: 7.2, d: 7.2, h: 110, logo: 'jenna' };
+const TOWER = { type: 'park432', x: 0, z: -0.5, w: 8.4, d: 8.4, h: 130, logo: 'jenna' };
 export const meta = { footprint: [10, 10], height: 18, title: 'Jenna AI', sign: towerSign(TOWER) };
 
 export function build(b) {

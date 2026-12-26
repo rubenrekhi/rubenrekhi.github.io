@@ -30,13 +30,15 @@ const lg = (k, f, y, logo, maxW, maxH, u = 0, off = 0.14) => logoAt(k, f, y, log
  * flat canopy and a step, all sized in world metres so they read at human scale.
  */
 function entrance(k, z, trim) {
-  const m = 1 / k.s;
-  k.box([0, 0, z - 0.1 * m], [3.2 * m, 3.1 * m, 0.4 * m], '#1d2126', { mat: 'metal' });
-  k.box([0, 0.1 * m, z + 0.08 * m], [2.8 * m, 2.8 * m, 0.08 * m], '#b9c6cc', { mat: 'win' });
-  for (const x of [-1.4, 0, 1.4]) k.box([x * m, 0, z + 0.14 * m], [0.08 * m, 2.9 * m, 0.08 * m], '#1d2126', { mat: 'metal' });
-  k.box([0, 3.2 * m, z + 1.0 * m], [4.4 * m, 0.22 * m, 2.2 * m], '#2a2f35', { mat: 'metal' });
-  k.box([0, 3.12 * m, z + 1.0 * m], [3.8 * m, 0.05 * m, 1.8 * m], '#ffe2a8', { mat: 'lit' });
-  k.box([0, 0, z + 0.7 * m], [4.4 * m, 0.16 * m, 1.6 * m], trim, { mat: 'stone' });
+  // written straight to the world builder: doors are sized for people, not scaled with the tower
+  const w = k.raw;
+  const zz = z * k.s;
+  w.box([0, 0, zz - 0.1], [4.2, 4.0, 0.4], '#1d2126', { mat: 'metal' });
+  w.box([0, 0.1, zz + 0.08], [3.8, 3.7, 0.08], '#b9c6cc', { mat: 'win' });
+  for (const x of [-1.9, 0, 1.9]) w.box([x, 0, zz + 0.14], [0.1, 3.8, 0.1], '#1d2126', { mat: 'metal' });
+  w.box([0, 4.4, zz + 1.2], [5.6, 0.26, 2.6], '#2a2f35', { mat: 'metal' });
+  w.box([0, 4.32, zz + 1.2], [5.0, 0.05, 2.2], '#ffe2a8', { mat: 'lit' });
+  w.box([0, 0, zz + 0.8], [5.6, 0.18, 1.8], trim, { mat: 'stone' });
 }
 
 const TYPES = {
@@ -48,7 +50,7 @@ const TYPES = {
       const top = 270;
       const wAt = (y) => (y < 110 ? 50 : 50 - 9 * ((y - 110) / (top - 110)));
       const plan = (t) => rrect(wAt(t * top), wAt(t * top), 7.5, 2);
-      const storey = 3.3 / k.s;
+      const storey = 5.5 / k.s;
       entrance(k, 25, PEARL);
       loft(k, plan, 0, top, 12, GLOW, 'curtain', {
         each: (f) => {
@@ -89,7 +91,7 @@ const TYPES = {
       // podium: glass fins over a light screen wall, entrances in glass
       ring(k, rect(61, 61), 0, 56, '#b9c2c8', 'metal');
       vfins(k, rect(61, 61), 0, 56, 1.1 / k.s, '#dfe6ea', { depth: 0.6, w: 0.5 });
-      ring(k, rect(30, 61.4), 0, 14, GLOW, 'win');
+      ring(k, rect(30, 61.4), 0, 6 / k.s, GLOW, 'win');
       const y0 = 56;
       const y1 = 417;
       loft(k, plan, y0, y1, 12, GLOW, 'curtain', { ext: 0.2 });
@@ -188,7 +190,7 @@ const TYPES = {
       ring(k, chamf(49, 37, 4.5), y0, y1 - y0, GLOW, 'curtain');
       cap(k, chamf(49, 37, 4.5), y1, 1, SILVER, 'metal');
       const F = ring(k, rect(49, 37), y0, y1 - y0, null);
-      const rows = 9;
+      const rows = Math.max(3, Math.round(((y1 - y0) * k.s) / 11));
       const rh = (y1 - y0) / rows;
       for (const f of F) {
         const n = Math.max(2, Math.round(f.L / 18));
@@ -219,7 +221,7 @@ const TYPES = {
   park432: {
     W: 28.5, D: 28.5, H: 426,
     build(k, cfg, logos) {
-      const cell = 1.2 / k.s; // one window, world 1.2 m
+      const cell = 1.4 / k.s; // one window, world 1.4 m (the 'grid' material's cell)
       const P = rect(28.5, 28.5);
       const segs = [['lobby', 2]];
       for (let i = 0; i < 5; i++) segs.push(['glass', 12], ['mech', 2]);
