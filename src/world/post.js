@@ -430,9 +430,10 @@ export function createPost(renderer, scene, camera, { quality = 'high' } = {}) {
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x);
     const h = Math.max(1, size.y);
-    // 4× MSAA, or 2× on very dense screens where the pixels are already small; none on phones
+    // 4× MSAA (at 2× the towers' thin mullions break up and shimmer as the camera moves), 2× only
+    // when the buffer is so large that 4× would cost too much memory; none on phones
     // ('low'), whose screens are dense
-    const want = !high ? 0 : w * h > 3.2e6 ? 2 : 4;
+    const want = !high ? 0 : w * h > 7.5e6 ? 2 : 4;
     if (!sceneRT || want !== samples) {
       samples = want;
       sceneRT?.dispose();

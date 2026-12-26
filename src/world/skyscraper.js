@@ -256,7 +256,7 @@ const TYPES = {
       const B = (pts, y, h, o = {}) => bays(k, pts, y, h, { stone: BRICK, pitch: 1.6, frac: 0.45, ...o });
       const step = (w, d, y, h) => {
         B(rect(w, d), y, h);
-        ring(k, rect(w + 0.6, d + 0.6), y + h - 2, 2, GREY_BRICK, 'stone');
+        ring(k, rect(w, d), y + h - 2, 2, GREY_BRICK, 'stone', { out: 0.14 / k.s }); // proud of the piers
         cap(k, rect(w, d), y + h, 0.6, '#8d8a84');
       };
       step(61, 60, 0, 65);
@@ -280,7 +280,7 @@ const TYPES = {
           for (let j = 0; j < 5; j++) {
             const an = 0.35 + (j / 4) * (Math.PI - 0.7);
             const r = w * 0.3;
-            k.box([f.mx + f.ux * Math.cos(an) * r + f.nx * 0.6, y + th * 0.15 + Math.sin(an) * r * 0.72, f.mz + f.uz * Math.cos(an) * r + f.nz * 0.6], [1.4, 1.4, 0.4], '#efe7cf', { mat: 'lit', center: true, rot: [0, f.ry, Math.PI / 4] });
+            k.box([f.mx + f.ux * Math.cos(an) * r + f.nx * 1.2, y + th * 0.15 + Math.sin(an) * r * 0.72, f.mz + f.uz * Math.cos(an) * r + f.nz * 1.2], [1.4, 1.4, 0.4], '#efe7cf', { mat: 'lit', center: true, rot: [0, f.ry, Math.PI / 4] });
           }
         }
         y += th;

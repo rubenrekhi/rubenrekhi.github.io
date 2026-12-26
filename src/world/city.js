@@ -1216,7 +1216,7 @@ function harbour(prims, r) {
   const cranes = [-22 * SPREAD, 17 * SPREAD];
   addFixed(prims, 'harbour-quay', QX, 0, 0, (b) => {
     b.box([0, 0, 0], [5.3, 0.1, Z1 - Z0], P.concrete);
-    b.box([2.35, 0.1, 0], [0.22, 0.012, Z1 - Z0], P.safety);
+    b.box([2.35, 0.1, 0], [0.22, 0.03, Z1 - Z0], P.safety);
     for (let z = Z0 + 2; z < Z1; z += 6.5) b.cyl([2.15, 0.1, z], [0.38, 0.5, 0.38], P.charcoal, { seg: 8 });
     // containers in a single row between the cranes, leaving a walkway along the ring side
     let z = Z0 + 1.5;
