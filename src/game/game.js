@@ -18,7 +18,6 @@ import { SurgeFx } from './surge.js';
 
 const STORY = ['waterloo', 'jenna', 'shopify', 'sevino', 'studio', 'prime', 'studio3d', 'stripe', 'robinhood'];
 const EXTRA = ['blog', 'contact', 'graduation'];
-const STORE = 'rr-game-v1';
 
 // Movement feel. A Quake-style ground model (friction first, then acceleration only along the
 // wished direction) gives snappy starts and short glides to a stop; air control can steer but not
@@ -63,15 +62,6 @@ const SECRETS = {
 
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-
-function load() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE) || '{}');
-    return { done: new Set(s.done || []), squares: new Set(s.squares || []), secrets: new Set(s.secrets || []), active: s.active || null };
-  } catch {
-    return { done: new Set(), squares: new Set(), secrets: new Set(), active: null };
-  }
-}
 
 /** Distance from (x, z) to a landmark's footprint box (0 inside). */
 function boxDist(pl, x, z) {
@@ -161,15 +151,11 @@ export function createGame(world, opts) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const shadowAt = { n: 0, x: 0, z: 0 }; // last shadow-map redraw in the game view
   const byId = new Map(opts.items.map((i) => [i.id, i]));
-  const state = load();
-  const save = () => {
-    try {
-      localStorage.setItem(
-        STORE,
-        JSON.stringify({ done: [...state.done], squares: [...state.squares], secrets: [...state.secrets], active: state.active }),
-      );
-    } catch {}
-  };
+  // Progress lives only as long as the page: every reload starts the story over.
+  const state = { done: new Set(), squares: new Set(), secrets: new Set(), active: null };
+  try {
+    localStorage.removeItem('rr-game-v1'); // progress saved by older versions of the site
+  } catch {}
 
   const cssColor = (c) => {
     if (!c) return '#ffd166';
@@ -195,7 +181,6 @@ export function createGame(world, opts) {
     };
   });
   const mById = new Map(missions.map((m) => [m.id, m]));
-  if (state.active && !mById.has(state.active)) state.active = null;
   const nextMission = (after) => {
     const order = missions.map((m) => m.id);
     const from = after ? order.indexOf(after) + 1 : 0;
@@ -205,7 +190,7 @@ export function createGame(world, opts) {
     }
     return null;
   };
-  if (!state.active) state.active = nextMission(null);
+  state.active = nextMission(null);
   const kindLabel = (m) => (m.story ? `Story · ${m.index} of ${storyIds.length}` : 'Place');
 
   const sfx = createAudio();
@@ -273,7 +258,6 @@ export function createGame(world, opts) {
   function secret(key) {
     if (state.secrets.has(key)) return false;
     state.secrets.add(key);
-    save();
     const s = SECRETS[key];
     if (s) toast(s.title, s.body, 'egg', 4200);
     return true;
@@ -879,7 +863,6 @@ export function createGame(world, opts) {
   function pick(id) {
     if (!mById.has(id)) return;
     state.active = id;
-    save();
     setMissionHud();
     openList(false);
     toast(`Waypoint set · ${mById.get(id).title}`, null, 'info', 1800);
@@ -904,7 +887,6 @@ export function createGame(world, opts) {
       }
     }
     if (id === state.active || state.done.has(state.active)) state.active = nextMission(id);
-    save();
     setMissionHud();
     progress();
     read(id);
@@ -1108,7 +1090,6 @@ export function createGame(world, opts) {
     // squares
     const got = squares.collect(P.x, P.y + 1.3, P.z, P.mode === 'car' ? 2.8 : 1.6);
     if (got >= 0) {
-      save();
       const p = squares.spots[got];
       sparks.sparkle(p.x, p.y, p.z);
       sfx.collect(state.squares.size);

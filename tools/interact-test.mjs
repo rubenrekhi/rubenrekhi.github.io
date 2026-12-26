@@ -121,6 +121,34 @@ for (const [name, ctxOpts] of [
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- progress starts over on reload
+{
+  const { page, ctx, errors } = await open({ viewport: { width: 640, height: 400 }, reducedMotion: 'reduce' });
+  // what an older version of the site left behind
+  await page.evaluate(() => localStorage.setItem('rr-game-v1', JSON.stringify({ done: ['waterloo', 'jenna'], squares: [0, 1], secrets: ['car'], active: 'shopify' })));
+  const play = async () => {
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.classList.contains('ready'), null, { timeout: 90000 });
+    await page.evaluate(() => document.getElementById('play-game').click());
+    await page.waitForFunction(() => window.__game?.active, null, { timeout: 90000 });
+  };
+  const counts = () => page.evaluate(() => [...document.querySelectorAll('#app [title]')].map((e) => e.title).filter((t) => /^\d+ of \d+ (missions|secrets)/.test(t)).map((t) => parseInt(t, 10)).join());
+  await play();
+  ok((await counts()) === '0,0', `progress saved by older versions is ignored (${await counts()})`);
+  await page.evaluate(() => window.__game.skip());
+  await page.waitForFunction(() => window.__game.reading, null, { timeout: 60000 });
+  const first = await page.evaluate(() => window.__game.reading);
+  ok((await counts()) === '1,0', `finishing a mission counts (${await counts()})`);
+  await play();
+  ok((await counts()) === '0,0', `a reload resets the progress (${await counts()})`);
+  await page.evaluate(() => window.__game.skip());
+  await page.waitForFunction(() => window.__game.reading, null, { timeout: 60000 });
+  ok((await page.evaluate(() => window.__game.reading)) === first, `the story starts from the first mission again (${first})`);
+  ok((await page.evaluate(() => localStorage.getItem('rr-game-v1'))) === null, 'no progress is left in storage');
+  ok(!errors.length, `no page errors ${errors.join(' | ')}`);
+  await ctx.close();
+}
+
 // ---------------------------------------------------------------- arriving at a mission shows its story
 {
   const { page, ctx, errors } = await open({ viewport: { width: 1440, height: 900 } }, { path: '?debug#prime' });
