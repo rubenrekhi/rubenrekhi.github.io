@@ -119,7 +119,7 @@ export function renderDetail(id) {
 export function renderPlayGame() {
   return `<div id="start-card">
   <button id="play-game" type="button" aria-label="Play"><span class="pg-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg></span><span class="pg-main">Play</span></button>
-  <p class="sc-keys sc-desk" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <span>·</span> <kbd>Shift</kbd> surge <span>·</span> <kbd>Space</kbd> jump <span>·</span> <kbd>E</kbd> interact</p>
+  <p class="sc-keys sc-desk" aria-hidden="true"><kbd>Mouse</kbd> look <span>·</span> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move <span>·</span> <kbd>Click</kbd> punch <span>·</span> <kbd>Shift</kbd> surge <span>·</span> <kbd>Space</kbd> jump <span>·</span> <kbd>E</kbd> interact</p>
   <p class="sc-keys sc-desk" aria-hidden="true">Or click a building to read about it</p>
   <p class="sc-keys sc-touch" aria-hidden="true">Left thumb moves · right thumb looks</p>
   <p class="sc-keys sc-touch" aria-hidden="true">Or tap a building to read about it</p>

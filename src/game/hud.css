@@ -215,7 +215,8 @@ html:not(.ready) .hud * {
   width: 14px;
   height: 14px;
 }
-.hud-ib kbd {
+.hud-ib kbd,
+.hud-skip kbd {
   /* a tiny key badge in the corner */
   position: absolute;
   right: -3px;
@@ -237,6 +238,7 @@ html:not(.ready) .hud * {
   color: var(--muted);
 }
 .hud-skip {
+  position: relative;
   height: 28px;
   display: inline-flex;
   align-items: center;
