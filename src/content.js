@@ -68,7 +68,7 @@ export const experience = [
     id: 'shopify',
     model: 'shopify',
     org: 'Shopify',
-    role: 'Applied ML Engineer Intern',
+    role: 'Software Engineer Intern',
     start: '2026-05',
     end: '2026-08',
     place: 'Toronto',

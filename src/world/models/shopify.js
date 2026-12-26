@@ -1,4 +1,4 @@
-// Shopify — Applied ML Engineer Intern, May–Aug 2026.
+// Shopify — Software Engineer Intern, May–Aug 2026.
 // A 181 Fremont-type tower (San Francisco): a slender glass shaft held in a white diagonal
 // exoskeleton, with a sloping glass top. The Shopify logo is on the floors above the bracing, the
 // bag on the narrow sides.
