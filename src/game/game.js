@@ -1179,7 +1179,8 @@ export function createGame(world, opts) {
       e.preventDefault();
       if (e.repeat) return;
       // the press that hands the cursor back does only that (browsers differ on whether we see it)
-      if (mouse.locked) return freeMouse();
+      // (`want` is off once the release is under way, so a quick second press still leaves the game)
+      if (mouse.locked && mouse.want) return freeMouse();
       if (performance.now() - mouse.lostAt < 250) return;
       if (missionsOpen()) openList(false);
       else if (reading) opts.onCloseRead?.();
