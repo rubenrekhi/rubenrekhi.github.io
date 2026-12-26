@@ -352,8 +352,15 @@ export async function createWorld({ canvas, labelLayer, items, reducedMotion = f
     el.tabIndex = -1;
     el.innerHTML = `<span class="lbl-dot"></span><span class="lbl-t"></span>`;
     el.querySelector('.lbl-t').textContent = text;
+    // a tap on a building can move the labels, and a phone sends its click after the move: a label
+    // that slid under the finger only takes the click if the press started on it
+    let pressed = false;
+    el.addEventListener('pointerdown', () => (pressed = true));
+    el.addEventListener('pointercancel', () => (pressed = false));
     el.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (e.detail && !pressed) return;
+      pressed = false;
       onSelect?.(id);
     });
     el.addEventListener('pointerenter', () => setHover(id));
