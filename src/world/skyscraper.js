@@ -25,6 +25,20 @@ const GREY_BRICK = '#5a5e63';
 const aspectOf = (logo) => LOGOS[logo]?.aspect || 768 / 288;
 const lg = (k, f, y, logo, maxW, maxH, u = 0, off = 0.14) => logoAt(k, f, y, logo, aspectOf(logo), maxW, maxH, u, off);
 
+/**
+ * A street entrance centred on the +z face at z (real metres): glass doors in a dark frame, a
+ * flat canopy and a step, all sized in world metres so they read at human scale.
+ */
+function entrance(k, z, trim) {
+  const m = 1 / k.s;
+  k.box([0, 0, z - 0.1 * m], [3.2 * m, 3.1 * m, 0.4 * m], '#1d2126', { mat: 'metal' });
+  k.box([0, 0.1 * m, z + 0.08 * m], [2.8 * m, 2.8 * m, 0.08 * m], '#b9c6cc', { mat: 'win' });
+  for (const x of [-1.4, 0, 1.4]) k.box([x * m, 0, z + 0.14 * m], [0.08 * m, 2.9 * m, 0.08 * m], '#1d2126', { mat: 'metal' });
+  k.box([0, 3.2 * m, z + 1.0 * m], [4.4 * m, 0.22 * m, 2.2 * m], '#2a2f35', { mat: 'metal' });
+  k.box([0, 3.12 * m, z + 1.0 * m], [3.8 * m, 0.05 * m, 1.8 * m], '#ffe2a8', { mat: 'lit' });
+  k.box([0, 0, z + 0.7 * m], [4.4 * m, 0.16 * m, 1.6 * m], trim, { mat: 'stone' });
+}
+
 const TYPES = {
   // Salesforce Tower, San Francisco (2018): a rounded square in pale glass behind pearl-white
   // sunshade fins, tapering in its upper part into an open lattice crown with a lit core.
@@ -35,6 +49,7 @@ const TYPES = {
       const wAt = (y) => (y < 110 ? 50 : 50 - 9 * ((y - 110) / (top - 110)));
       const plan = (t) => rrect(wAt(t * top), wAt(t * top), 7.5, 2);
       const storey = 3.3 / k.s;
+      entrance(k, 25, PEARL);
       loft(k, plan, 0, top, 12, GLOW, 'curtain', {
         each: (f) => {
           const n = Math.max(1, Math.round(f.slant / storey));
@@ -162,8 +177,11 @@ const TYPES = {
     W: 61, D: 61, H: 182,
     build(k, cfg, logos) {
       const stone = '#d9cdb3';
-      bays(k, rect(61, 61), 0, 30, { stone, pitch: 2.6, frac: 0.42 });
+      bays(k, rect(61, 61), 0, 19, { stone, pitch: 2.6, frac: 0.42 });
+      // a plain cast-stone frieze over the windows carries the wordmark; a cornice above it
+      ring(k, rect(61, 61), 19, 9, stone, 'stone');
       ring(k, rect(62, 62), 28, 2.5, stone, 'stone');
+      entrance(k, 30.5, stone);
       cap(k, rect(61, 61), 30, 0.8, '#8d8a84');
       const y0 = 31;
       const y1 = 182;
@@ -190,7 +208,7 @@ const TYPES = {
       }
       if (logos) {
         const base = ring(k, rect(61, 61), 0, 30, null);
-        for (const f of base) if (f.nz > 0.9) logos.push(lg(k, f, 24, cfg.logo, 40, 7, 0, 0.25));
+        for (const f of base) if (f.nz > 0.9) logos.push(lg(k, f, 23.5, cfg.logo, 40, 6.5, 0, 0.06));
         for (const f of F) if (Math.abs(f.nx) > 0.9) logos.push(lg(k, f, y1 - 14, cfg.logoSide || cfg.logo, f.L - 8, 16, 0, 0.35));
       }
     },
@@ -242,6 +260,7 @@ const TYPES = {
         cap(k, rect(w, d), y + h, 0.6, '#8d8a84');
       };
       step(61, 60, 0, 65);
+      entrance(k, 30, BRICK);
       step(50, 50, 65, 30);
       step(40, 40, 95, 25);
       // winged radiator caps at the 31st floor corners
