@@ -12,15 +12,37 @@
 import { P } from './models/palette.js';
 
 export const GLOW = '#ffe6c4'; // office light tint (the glass shaders own the brightness)
+/** World storey height: the world is ~1.5x human scale (player 2.6 m), so an office floor is 5.5 m. */
+export const STOREY = 5.5;
 
 // ----------------------------------------------------------------------------------- builder
 
-/** A builder that takes real-building metres and writes world metres (× s). */
+/**
+ * A builder that takes real-building metres and writes world metres (× s). Scaled whole, a real
+ * tower's ground floor would be shorter than a person, so the bottom LOBBY_IN world metres are
+ * stretched by LOBBY_ADD: every tower gets a lobby of human scale and stands that much taller.
+ */
+const LOBBY_IN = 4;
+const LOBBY_ADD = 4.5;
 export function scaled(b, s) {
-  const S3 = (v) => [v[0] * s, v[1] * s, v[2] * s];
-  const k = { s, raw: b };
+  const Y = (y) => y * s + LOBBY_ADD * Math.min(1, Math.max(0, y * s) / LOBBY_IN);
+  const k = { s, raw: b, Y };
   for (const fn of ['box', 'cyl', 'cone', 'frustum', 'sphere', 'dome', 'pyramid', 'wedge', 'arch', 'torus']) {
-    k[fn] = (pos, size, c, o) => b[fn](S3(pos), S3(size), c, o);
+    k[fn] = (pos, size, c, o) => {
+      const rot = o && o.rot;
+      const centre = !!(o && o.center);
+      if (rot && rot[2]) {
+        // a rolled member (bracing): move its centre, keep its shape
+        return b[fn]([pos[0] * s, Y(pos[1]), pos[2] * s], [size[0] * s, size[1] * s, size[2] * s], c, o);
+      }
+      // vertical extent of the prim (a leaning panel spans cos(tilt) of its length)
+      const ext = size[1] * (rot && rot[0] ? Math.cos(rot[0]) : 1);
+      const y0 = centre ? pos[1] - ext / 2 : pos[1];
+      const w0 = Y(y0);
+      const w1 = Y(y0 + ext);
+      const f = ext > 0 ? (w1 - w0) / (ext * s) : 1;
+      return b[fn]([pos[0] * s, centre ? (w0 + w1) / 2 : w0, pos[2] * s], [size[0] * s, size[1] * s * f, size[2] * s], c, o);
+    };
   }
   return k;
 }
@@ -136,6 +158,8 @@ export function ring(k, pts, y, h, color, mat, { t = 0.25 / k.s, out = 0, ext = 
  * detail on each band's panel.
  */
 export function loft(k, plan, y0, y1, n, color, mat, { t = 0.25 / k.s, out = 0, ext = t * 1.4, pick = null, each = null } = {}) {
+  // bands at least a storey tall, so the rooms traced behind each panel keep a human scale
+  n = Math.max(1, Math.min(n, Math.round(((y1 - y0) * k.s) / STOREY)));
   const h = (y1 - y0) / n;
   let P0 = plan(0);
   for (let i = 0; i < n; i++) {
@@ -199,7 +223,7 @@ export function vfins(k, pts, y, h, pitch, color, { depth = 0.25 / k.s, w = 0.12
 }
 
 /** Stone piers with recessed window strips between them, on every side of a plan. */
-export function bays(k, pts, y, h, { stone, smat = 'stone', pitch = 2.2, frac = 0.5, depth = 0.22 / k.s, glass = 'win', skip = null } = {}) {
+export function bays(k, pts, y, h, { stone, smat = 'stone', pitch = 3.0, frac = 0.5, depth = 0.22 / k.s, glass = 'win', skip = null } = {}) {
   // pitch is in world metres, so windows keep a human size whatever the building's scale
   pitch /= k.s;
   const c = centroid(pts);
@@ -258,7 +282,7 @@ export function logoAt(k, f, y, logo, aspect, maxW, maxH, u = 0, off = 0.12) {
   const s = k.s;
   // the frame sits mid-panel: step out half the panel's thickness, then off (world m) proud of it
   const o = (f.t || 0) / 2 + off / s;
-  return { x: (f.mx + f.ux * u + f.nx * o) * s, y: y * s, z: (f.mz + f.uz * u + f.nz * o) * s, ry: f.ry, w: w * s, h: h * s, logo };
+  return { x: (f.mx + f.ux * u + f.nx * o) * s, y: k.Y(y), z: (f.mz + f.uz * u + f.nz * o) * s, ry: f.ry, w: w * s, h: h * s, logo };
 }
 
 // ------------------------------------------------------------------------------------ colours
@@ -333,7 +357,7 @@ export const ICONS = {
       loft(k, (t) => rect(half(t) * 2, half(t) * 2), 0, H, 16, WHITE, 'concrete', {
         each: (f) => {
           // rows of windows: a glazed strip per storey band set into the precast
-          const rows = 3;
+          const rows = Math.max(1, Math.round((f.slant * k.s) / STOREY));
           for (let r = 0; r < rows; r++) {
             const v = -f.slant / 2 + ((r + 0.5) * f.slant) / rows;
             // deep enough to stand ~10 cm proud of the precast (closer than that and they z-fight)
@@ -453,8 +477,8 @@ export const ICONS = {
       const top = 236;
       ring(k, rect(S, S), 36, top - 36, GLOW, 'curtain');
       // aluminium spandrel bands: about half of each storey
-      const fl = Math.round((top - 36) / 3.8);
-      fins(k, rect(S, S), 36, fl, (top - 36) / fl, ALU, { th: 1.9, depth: 0.2 / k.s, mat: 'metal' });
+      const fl = Math.max(1, Math.round(((top - 36) * k.s) / STOREY));
+      fins(k, rect(S, S), 36, fl, (top - 36) / fl, ALU, { th: ((top - 36) / fl) * 0.42, depth: 0.2 / k.s, mat: 'metal' });
       // the 45° crown: side walls rise to the slope, the slope faces +z
       const ch = S; // a 45° roof over the full depth
       k.wedge([0, top, 0], [S, ch, S], ALU, { mat: 'metal' });
@@ -641,7 +665,7 @@ export const ICONS = {
       for (const [y0, y1, R] of tiers) {
         const pts = star(R);
         ring(k, pts, y0, y1 - y0, GLOW, 'curtain', { ext: 0 });
-        const fl = Math.max(1, Math.round((y1 - y0) / 8));
+        const fl = Math.max(1, Math.round(((y1 - y0) * k.s) / STOREY));
         for (let f = 0; f < fl; f++) k.cyl([0, y0 + (f + 0.6) * ((y1 - y0) / fl), 0], [R * 2 * 0.99 + 0.6, 1.6, R * 2 * 0.99 + 0.6], STEEL, { seg: 32, mat: 'shiny' });
         cap(k, pts, y1, 1, STEEL, 'metal');
       }
@@ -687,7 +711,7 @@ export const ICONS = {
           void c;
           k.box([p[0], y0, p[1]], [1.6, y1 - y0, 1.6], GRANITE_R, { mat: 'stone', rot: [0, Math.PI / 4, 0] });
         }
-        fins(k, rect(w + 3.6, d + 3.6, cx), y0, Math.round((y1 - y0) / 7.5), (y1 - y0) / Math.round((y1 - y0) / 7.5), GRANITE_R, { th: 1.2, depth: 0.15 / k.s, mat: 'stone' });
+        fins(k, rect(w + 3.6, d + 3.6, cx), y0, Math.max(1, Math.round(((y1 - y0) * k.s) / STOREY)), (y1 - y0) / Math.max(1, Math.round(((y1 - y0) * k.s) / STOREY)), GRANITE_R, { th: 1.2, depth: 0.15 / k.s, mat: 'stone' });
         cap(k, rect(w, d, cx), y1, 1, GRANITE_R, 'stone');
       };
       body(60, 42, 0, 0, 205);
@@ -706,7 +730,7 @@ export const ICONS = {
       let i = 0;
       const r = (n) => (Math.sin(n * 12.9898) * 43758.5453) % 1;
       while (y < 248) {
-        const fh = i < 6 ? 14 : 9 + Math.abs(r(i)) * 6;
+        const fh = ((i < 3 ? 2 : 1 + Math.round(Math.abs(r(i)))) * STOREY) / k.s;
         const jitter = Math.min(1, y / 120);
         const w = 30 + Math.abs(r(i + 0.3)) * 8 * jitter;
         const d = 30 + Math.abs(r(i + 0.7)) * 8 * jitter;
@@ -733,7 +757,7 @@ export const ICONS = {
       for (const [y0, y1, a, b, cz] of tiers) {
         const pts = ngon(24, a / 2, b / 2, 0, 0, cz);
         ring(k, pts, y0, y1 - y0, GLOW, 'curtain', { ext: 0 });
-        const fl = Math.round((y1 - y0) / 3.9);
+        const fl = Math.max(1, Math.round(((y1 - y0) * k.s) / STOREY));
         for (let f = 0; f < fl; f++) k.cyl([0, y0 + f * ((y1 - y0) / fl), cz], [a + 0.5, ((y1 - y0) / fl) * 0.48, b + 0.5], GRANITE_R, { seg: 32, mat: 'stone' });
         k.cyl([0, y1 - 0.6, cz], [a + 0.6, 1.2, b + 0.6], GRANITE_R, { seg: 32, mat: 'stone' });
       }
@@ -831,7 +855,7 @@ export const ICONS = {
       for (let i = 0; i <= 5; i++) for (const z of [-6, 20]) k.box([-23 + i * 9.2, 0, z], [1, 7, 1], BRONZE, { mat: 'metal' });
       ring(k, pts, 7, H - 15, GLOW, 'curtain');
       vfins(k, pts, 7, H - 7, 1.4, BRONZE, { depth: 0.22 / k.s, w: 0.1 / k.s });
-      fins(k, pts, 7, Math.round((H - 15) / 3.4), (H - 15) / Math.round((H - 15) / 3.4), BRONZE, { th: 0.9, depth: 0.08 / k.s });
+      fins(k, pts, 7, Math.max(1, Math.round(((H - 15) * k.s) / STOREY)), (H - 15) / Math.max(1, Math.round(((H - 15) * k.s) / STOREY)), BRONZE, { th: 0.9, depth: 0.08 / k.s });
       ring(k, pts, H - 8, 8, '#2f261d', 'metal');
       cap(k, pts, H, 0.6, BRONZE, 'metal');
       // the rear spine and wings (the spine stands clear of the wings' rear wall and its mullions:
@@ -886,5 +910,5 @@ export function buildIcon(b, lot) {
   const hMax = lot.district === 'skyline' ? 100 : 62;
   const s = fitScale(I, lot.w, lot.d, hMax);
   I.build(scaled(b, s));
-  return { foot: [0, 0, Math.min(I.w * s, lot.w + 3), Math.min(I.d * s, lot.d + 3)], h: I.h * s, s };
+  return { foot: [0, 0, Math.min(I.w * s, lot.w + 3), Math.min(I.d * s, lot.d + 3)], h: I.h * s + LOBBY_ADD, s };
 }

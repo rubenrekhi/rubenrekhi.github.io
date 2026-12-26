@@ -545,7 +545,8 @@ export function makeStd({
 }
 
 // Interior mapping, shared by the window and curtain-wall glass. Each glass prim is cut into
-// rooms about ROOM metres wide and a storey tall; for every pixel the view ray is traced into a
+// rooms about ROOM metres wide and a storey tall (5.5 m: the world is ~1.5x human scale, so an
+// office floor is about twice the 2.6 m player); for every pixel the view ray is traced into a
 // box-shaped room behind the glass (side walls, floor, ceiling, back wall), so offices have real
 // depth and parallax instead of a flat colour. Every room gets its own wall tint, desks, blinds
 // and light (warm or cool, or switched off), seeded by prim and room. The prim colour tints the
@@ -575,7 +576,7 @@ vLocal = position;
   // (interpolated values carry rounding noise, which switched rooms on and off as dots)
   vRooms = vec4( max( vec3( 1.0 ), floor( vSize / vec3( ${room.toFixed(2)}, ${storey.toFixed(2)}, ${room.toFixed(2)} ) + vec3( 0.5, 0.45, 0.5 ) ) ), floor( vSeed * 977.0 ) ) + 0.5;
 }`;
-const INTERIOR_FRAG = (room, mullW, storey = 3.3) => /* glsl */ `
+const INTERIOR_FRAG = (room, mullW, storey = 5.5) => /* glsl */ `
 uniform float uNight;
 uniform vec3 uGlass;
 varying float vSeed;
@@ -638,19 +639,19 @@ vec4 interiorRoom( vec3 tint ) {
   if ( t == tz ) {
     alb = wall;
     // a low credenza / desk run along the back wall: a lighter top edge over a mid-tone front
-    float desk = ( 1.0 - smoothstep( 0.76 - w, 0.76 + w, hp.y ) ) * step( 0.3, h4 );
+    float desk = ( 1.0 - smoothstep( 1.14 - w, 1.14 + w, hp.y ) ) * step( 0.3, h4 );
     alb = mix( alb, wall * 0.55, desk );
-    alb = mix( alb, wall * 1.1, rmLine( abs( hp.y - 0.73 ), 0.03, w ) * step( 0.3, h4 ) );
+    alb = mix( alb, wall * 1.1, rmLine( abs( hp.y - 1.1 ), 0.045, w ) * step( 0.3, h4 ) );
     // a picture or pinboard on some back walls
-    vec2 pic = vec2( abs( hp.x - cw * ( 0.3 + 0.4 * h5 ) ), abs( hp.y - 1.55 ) );
-    alb = mix( alb, mix( vec3( 0.55, 0.42, 0.3 ), vec3( 0.3, 0.42, 0.5 ), h3 ), ( 1.0 - smoothstep( 0.45 - w, 0.45 + w, pic.x ) ) * ( 1.0 - smoothstep( 0.3 - w, 0.3 + w, pic.y ) ) * step( 0.55, h2 ) );
+    vec2 pic = vec2( abs( hp.x - cw * ( 0.3 + 0.4 * h5 ) ), abs( hp.y - 2.4 ) );
+    alb = mix( alb, mix( vec3( 0.55, 0.42, 0.3 ), vec3( 0.3, 0.42, 0.5 ), h3 ), ( 1.0 - smoothstep( 0.7 - w, 0.7 + w, pic.x ) ) * ( 1.0 - smoothstep( 0.45 - w, 0.45 + w, pic.y ) ) * step( 0.55, h2 ) );
   } else if ( t == ty ) {
     if ( rd.y > 0.0 ) {
       alb = vec3( 0.82 );
       // recessed ceiling light panels
-      vec2 g = fract( vec2( hp.x / 1.8, hp.z / 1.8 ) + 0.5 * h5 );
+      vec2 g = fract( vec2( hp.x / 2.7, hp.z / 2.7 ) + 0.5 * h5 );
       // the ceiling is seen at a slant: a pixel covers more of it in depth than across
-      vec2 gw = vec2( w, w * max( 1.0, rd.z / max( rd.y, 0.02 ) ) ) / 1.8;
+      vec2 gw = vec2( w, w * max( 1.0, rd.z / max( rd.y, 0.02 ) ) ) / 2.7;
       panel = rmLine( abs( g.x - 0.5 ), 0.2, gw.x ) * rmLine( abs( g.y - 0.5 ), 0.15, gw.y );
       panel = mix( panel, 0.12, smoothstep( 0.3, 0.8, max( gw.x, gw.y ) ) );
     } else {
@@ -704,7 +705,7 @@ vec4 interiorRoom( vec3 tint ) {
   return vec4( col, frame );
 }`;
 
-function interiorGlass(m, { room, mullW, occl, key, storey = 3.3 }) {
+function interiorGlass(m, { room, mullW, occl, key, storey = 5.5 }) {
   m.onBeforeCompile = (shader) => {
     addUniforms(shader, ['uNight', 'uGlass']);
     shader.vertexShader = shader.vertexShader
@@ -743,13 +744,13 @@ function interiorGlass(m, { room, mullW, occl, key, storey = 3.3 }) {
 /** Punched windows: one room behind each window, with a slim frame. */
 export function makeWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 3.0, mullW: 0.05, occl: 0.45, key: 'win7' });
+  return interiorGlass(m, { room: 4.5, mullW: 0.05, occl: 0.45, key: 'win8' });
 }
 
-/** Square-gridded windows (432 Park): one small room per 1.2 m cell. */
+/** Square-gridded windows (432 Park): one small room per 1.4 m cell. */
 export function makeGridWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 1.2, storey: 1.2, mullW: 0.03, occl: 0.5, key: 'grid3' });
+  return interiorGlass(m, { room: 1.4, storey: 1.4, mullW: 0.03, occl: 0.5, key: 'grid4' });
 }
 
 /**
@@ -758,7 +759,7 @@ export function makeGridWindow() {
  */
 export function makeCurtain() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.1, specularIntensity: 1, specularColor: new Color(1.8, 1.8, 1.8), envMapIntensity: 1.4 });
-  return interiorGlass(m, { room: 3.0, mullW: 0.04, occl: 0.7, key: 'curtain4' });
+  return interiorGlass(m, { room: 4.5, mullW: 0.04, occl: 0.7, key: 'curtain5' });
 }
 
 /** Always-on emissive (screens, neon, signs); brighter at night so they bloom. */

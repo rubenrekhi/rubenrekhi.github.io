@@ -275,7 +275,7 @@ export function nearestStreet(x, z) {
 export const FOOT = {
   waterloo: [18, 13, 16],
   graduation: [10, 5, 9],
-  jenna: [12, 10, 110],
+  jenna: [12, 10, 132],
   sevino: [12, 9, 50],
   prime: [18.5, 12, 100],
   studio3d: [5, 5, 4],
