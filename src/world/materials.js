@@ -610,11 +610,13 @@ vec4 interiorRoom( vec3 tint ) {
   vec3 alb; float shade = 1.0; float panel = 0.0;
   if ( t == tz ) {
     alb = wall;
-    // desks and screens along the back of the room
-    float desk = step( hp.y, 0.78 ) * step( 0.25, h4 );
-    alb = mix( alb, vec3( 0.12, 0.11, 0.1 ), desk );
-    float scr = step( 0.78, hp.y ) * step( hp.y, 1.15 ) * step( 0.4, fract( hp.x / 1.4 + h5 ) ) * step( fract( hp.x / 1.4 + h5 ), 0.75 ) * step( 0.25, h4 );
-    alb = mix( alb, vec3( 0.05, 0.06, 0.08 ), scr );
+    // a low credenza / desk run along the back wall: a lighter top edge over a mid-tone front
+    float desk = step( hp.y, 0.76 ) * step( 0.3, h4 );
+    alb = mix( alb, wall * 0.55, desk );
+    alb = mix( alb, wall * 1.1, step( 0.7, hp.y ) * step( hp.y, 0.76 ) * step( 0.3, h4 ) );
+    // a picture or pinboard on some back walls
+    vec2 pic = vec2( abs( hp.x - cw * ( 0.3 + 0.4 * h5 ) ), abs( hp.y - 1.55 ) );
+    alb = mix( alb, mix( vec3( 0.55, 0.42, 0.3 ), vec3( 0.3, 0.42, 0.5 ), h3 ), step( pic.x, 0.45 ) * step( pic.y, 0.3 ) * step( 0.55, h2 ) );
   } else if ( t == ty ) {
     if ( rd.y > 0.0 ) {
       alb = vec3( 0.82 );
@@ -622,12 +624,10 @@ vec4 interiorRoom( vec3 tint ) {
       vec2 g = fract( vec2( hp.x / 1.8, hp.z / 1.8 ) + 0.5 * h5 );
       panel = step( 0.3, g.x ) * step( g.x, 0.7 ) * step( 0.35, g.y ) * step( g.y, 0.65 );
     } else {
-      alb = mix( vec3( 0.16, 0.15, 0.14 ), vec3( 0.24, 0.2, 0.16 ), h3 );
+      alb = mix( vec3( 0.2, 0.19, 0.18 ), vec3( 0.3, 0.25, 0.2 ), h3 );
     }
   } else {
     alb = wall * 0.9;
-    float desk = step( hp.y, 0.78 ) * step( 0.5, h5 ) * step( 0.8, hp.z );
-    alb = mix( alb, vec3( 0.13, 0.12, 0.11 ), desk );
   }
   shade = mix( 1.0, 0.55, clamp( hp.z / D, 0.0, 1.0 ) ) * mix( 0.75, 1.0, clamp( hp.y / ch, 0.0, 1.0 ) );
   // light: about 60% of rooms on at night, warm or cool, varied
@@ -636,14 +636,14 @@ vec4 interiorRoom( vec3 tint ) {
   float on = step( 0.4, h1 ) * step( 0.16, tmax );
   vec3 lc = mix( vec3( 1.0, 0.8, 0.58 ), vec3( 0.86, 0.94, 1.0 ), step( 0.6, h2 ) ) * mix( vec3( 1.0 ), tn, 0.5 );
   float I = 0.55 + 0.6 * h3;
-  vec3 nightC = on > 0.5 ? alb * lc * I * shade * 1.5 + lc * panel * 2.6 : alb * vec3( 0.012, 0.016, 0.026 );
+  vec3 nightC = on > 0.5 ? alb * lc * I * shade * 1.5 + lc * panel * 2.6 : alb * vec3( 0.035, 0.042, 0.06 ) * shade;
   vec3 dayC = alb * ( 0.16 + 0.08 * on ) * shade + lc * panel * on * 0.25;
   vec3 col = mix( dayC, nightC, uNight );
   // blinds part-drawn in some rooms; lit from behind they glow softly
   float bl = h4 < 0.3 ? 0.2 + 0.65 * h5 : 0.0;
   if ( fv > ch * ( 1.0 - bl ) ) {
     vec3 bc = vec3( 0.78, 0.74, 0.66 );
-    col = mix( bc * 0.42, on > 0.5 ? bc * lc * I * 0.75 : bc * 0.012, uNight );
+    col = mix( bc * 0.42, on > 0.5 ? bc * lc * I * 0.75 : bc * 0.04, uNight );
   }
   // frame at the room edges, a slimmer mullion through the middle of wide rooms
   float e = min( min( fu, cw - fu ), min( fv, ch - fv ) );
@@ -690,13 +690,13 @@ function interiorGlass(m, { room, mullW, occl, key, storey = 3.3 }) {
 /** Punched windows: one room behind each window, with a slim frame. */
 export function makeWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 3.0, mullW: 0.05, occl: 0.45, key: 'win5' });
+  return interiorGlass(m, { room: 3.0, mullW: 0.05, occl: 0.45, key: 'win6' });
 }
 
 /** Square-gridded windows (432 Park): one small room per 1.2 m cell. */
 export function makeGridWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
-  return interiorGlass(m, { room: 1.2, storey: 1.2, mullW: 0.03, occl: 0.5, key: 'grid1' });
+  return interiorGlass(m, { room: 1.2, storey: 1.2, mullW: 0.03, occl: 0.5, key: 'grid2' });
 }
 
 /**
@@ -705,7 +705,7 @@ export function makeGridWindow() {
  */
 export function makeCurtain() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0, ior: 2.1, specularIntensity: 1, specularColor: new Color(1.8, 1.8, 1.8), envMapIntensity: 1.4 });
-  return interiorGlass(m, { room: 3.0, mullW: 0.04, occl: 0.7, key: 'curtain2' });
+  return interiorGlass(m, { room: 3.0, mullW: 0.04, occl: 0.7, key: 'curtain3' });
 }
 
 /** Always-on emissive (screens, neon, signs); brighter at night so they bloom. */
