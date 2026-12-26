@@ -336,7 +336,8 @@ export const ICONS = {
           const rows = 3;
           for (let r = 0; r < rows; r++) {
             const v = -f.slant / 2 + ((r + 0.5) * f.slant) / rows;
-            brace(k, f, -f.L * 0.46, v, f.L * 0.46, v, f.slant / rows * 0.48, 0.12 / k.s, GLOW, 'win');
+            // deep enough to stand ~10 cm proud of the precast (closer than that and they z-fight)
+            brace(k, f, -f.L * 0.46, v, f.L * 0.46, v, f.slant / rows * 0.48, 0.24 / k.s, GLOW, 'win');
           }
         },
       });
@@ -367,7 +368,9 @@ export const ICONS = {
       for (const [key, h] of Object.entries(H)) {
         const [ix, iz] = key.split(',').map(Number);
         const pts = rect(T, T, ix * T, iz * T);
-        ring(k, pts, 0, h, GLOW, 'curtain');
+        // panels stop just short of the corners: the tubes share facade planes, so a panel that ran
+        // on would lie in its neighbour's plane, and one that ended flush would show its end there
+        ring(k, pts, 0, h, GLOW, 'curtain', { ext: -0.08 / k.s });
         vfins(k, pts, 0, h, 4.6, BLACK, { depth: 0.35 / k.s, w: 0.14 / k.s });
         for (const yb of [116, 260, 362, 434]) if (yb < h - 4) ring(k, pts, yb, 10, BLACK, 'metal', { out: 0.1 / k.s });
         ring(k, pts, h - 6, 6, BLACK, 'metal', { out: 0.1 / k.s });
@@ -406,7 +409,7 @@ export const ICONS = {
           brace(k, f, -half(v0), v0, half(v0), v0, 1.6, 1.4, BLACK);
         }
         brace(k, f, -half(f.slant / 2), f.slant / 2, half(f.slant / 2), f.slant / 2, 1.6, 1.4, BLACK);
-        for (const sgn of [-1, 1]) brace(k, f, sgn * half(-f.slant / 2), -f.slant / 2, sgn * half(f.slant / 2), f.slant / 2, 1.8, 1.6, BLACK);
+        for (const sgn of [-1, 1]) brace(k, f, sgn * (half(-f.slant / 2) + 0.5), -f.slant / 2, sgn * (half(f.slant / 2) + 0.5), f.slant / 2, 1.8, 1.6, BLACK);
       }
       for (const [x, h] of [[-8, 113], [8, 100]]) {
         k.cyl([x, H, 0], [2.4, h, 2.4], WHITE, { seg: 8, mat: 'metal' });
@@ -754,7 +757,7 @@ export const ICONS = {
         const d = 18 * (1 - (i + 1) / (steps + 2));
         const pts = rect(60, d, 0, -9 + d / 2);
         ring(k, pts, ya, yb - ya, GLOW, 'curtain', { skip: (j) => j === 1 || j === 3 });
-        cap(k, pts, yb - 0.5, 0.5, TERRA, 'stone', 4);
+        cap(k, rect(60.6, d + 0.6, 0, -9 + d / 2), yb - 0.5, 0.5, TERRA, 'stone', 4); // a sill just proud of the glass
       }
       // the narrow east and west faces: terracotta piers with bronze between
       for (const sx of [-1, 1]) {
@@ -831,10 +834,12 @@ export const ICONS = {
       fins(k, pts, 7, Math.round((H - 15) / 3.4), (H - 15) / Math.round((H - 15) / 3.4), BRONZE, { th: 0.9, depth: 0.08 / k.s });
       ring(k, pts, H - 8, 8, '#2f261d', 'metal');
       cap(k, pts, H, 0.6, BRONZE, 'metal');
-      // the rear spine and wings
-      ring(k, rect(26, 14, 0, -13), 0, H - 12, GLOW, 'curtain');
-      vfins(k, rect(26, 14, 0, -13), 0, H - 12, 1.4, BRONZE, { depth: 0.22 / k.s, w: 0.1 / k.s });
-      cap(k, rect(26, 14, 0, -13), H - 12, 0.6, BRONZE, 'metal');
+      // the rear spine and wings (the spine stands clear of the wings' rear wall and its mullions:
+      // in one plane the two walls of windows would flicker through each other)
+      const spine = rect(26, 16, 0, -14);
+      ring(k, spine, 0, H - 12, GLOW, 'curtain');
+      vfins(k, spine, 0, H - 12, 1.4, BRONZE, { depth: 0.22 / k.s, w: 0.1 / k.s });
+      cap(k, spine, H - 12, 0.6, BRONZE, 'metal');
       ring(k, rect(46, 14, 0, -13), 0, 36, GLOW, 'curtain');
       vfins(k, rect(46, 14, 0, -13), 0, 36, 1.4, BRONZE, { depth: 0.22 / k.s, w: 0.1 / k.s });
       cap(k, rect(46, 14, 0, -13), 36, 0.6, BRONZE, 'metal');
