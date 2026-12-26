@@ -570,7 +570,7 @@ vLocal = position;
   vec3 iwP = ( iwM * vec4( position, 1.0 ) ).xyz - cameraPosition;
   vRay = vec3( dot( iwP, ax0 ) / vSize.x, dot( iwP, ax1 ) / vSize.y, dot( iwP, ax2 ) / vSize.z );
 }`;
-const INTERIOR_FRAG = (room, mullW) => /* glsl */ `
+const INTERIOR_FRAG = (room, mullW, storey = 3.3) => /* glsl */ `
 uniform float uNight;
 uniform vec3 uGlass;
 varying float vSeed;
@@ -592,11 +592,11 @@ vec4 interiorRoom( vec3 tint ) {
   rd = normalize( rd );
   rd.z = max( rd.z, 0.02 );
   float nx = max( 1.0, floor( uW / ${room.toFixed(2)} + 0.5 ) );
-  float ny = max( 1.0, floor( vH / 3.3 + 0.45 ) );
+  float ny = max( 1.0, floor( vH / ${storey.toFixed(2)} + 0.45 ) );
   float cw = uW / nx, ch = vH / ny;
   float ci = floor( uu / cw ), cj = floor( vv / ch );
   float fu = uu - ci * cw, fv = vv - cj * ch;
-  float D = max( cw, 3.2 ) * 0.95;
+  float D = max( cw, ${(storey*0.97).toFixed(2)} ) * 0.95;
   float tx = rd.x > 0.0 ? ( cw - fu ) / max( rd.x, 1e-4 ) : fu / max( - rd.x, 1e-4 );
   float ty = rd.y > 0.0 ? ( ch - fv ) / max( rd.y, 1e-4 ) : fv / max( - rd.y, 1e-4 );
   float tz = D / rd.z;
@@ -655,14 +655,14 @@ vec4 interiorRoom( vec3 tint ) {
   return vec4( col, frame );
 }`;
 
-function interiorGlass(m, { room, mullW, occl, key }) {
+function interiorGlass(m, { room, mullW, occl, key, storey = 3.3 }) {
   m.onBeforeCompile = (shader) => {
     addUniforms(shader, ['uNight', 'uGlass']);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + INTERIOR_VERT_HEAD)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + INTERIOR_VERT);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvec4 rmRoom;' + INTERIOR_FRAG(room, mullW))
+      .replace('#include <common>', '#include <common>\nvec4 rmRoom;' + INTERIOR_FRAG(room, mullW, storey))
       .replace(
         '#include <color_fragment>',
         `rmRoom = interiorRoom( vColor.rgb );
@@ -691,6 +691,12 @@ function interiorGlass(m, { room, mullW, occl, key }) {
 export function makeWindow() {
   const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
   return interiorGlass(m, { room: 3.0, mullW: 0.05, occl: 0.45, key: 'win5' });
+}
+
+/** Square-gridded windows (432 Park): one small room per 1.2 m cell. */
+export function makeGridWindow() {
+  const m = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, ior: 1.9 });
+  return interiorGlass(m, { room: 1.2, storey: 1.2, mullW: 0.03, occl: 0.5, key: 'grid1' });
 }
 
 /**
@@ -1249,6 +1255,7 @@ export function materials() {
     road: makeStd({ snowMul: 0.45, roughness: 0.9, paving: true }),
     win: makeWindow(),
     curtain: makeCurtain(),
+    grid: makeGridWindow(),
     lit: makeLit(),
     blink: makeBlink(),
     leaf: makeLeaf(),

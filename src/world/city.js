@@ -22,6 +22,7 @@ import { placeMatrix, placeModel, placeTree, buildCityAssets, WORLD, BENCH } fro
 import { STREETS, SIDEWALK, PLACES, rng, road, HW, HD, POND, SPREAD, nearestStreet } from './layout.js';
 import { PARK_PATHS, PARK_PLAZAS, PARK_BRIDGES, WATER_Y, bayParking, kerbBump } from './terrain.js';
 import { colliders } from './colliders.js';
+import { assignIcons, buildIcon } from './icons.js';
 import { occ, OCC, streetFurnitureDefs, insideLoop, insideRing, insideRing2, broadleaf, bush, bench, globeLamp, bin, bollard, ensureCityMaterials } from './decor.js';
 
 const pick = (r, arr) => arr[Math.floor(r() * arr.length) % arr.length];
@@ -362,6 +363,12 @@ function planter(b, x, z, w, d, r) {
 // ---------------------------------------------------------------- building types
 
 function tower(b, lot, r, S) {
+  if (lot.icon) {
+    const info = buildIcon(b, lot);
+    lot.h = info.h;
+    S.box(0, 0, info.foot[2], info.foot[3], info.h, 'building');
+    return { foot: info.foot, h: info.h };
+  }
   const pw = lot.w - 0.4;
   const pd = lot.d - 0.4;
   const H = lot.h;
@@ -1402,6 +1409,8 @@ export function buildCity(prims) {
   towers.sort((a, b) => b.h - a.h);
   if (towers[0]) towers[0].helipad = true;
   for (const t of towers.slice(1, 4)) t.antenna = true;
+  // every tower is its own real skyscraper (icons.js)
+  assignIcons(towers);
   const halls = lots.filter((l) => l.kind === 'hall');
   if (halls.length) halls[Math.floor(halls.length / 2)].clock = true;
 
@@ -1432,7 +1441,7 @@ export function buildCity(prims) {
     const [fx, fz, fw, fd] = info.foot;
     const [wx, wz] = S.world(fx, fz);
     occ.mark(wx, wz, fw, fd, lot.ry, OCC.BUILDING);
-    out.push({ id: lot.id, x: wx, z: wz, w: fw, d: fd, ry: lot.ry, h: info.h, kind: lot.kind, district: lot.district });
+    out.push({ id: lot.id, x: wx, z: wz, w: fw, d: fd, ry: lot.ry, h: info.h, kind: lot.kind, district: lot.district, icon: lot.icon });
   }
 
   buildCityAssets(prims.root);
