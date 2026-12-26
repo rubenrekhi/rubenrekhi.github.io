@@ -129,10 +129,11 @@ const TYPES = {
       // the top: the long (swept) faces open in a trapezoid aperture
       const hole0 = H * 0.89;
       const hole1 = H * 0.965;
-      const bandsTop = 6;
+      const bandsTop = 3; // about a storey each, and the middle one carries the aperture
       const F = [];
       loft(k, (t) => plan((yA + t * (H - yA)) / H), yA, H, bandsTop, GLOW, 'curtain', {
-        pick: (i, j) => (j === 1 || j === 4 ? null : { color: GLOW, mat: 'curtain' }),
+        storeys: false,
+        pick: () => null,
         each: (f, i, j) => {
           if (j !== 1 && j !== 4) return;
           F.push(f);
@@ -145,6 +146,11 @@ const TYPES = {
             brace(k, f, hw, 0, f.L / 2, 0, f.slant, 0.6, GLOW, 'curtain');
           }
         },
+      });
+      // the narrow end faces close in fast near the top: finer bands so they don't stick out
+      loft(k, (t) => plan((yA + t * (H - yA)) / H), yA, H, 12, GLOW, 'curtain', {
+        storeys: false,
+        pick: (i, j) => (j === 1 || j === 4 ? null : { color: GLOW, mat: 'curtain' }),
       });
       cap(k, plan(1), H, 1, SILVER, 'metal', 6);
       // the podium in front, wordmark over the entrance

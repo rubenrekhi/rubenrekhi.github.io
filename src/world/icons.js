@@ -27,7 +27,7 @@ const LOBBY_ADD = 4.5;
 export function scaled(b, s) {
   const Y = (y) => y * s + LOBBY_ADD * Math.min(1, Math.max(0, y * s) / LOBBY_IN);
   const k = { s, raw: b, Y };
-  for (const fn of ['box', 'cyl', 'cone', 'frustum', 'sphere', 'dome', 'pyramid', 'wedge', 'arch', 'torus']) {
+  for (const fn of ['box', 'cyl', 'cone', 'frustum', 'sphere', 'dome', 'pyramid', 'wedge', 'corner', 'arch', 'torus']) {
     k[fn] = (pos, size, c, o) => {
       const rot = o && o.rot;
       const centre = !!(o && o.center);
@@ -157,9 +157,10 @@ export function ring(k, pts, y, h, color, mat, { t = 0.25 / k.s, out = 0, ext = 
  * pick(band, side) may return { color, mat } (or null to leave a gap); each(face, band, side) adds
  * detail on each band's panel.
  */
-export function loft(k, plan, y0, y1, n, color, mat, { t = 0.25 / k.s, out = 0, ext = t * 1.4, pick = null, each = null } = {}) {
+export function loft(k, plan, y0, y1, n, color, mat, { t = 0.25 / k.s, out = 0, ext = t * 1.4, pick = null, each = null, storeys = true } = {}) {
   // bands at least a storey tall, so the rooms traced behind each panel keep a human scale
-  n = Math.max(1, Math.min(n, Math.round(((y1 - y0) * k.s) / STOREY)));
+  // (storeys: false for faces that narrow fast, where tall bands would stick out)
+  if (storeys) n = Math.max(1, Math.min(n, Math.round(((y1 - y0) * k.s) / STOREY)));
   const h = (y1 - y0) / n;
   let P0 = plan(0);
   for (let i = 0; i < n; i++) {
@@ -295,6 +296,7 @@ const BLACK = '#1d2024';
 const BRONZE = '#4e3d2c';
 const STEEL = '#cfd3d6';
 const WHITE = '#eceae4';
+const ROOF_GLASS = '#5d7286';
 const COPPER = '#6c9a86';
 const GRANITE_R = '#5b302a';
 
@@ -415,8 +417,10 @@ export const ICONS = {
       const H = 344;
       const plan = (t) => rect(80 - 31 * t, 50 - 20 * t);
       const faces = [];
-      loft(k, plan, 0, H, 1, GLOW, 'curtain', { each: (f) => faces.push(f) });
-      vfins(k, plan(0.5), 0, H, 3.0, BLACK, { depth: 0.12 / k.s, corners: false });
+      // glass in storey bands (one panel the full height would stick out at the top corners and
+      // fall short at the bottom ones); the bracing and mullions follow the tapering faces
+      loft(k, plan, 0, H, 40, GLOW, 'curtain');
+      loft(k, plan, 0, H, 1, null, null, { each: (f) => faces.push(f) });
       cap(k, plan(1), H, 1.5, BLACK, 'metal');
       const X = 5;
       for (const f of faces) {
@@ -425,6 +429,11 @@ export const ICONS = {
         const w1 = wide ? 49 : 30;
         const half = (v) => (w0 + (w1 - w0) * ((v + f.slant / 2) / f.slant)) / 2 - 0.8;
         const sh = f.slant / X;
+        const m = Math.max(2, Math.round((w0 * k.s) / 3.0));
+        for (let i = 1; i < m; i++) {
+          const fr = -1 + (2 * i) / m;
+          brace(k, f, fr * half(-f.slant / 2), -f.slant / 2, fr * half(f.slant / 2), f.slant / 2, 0.12 / k.s, 0.2 / k.s, BLACK);
+        }
         for (let i = 0; i < X; i++) {
           const v0 = -f.slant / 2 + i * sh;
           const v1 = v0 + sh;
@@ -579,8 +588,10 @@ export const ICONS = {
           brace(k, f, -26, v0, 26, v0, 1.8, 1.4, WHITE);
         }
         for (const sx of [-26, 26]) brace(k, f, sx, -top / 2, sx, top / 2, 2.2, 1.6, WHITE);
-        // the sloping glass roof, rising from the outer edge to the centre
-        loft(k, (t) => [[0, 0], [A[0] * (1 - t), A[1] * (1 - t)], [B[0] * (1 - t), B[1] * (1 - t)]], top, top + 38, 4, GLOW, 'curtain');
+        // the sloping glass roof, rising from the outer edge to the centre: the corner of a box cut
+        // off by the slope (square panels would stick out past a triangular face)
+        const [a, bb] = A[0] * B[1] - A[1] * B[0] > 0 ? [A, B] : [B, A]; // local +x along a, +z along bb
+        k.corner([(A[0] + B[0]) / 2, top, (A[1] + B[1]) / 2], [Math.hypot(...a), 38, Math.hypot(...bb)], ROOF_GLASS, { mat: 'shiny', rot: [0, Math.atan2(-a[1], a[0]), 0] });
       }
       for (const x of [-4, 4]) {
         k.cyl([x, 305 + 30, 0], [1.6, 367 - 335, 1.6], WHITE, { seg: 8, mat: 'metal' });

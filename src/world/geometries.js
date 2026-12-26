@@ -67,6 +67,14 @@ function wedgeGeometry() {
   return prism(v, t);
 }
 
+// Corner of a box cut off by a slope: a right-angled tetrahedron with its square corner at
+// (-x, -y, -z) and the slope facing (+x, +y, +z).
+function cornerGeometry() {
+  const v = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, -0.5]];
+  const t = [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]];
+  return prism(v, t);
+}
+
 // Hip / pyramid roof (4 sides to a point).
 function pyramidGeometry() {
   const v = [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [0, 0.5, 0]];
@@ -172,6 +180,7 @@ const makers = {
   capsule: () => new CapsuleGeometry(0.5, 1, 4, 12),
   roof: () => roofGeometry(),
   wedge: () => wedgeGeometry(),
+  corner: () => cornerGeometry(),
   pyramid: () => pyramidGeometry(),
   // panes:N → N ribbon panes; panes:1NN → NN punched windows (wide gaps).
   frame: () => frameGeometry(),
