@@ -18,6 +18,8 @@ import { Environment, seasonAt } from './world/environment.js';
 import { PrimSystem } from './world/prims.js';
 import { makeStd, U } from './world/materials.js';
 import { MODELS } from './world/models/index.js';
+import { ICONS, scaled, fitScale } from './world/icons.js';
+import { ensureCityMaterials } from './world/decor.js';
 
 const q = new URLSearchParams(location.search);
 const id = q.get('m') || Object.keys(MODELS)[0];
@@ -44,7 +46,7 @@ env.setTimeOfDay(tod, true);
 const s = seasonAt(SEASON_T[season] ?? 2026.55);
 const grassColor = env.setSeason(s);
 
-const ground = new Mesh(new BoxGeometry(40, 0.6, 40), makeStd({ color: grassColor }));
+const ground = new Mesh(new BoxGeometry(80, 0.6, 80), makeStd({ color: grassColor }));
 ground.material.color.copy(grassColor);
 ground.position.y = -0.3;
 ground.receiveShadow = true;
@@ -60,7 +62,10 @@ if (q.get('grid') === '1') {
 const root = new Group();
 scene.add(root);
 const prims = new PrimSystem(root);
-const def = MODELS[id];
+ensureCityMaterials();
+// ?icon=empire previews a real-skyscraper icon on a 15 × 15 m lot
+const iconId = q.get('icon');
+const def = iconId ? { build: (b) => ICONS[iconId].build(scaled(b, fitScale(ICONS[iconId], 15, 15, 100))) } : MODELS[id];
 if (!def) {
   document.body.insertAdjacentHTML('beforeend', `<pre class="info">Unknown model "${id}". Known: ${Object.keys(MODELS).join(', ')}</pre>`);
   throw new Error('unknown model');

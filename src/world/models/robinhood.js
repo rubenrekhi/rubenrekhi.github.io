@@ -4,7 +4,7 @@
 // and a spire. The Robinhood wordmark is on the base; the feather sits high on the chamfer faces.
 import { plaza, skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { type: 'onewtc', x: 0, z: -0.5, w: 11.5, h: 96, glass: '#b9cbd8', logo: 'robinhood', logoSide: 'robinhoodMark' };
+const TOWER = { type: 'onewtc', x: 0, z: 0, w: 12, d: 12, h: 102, logo: 'robinhood', logoSide: 'robinhoodMark' };
 export const meta = { footprint: [12, 12], height: 16, title: 'Robinhood (2027)', sign: towerSign(TOWER) };
 
 export function build(b) {

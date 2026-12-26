@@ -1,436 +1,287 @@
-// Company skyscrapers, each modelled on a real tower type so they read like a real skyline:
+// Company skyscrapers, each a copy of one real tower, proportions kept and scaled to fit:
 //
-//   'salesforce'  Salesforce Tower, San Francisco: a square shaft with rounded corners, pearl-white
-//                 sunshade fins and spandrels, tapering in its upper third into an open lattice crown.
-//   'onewtc'      One World Trade Center, New York: a glass cube base, then a shaft whose corners
-//                 chamfer away as it rises until the top is a square turned 45°, and a spire.
-//   'shanghai'    Shanghai Tower: a rounded plan that twists and tapers as it climbs.
-//   'fremont'     181 Fremont, San Francisco: a slender glass tower inside a white diagonal
-//                 exoskeleton, with a sloping glass top.
-//   'park432'     432 Park Avenue, New York: a slender white concrete grid of square windows, with
-//                 open mechanical floors every dozen storeys.
-//   'deco'        New York Art Deco (30 Rockefeller Plaza, the Empire State): limestone piers
-//                 running unbroken up the facade, wedding-cake setbacks and a lit lantern.
+//   'salesforce'  Salesforce Tower, San Francisco            (Stripe)
+//   'onewtc'      One World Trade Center, New York           (Robinhood)
+//   'swfc'        Shanghai World Financial Center            (Prime Intellect)
+//   'hearst'      Hearst Tower, New York                     (Shopify)
+//   'park432'     432 Park Avenue, New York                  (Jenna AI)
+//   'chrysler'    Chrysler Building, New York                (Sevino)
 //
-// Original models in the spirit of those buildings, not replicas. Everything is boxes built from
-// floor plates and facade segments. Curtain walls use the reflective 'curtain' glass (materials.js),
-// one prim per pane, so reflections break at the joints and offices light one by one at night.
-//
-//   cfg = { type, x, z, w, d, h, glass, logo, logoSide, logoBase }
+//   cfg = { type, x, z, w, d, h, logo, logoSide, logoBase }
 //   skyscraper(b, cfg)   builds the tower into the model builder
 //   towerSign(cfg)       where its logos go: { faces:[{x,y,z,ry,w,h,logo}], y } in model space
 import { P } from './models/palette.js';
 import { LOGOS } from './logos.js';
+import { GLOW, scaled, rect, chamf, rrect, ring, loft, cap, fins, vfins, bays, brace, beacon, logoAt } from './icons.js';
 
-const FH = 4; // storey height (m)
-
-// ---------------------------------------------------------------------------------------- plan
-
-/** Corner points of a chamfered rectangle (w × d, corner cut c), rotated by rot, round (cx, cz). */
-function outline(cx, cz, w, d, c, rot = 0) {
-  const hw = w / 2;
-  const hd = d / 2;
-  c = Math.min(c, hw - 0.01, hd - 0.01);
-  const pts = c > 0.05
-    ? [[-hw + c, hd], [hw - c, hd], [hw, hd - c], [hw, -hd + c], [hw - c, -hd], [-hw + c, -hd], [-hw, -hd + c], [-hw, hd - c]]
-    : [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]];
-  const cs = Math.cos(rot);
-  const sn = Math.sin(rot);
-  // rotate like a group's ry: local x -> (cos, -sin), local z -> (sin, cos)
-  return pts.map(([x, z]) => [cx + x * cs + z * sn, cz - x * sn + z * cs]);
-}
-
-/** The straight sides of an outline: { mx, mz, L, ry, nx, nz } with +z (normal) pointing out. */
-function sides(pts, cx, cz) {
-  const out = [];
-  for (let i = 0; i < pts.length; i++) {
-    const [ax, az] = pts[i];
-    const [bx, bz] = pts[(i + 1) % pts.length];
-    const L = Math.hypot(bx - ax, bz - az);
-    if (L < 0.2) continue;
-    const mx = (ax + bx) / 2;
-    const mz = (az + bz) / 2;
-    let nx = (bz - az) / L;
-    let nz = -(bx - ax) / L;
-    if (nx * (mx - cx) + nz * (mz - cz) < 0) {
-      nx = -nx;
-      nz = -nz;
-    }
-    out.push({ mx, mz, L, nx, nz, ry: Math.atan2(nx, nz) });
-  }
-  return out;
-}
-
-/** A solid floor plate / core for a chamfered rectangle: two crossing boxes and four corner wedges. */
-function plate(b, cx, y, cz, w, d, c, rot, h, color, mat = 'metal') {
-  c = Math.min(c, w / 2 - 0.01, d / 2 - 0.01);
-  b.group({ at: [cx, 0, cz], ry: rot }, (g) => {
-    if (c <= 0.05) {
-      g.box([0, y, 0], [w, h, d], color, { mat });
-      return;
-    }
-    g.box([0, y, 0], [w - 2 * c, h, d], color, { mat });
-    g.box([0, y, 0], [w, h, d - 2 * c], color, { mat });
-    const s = c * Math.SQRT2;
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.box([sx * (w / 2 - c), y, sz * (d / 2 - c)], [s, h, s], color, { mat, rot: [0, Math.PI / 4, 0] });
-  });
-}
-
-// ------------------------------------------------------------------------------------ facades
-
-/** Deterministic 0..1 sequence. */
-function seeded(seed) {
-  let v = seed >>> 0 || 1;
-  return () => ((v = (v * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
-
-/**
- * A pane colour. The glass materials use it only for the glow after dark (by day the glass shows
- * the sky), so this sets each office's light: about a quarter dark, the rest warm white with a
- * little variation, so the company towers read as busy, evenly lit offices at night.
- */
-const OFFICE = 0xffe6c4;
-function pane(glass, rnd) {
-  const k = 0.85 + 0.15 * rnd();
-  const ch = (sh) => Math.round(((OFFICE >> sh) & 255) * k).toString(16).padStart(2, '0');
-  return '#' + ch(16) + ch(8) + ch(0);
-}
-
-/**
- * Curtain wall on one side, `floors` storeys from y: a spandrel band and a row of panes per floor,
- * and vertical fins at the pane joints. f = { glass, spandrel, sp, paneW, fin, finD, finW, rnd }.
- */
-function curtain(b, s, y, floors, f) {
-  const n = Math.max(1, Math.round(s.L / (f.paneW || 1.6)));
-  const pw = s.L / n;
-  const sp = f.sp ?? 0.9;
-  b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-    for (let k = 0; k < floors; k++) {
-      const fy = y + k * FH;
-      g.box([0, fy, 0.0], [s.L, sp, 0.14], f.spandrel, { mat: f.spMat || 'metal' });
-      for (let i = 0; i < n; i++) g.box([-s.L / 2 + (i + 0.5) * pw, fy + sp, 0.0], [pw - 0.06, FH - sp, 0.1], pane(f.glass, f.rnd), { mat: 'curtain' });
-    }
-    if (f.finD) for (let i = 0; i <= n; i++) g.box([-s.L / 2 + i * pw, y, f.finD / 2], [f.finW || 0.12, floors * FH, f.finD], f.fin, { mat: f.finMat || 'metal' });
-  });
-}
-
-/** A concrete grid with square punched windows (432 Park): one bay per ~3.2 m. */
-function grid(b, s, y, floors, f) {
-  const n = Math.max(1, Math.round(s.L / 3.2));
-  const pw = s.L / n;
-  b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-    for (let k = 0; k < floors; k++) {
-      const fy = y + k * FH;
-      g.box([0, fy, 0.08], [s.L + 0.02, 0.75, 0.3], f.frame, { mat: 'concrete' });
-      for (let i = 0; i < n; i++) g.box([-s.L / 2 + (i + 0.5) * pw, fy + 0.75, -0.12], [pw - 0.8, FH - 0.75, 0.1], pane(f.glass, f.rnd), { mat: 'win' });
-    }
-    for (let i = 0; i <= n; i++) g.box([-s.L / 2 + i * pw, y, 0.08], [0.8, floors * FH, 0.3], f.frame, { mat: 'concrete' });
-  });
-}
-
-/** Art Deco limestone: unbroken piers every ~2.3 m, windows and dark spandrels recessed between. */
-function piers(b, s, y, floors, f) {
-  const n = Math.max(2, Math.round(s.L / 2.3));
-  const pw = s.L / n;
-  b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-    for (let i = 0; i <= n; i++) g.box([-s.L / 2 + i * pw, y, 0.12], [i === 0 || i === n ? 0.9 : 0.6, floors * FH, 0.4], f.stone, { mat: 'stone' });
-    for (let k = 0; k < floors; k++) {
-      const fy = y + k * FH;
-      for (let i = 0; i < n; i++) {
-        const u = -s.L / 2 + (i + 0.5) * pw;
-        g.box([u, fy, -0.05], [pw - 0.5, 1.1, 0.1], f.spandrel, { mat: 'metal' });
-        g.box([u, fy + 1.1, -0.1], [pw - 0.5, FH - 1.3, 0.1], pane(f.glass, f.rnd), { mat: 'win' });
-      }
-    }
-    g.box([0, y + floors * FH - 0.3, 0.1], [s.L + 0.1, 0.3, 0.42], f.stone, { mat: 'stone' });
-  });
-}
-
-/** Logo face on side s at height yc, size fitted to the side (margin each end), off the wall by off. */
-function logoOn(s, yc, logo, off, maxH, margin = 0.6) {
-  const a = LOGOS[logo]?.aspect || 768 / 288;
-  let w = s.L - 2 * margin;
-  let h = w / a;
-  if (h > maxH) {
-    h = maxH;
-    w = h * a;
-  }
-  return { x: s.mx + s.nx * off, y: yc, z: s.mz + s.nz * off, ry: s.ry, w, h, logo };
-}
-
-const RED = '#ff3b30';
-function beacon(b, x, y, z, r = 0.35) {
-  b.sphere([x, y, z], [r, r, r], RED, { mat: 'blink' });
-}
-
-/** Lobby: a double-height glass base on every side, a canopy over the front door. */
-function lobby(b, cx, cz, w, d, c, glass, frame) {
-  const S = sides(outline(cx, cz, w, d, c), cx, cz);
-  for (const s of S) curtain(b, s, 0, 2, { glass: '#bcd0da', spandrel: frame, sp: 0.4, paneW: 2.4, fin: frame, finD: 0.25, finW: 0.18, rnd: seeded(7) });
-  const front = S.find((s) => s.nz > 0.9) || S[0];
-  b.group({ at: [front.mx, 0, front.mz], ry: front.ry }, (g) => {
-    g.box([0, 4.4, 1.3], [Math.min(6, front.L * 0.6), 0.3, 2.6], frame, { mat: 'metal' });
-    g.box([0, 0, 0.12], [2.4, 3.2, 0.1], P.warmLight, { mat: 'win' });
-  });
-  plate(b, cx, 0, cz, w - 0.3, d - 0.3, Math.max(0, c - 0.15), 0, 8, '#22262b');
-}
-
-// ---------------------------------------------------------------------------------- archetypes
+// Each company tower is one real skyscraper, written in that building's own metres with the kit in
+// icons.js and scaled to fit cfg.w × cfg.d × cfg.h (true proportions). build(k, cfg, logos) pushes
+// logo faces (world metres, relative to the tower's centre) when logos is given.
+const PEARL = '#ece8df';
+const SILVER = '#c9ced2';
+const STAINLESS = '#d3d6d9';
+const BRICK = '#e8e4da';
+const GREY_BRICK = '#5a5e63';
+const aspectOf = (logo) => LOGOS[logo]?.aspect || 768 / 288;
+const lg = (k, f, y, logo, maxW, maxH, u = 0, off = 0.14) => logoAt(k, f, y, logo, aspectOf(logo), maxW, maxH, u, off);
 
 const TYPES = {
-  /** Salesforce Tower-like. */
-  salesforce(b, cfg, logos) {
-    const { x: cx, z: cz, w, d, h } = cfg;
-    const rnd = seeded(11);
-    const N = Math.round((h * 0.86) / FH); // glazed floors; the crown above is open lattice
-    const C = Math.round((h * 0.14) / FH);
-    const glass = cfg.glass || '#cfe0ec';
-    const pearl = '#ebe7de';
-    const size = (k) => {
-      const t = k / (N + C);
-      const s = t < 0.55 ? 1 : 1 - 0.24 * Math.pow((t - 0.55) / 0.45, 1.2);
-      return { w: w * s, d: d * s, c: 1.2 * s };
-    };
-    lobby(b, cx, cz, w, d, 1.2, glass, pearl);
-    for (let k = 2; k < N + C; k++) {
-      const p = size(k);
-      const y = k * FH;
-      const S = sides(outline(cx, cz, p.w, p.d, p.c), cx, cz);
-      if (k < N) {
-        plate(b, cx, y, cz, p.w - 0.3, p.d - 0.3, p.c - 0.12, 0, FH, '#1d232b');
-        for (const s of S) curtain(b, s, y, 1, { glass, spandrel: pearl, sp: 0.75, paneW: 1.5, fin: pearl, finD: 0.32, finW: 0.14, rnd });
-      } else {
-        // crown: the fins and spandrels carry on as an open lattice round a lit core
-        plate(b, cx, y, cz, p.w * 0.55, p.d * 0.55, p.c * 0.5, 0, FH, glass, 'win');
-        for (const s of S) {
-          b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-            g.box([0, y, 0], [s.L, 0.45, 0.3], pearl, { mat: 'metal' });
-            const n = Math.max(1, Math.round(s.L / 1.5));
-            for (let i = 0; i <= n; i++) g.box([-s.L / 2 + (i * s.L) / n, y, 0.1], [0.14, FH, 0.32], pearl, { mat: 'metal' });
-          });
-        }
+  // Salesforce Tower, San Francisco (2018): a rounded square in pale glass behind pearl-white
+  // sunshade fins, tapering in its upper part into an open lattice crown with a lit core.
+  salesforce: {
+    W: 50, D: 50, H: 326,
+    build(k, cfg, logos) {
+      const top = 270;
+      const wAt = (y) => (y < 110 ? 50 : 50 - 9 * ((y - 110) / (top - 110)));
+      const plan = (t) => rrect(wAt(t * top), wAt(t * top), 7.5, 2);
+      const storey = 3.3 / k.s;
+      loft(k, plan, 0, top, 12, GLOW, 'curtain', {
+        each: (f) => {
+          const n = Math.max(1, Math.round(f.slant / storey));
+          for (let i = 0; i <= n; i++) {
+            const v = -f.slant / 2 + (i * f.slant) / n;
+            brace(k, f, -f.L / 2, v, f.L / 2, v, 0.5, 0.9, PEARL);
+          }
+        },
+      });
+      // the crown: an open lattice of fins and rings round a lit core
+      const cw = wAt(top);
+      const crown = (t) => rrect(cw - 6 * t, cw - 6 * t, 7, 2);
+      vfins(k, crown(0.5), top, 326 - top, 3.2, PEARL, { depth: 0.9, w: 0.6 });
+      fins(k, crown(0.5), top, 10, (326 - top) / 10, PEARL, { th: 0.8, depth: 0.9 });
+      ring(k, rrect(cw * 0.7, cw * 0.7, 5, 2), top, 326 - top - 6, GLOW, 'win');
+      cap(k, crown(1), 326 - 0.6, 0.6, PEARL, 'metal');
+      beacon(k, 0, 327, 0);
+      if (logos) {
+        const y = top - 14;
+        const F = ring(k, plan(y / top), y - 8, 16, null).filter((f) => f.L > 20);
+        for (const f of F) logos.push(lg(k, f, y, Math.abs(f.nz) > 0.5 ? cfg.logo : cfg.logoSide || cfg.logo, f.L - 6, 13));
       }
-    }
-    const top = size(N + C);
-    const ty = (N + C) * FH;
-    plate(b, cx, ty, cz, top.w, top.d, top.c, 0, 0.5, pearl);
-    beacon(b, cx, ty + 1, cz);
-    // logos on the four main faces, over the top glazed floors just under the crown
-    if (logos) {
-      const k0 = N - 2;
-      const p = size(k0);
-      const S = sides(outline(cx, cz, p.w, p.d, p.c), cx, cz).filter((s) => s.L > p.c * 2);
-      for (const s of S) logos.push(logoOn(s, k0 * FH + FH, Math.abs(s.nz) > 0.5 ? cfg.logo : cfg.logoSide || cfg.logo, 0.45, 2 * FH - 1.2));
-    }
+    },
   },
 
-  /** One World Trade Center-like. */
-  onewtc(b, cfg, logos) {
-    const { x: cx, z: cz, w, h } = cfg;
-    const rnd = seeded(23);
-    const glass = cfg.glass || '#b9cbd8';
-    const steel = '#8f9aa5';
-    const BASE = 5; // floors of the cube base
-    const N = Math.round(h / FH);
-    // base: a glass cube with tall fins (the real one has prismatic glass fins over a concrete base)
-    lobby(b, cx, cz, w, w, 0, glass, steel);
-    const SB = sides(outline(cx, cz, w, w, 0), cx, cz);
-    plate(b, cx, 2 * FH, cz, w - 0.3, w - 0.3, 0, 0, (BASE - 2) * FH, '#20262c');
-    for (const s of SB) curtain(b, s, 2 * FH, BASE - 2, { glass: '#d5dde2', spandrel: '#c9cfd4', sp: 0.25, paneW: 0.9, fin: '#e4e8ea', finD: 0.3, finW: 0.1, rnd });
-    b.box([cx, BASE * FH, cz], [w + 0.3, 0.4, w + 0.3], steel, { mat: 'metal' });
-    // shaft: square at the bottom, a square turned 45° at the top
-    const a = w * 0.9;
-    const size = (k) => {
-      const t = (k - BASE) / (N - BASE);
-      const ww = a * (1 - 0.2 * t);
-      return { w: ww, c: (ww / 2) * t * 0.95 };
-    };
-    for (let k = BASE; k < N; k++) {
-      const p = size(k);
-      const y = k * FH + 0.4;
-      plate(b, cx, y, cz, p.w - 0.3, p.w - 0.3, Math.max(0, p.c - 0.12), 0, FH, '#1b2129');
-      for (const s of sides(outline(cx, cz, p.w, p.w, p.c), cx, cz)) curtain(b, s, y, 1, { glass, spandrel: '#56636f', sp: 0.5, paneW: 1.5, rnd });
-    }
-    // parapet, a lit ring, and the spire
-    const p = size(N);
-    const ty = N * FH + 0.4;
-    plate(b, cx, ty, cz, p.w, p.w, p.c, 0, 1.6, steel);
-    b.cyl([cx, ty + 1.6, cz], [3.2, 1.4, 3.2], '#d8e2ea', { seg: 16, mat: 'lit' });
-    b.cyl([cx, ty + 3, cz], [2.6, 0.5, 2.6], steel, { seg: 16, mat: 'metal' });
-    b.cyl([cx, ty + 3.5, cz], [0.9, 10, 0.9], '#e9edf0', { seg: 10, mat: 'metal' });
-    for (const yy of [6, 10]) b.cyl([cx, ty + 3.5 + yy, cz], [1.3, 0.4, 1.3], steel, { seg: 10, mat: 'metal' });
-    b.cyl([cx, ty + 13.5, cz], [0.35, 12, 0.35], '#e9edf0', { seg: 8, mat: 'metal' });
-    beacon(b, cx, ty + 25.5, cz, 0.45);
-    if (logos) {
-      // the wordmark over the front and back of the cube base, the feather on its sides
-      for (const s of SB) logos.push(logoOn(s, BASE * FH - 6, Math.abs(s.nz) > 0.5 ? cfg.logo : cfg.logoSide || cfg.logo, 0.4, 5));
-      // the feather high on the four chamfer faces, where they are widest
-      const k = Math.round(BASE + (N - BASE) * 0.8);
-      const q = size(k);
-      for (const s of sides(outline(cx, cz, q.w, q.w, q.c), cx, cz).filter((s) => Math.abs(s.nx) > 0.3 && Math.abs(s.nz) > 0.3)) logos.push(logoOn(s, k * FH + 0.4 + FH / 2, cfg.logoSide || cfg.logo, 0.2, FH * 1.6, 0.4));
-    }
-  },
-
-  /** Shanghai Tower-like. */
-  shanghai(b, cfg, logos) {
-    const { x: cx, z: cz, w, d, h } = cfg;
-    const rnd = seeded(37);
-    const glass = cfg.glass || '#c8d8de';
-    const PODIUM = 3;
-    const N = Math.round(h / FH);
-    const TWIST = (110 * Math.PI) / 180;
-    const pw = cfg.podiumW || w * 1.3;
-    const pd = cfg.podiumD || d * 0.9;
-    const pz = cz + (cfg.podiumZ || 0);
-    // a low glass podium in front with the wordmark over its entrance
-    const SP = sides(outline(cx, pz, pw, pd, 0.8), cx, pz);
-    plate(b, cx, 0, pz, pw - 0.3, pd - 0.3, 0.65, 0, PODIUM * FH, '#20262c');
-    for (const s of SP) curtain(b, s, 0, PODIUM, { glass: '#c3d5dc', spandrel: '#aab4bb', sp: 0.5, paneW: 2, fin: '#d9dee1', finD: 0.2, finW: 0.12, rnd });
-    b.box([cx, PODIUM * FH, pz], [pw + 0.2, 0.35, pd + 0.2], '#aab4bb', { mat: 'metal' });
-    const size = (k) => {
-      const t = k / N;
-      const s = 1 - 0.42 * t;
-      return { w: w * s, d: d * s, c: Math.min(w, d) * s * 0.3, rot: t * TWIST };
-    };
-    for (let k = 0; k < N; k++) {
-      const p = size(k);
-      const y = k * FH;
-      plate(b, cx, y, cz, p.w - 0.3, p.d - 0.3, p.c - 0.1, p.rot, FH, '#1d242a');
-      for (const s of sides(outline(cx, cz, p.w, p.d, p.c, p.rot), cx, cz)) curtain(b, s, y, 1, { glass, spandrel: '#7f8c94', sp: 0.45, paneW: 1.6, rnd });
-      if (k % 12 === 11) plate(b, cx, y + FH - 0.3, cz, p.w + 0.4, p.d + 0.4, p.c + 0.2, p.rot, 0.3, '#b8c2c8');
-    }
-    // the top: a sloping glass cap on the last plate
-    const p = size(N);
-    const ty = N * FH;
-    plate(b, cx, ty, cz, p.w, p.d, p.c, p.rot, 0.6, '#b8c2c8');
-    b.group({ at: [cx, 0, cz], ry: p.rot }, (g) => g.wedge([0, ty + 0.6, 0], [p.w * 0.9, 5, p.d * 0.9], glass, { mat: 'curtain' }));
-    beacon(b, cx, ty + 6, cz);
-    if (logos) {
-      for (const s of SP.filter((s) => s.nz > 0.9)) logos.push(logoOn(s, PODIUM * FH - 1.8, cfg.logoBase || cfg.logo, 0.3, 2.6, 0.8));
-      const k = Math.round(N * 0.86);
-      const q = size(k);
-      for (const s of sides(outline(cx, cz, q.w, q.d, q.c, q.rot), cx, cz).filter((s) => s.L > q.c * 1.6)) logos.push(logoOn(s, k * FH + FH, cfg.logo, 0.2, 2 * FH - 1, 0.5));
-    }
-  },
-
-  /** 181 Fremont-like. */
-  fremont(b, cfg, logos) {
-    const { x: cx, z: cz, w, d, h } = cfg;
-    const rnd = seeded(41);
-    const glass = cfg.glass || '#d4e2e8';
-    const white = '#eef0ef';
-    const N = Math.round(h / FH);
-    const BR = 6; // floors per brace bay
-    const top = N - 3; // braced floors; the logo floors and the sloped top above
-    lobby(b, cx, cz, w, d, 0, glass, white);
-    const S = sides(outline(cx, cz, w, d, 0), cx, cz);
-    plate(b, cx, 2 * FH, cz, w - 0.3, d - 0.3, 0, 0, (N - 2) * FH, '#1e252c');
-    for (const s of S) curtain(b, s, 2 * FH, N - 2, { glass, spandrel: '#9aa6ae', sp: 0.4, paneW: 1.5, fin: white, finD: 0.12, finW: 0.08, rnd });
-    // the exoskeleton: corner columns, a big X per bay on every face, a ring beam at each bay
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box([cx + (sx * w) / 2, 0, cz + (sz * d) / 2], [0.9, top * FH, 0.9], white, { mat: 'metal' });
-    for (let y0 = 2 * FH; y0 + BR * FH <= top * FH + 0.1; y0 += BR * FH) {
-      const bh = BR * FH;
-      for (const s of S) {
-        b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-          const len = Math.hypot(s.L, bh);
-          const ang = Math.atan2(bh, s.L);
-          g.box([0, y0 + bh / 2, 0.45], [len, 0.55, 0.45], white, { mat: 'metal', center: true, rot: [0, 0, ang] });
-          g.box([0, y0 + bh / 2, 0.45], [len, 0.55, 0.45], white, { mat: 'metal', center: true, rot: [0, 0, -ang] });
-          g.box([0, y0 + bh - 0.35, 0.4], [s.L + 0.9, 0.7, 0.5], white, { mat: 'metal' });
+  // One World Trade Center, New York (2014): a 20-storey podium, then a shaft whose square base
+  // chamfers away at the corners as it rises until the top is a square turned 45° (eight tall
+  // triangles), a parapet, and the spire.
+  onewtc: {
+    W: 61, D: 61, H: 541,
+    build(k, cfg, logos) {
+      const a0 = 30.5;
+      const plan = (t) => {
+        const a = a0 * (1 - t);
+        return [[-a, a0], [a, a0], [a0, a], [a0, -a], [a, -a0], [-a, -a0], [-a0, -a], [-a0, a]];
+      };
+      // podium: glass fins over a light screen wall, entrances in glass
+      ring(k, rect(61, 61), 0, 56, '#b9c2c8', 'metal');
+      vfins(k, rect(61, 61), 0, 56, 1.1 / k.s, '#dfe6ea', { depth: 0.6, w: 0.5 });
+      ring(k, rect(30, 61.4), 0, 14, GLOW, 'win');
+      const y0 = 56;
+      const y1 = 417;
+      loft(k, plan, y0, y1, 12, GLOW, 'curtain', { ext: 0.2 });
+      const topP = plan(1);
+      cap(k, topP, y1, 1, SILVER, 'metal');
+      ring(k, topP, y1, 4, SILVER, 'metal');
+      k.cyl([0, y1 + 4, 0], [22, 6, 22], SILVER, { seg: 16, mat: 'metal' });
+      k.cyl([0, y1 + 10, 0], [3, 541 - y1 - 10, 3], '#e6e9eb', { seg: 8, mat: 'metal' });
+      beacon(k, 0, 541, 0);
+      if (logos) {
+        const y = 370;
+        const t = (y - y0) / (y1 - y0);
+        const F = ring(k, plan(t), y - 10, 20, null);
+        F.forEach((f, i) => {
+          if (i % 2 === 1 && f.L > 20) logos.push(lg(k, f, y, (i === 1 || i === 5) ? cfg.logo : cfg.logoSide || cfg.logo, f.L - 6, 16, 0, 0.3));
         });
       }
-    }
-    // the sloping glass top
-    const ty = N * FH;
-    plate(b, cx, ty, cz, w + 0.2, d + 0.2, 0, 0, 0.5, white);
-    b.group({ at: [cx, 0, cz], ry: Math.PI / 2 }, (g) => g.wedge([0, ty + 0.5, 0], [d, 7, w], glass, { mat: 'curtain' }));
-    beacon(b, cx - w * 0.45, ty + 7.2, cz);
-    if (logos) for (const s of S) logos.push(logoOn(s, top * FH + 1.5 * FH, Math.abs(s.nz) > 0.5 ? cfg.logo : cfg.logoSide || cfg.logo, 0.3, 2 * FH, 0.9));
+    },
   },
 
-  /** 432 Park Avenue-like. */
-  park432(b, cfg, logos) {
-    const { x: cx, z: cz, w, d, h } = cfg;
-    const rnd = seeded(53);
-    const glass = cfg.glass || '#c9d3d6';
-    const frame = cfg.frame || '#ecebe6';
-    const N = Math.round(h / FH);
-    lobby(b, cx, cz, w, d, 0, glass, '#3b3f44');
-    const S = sides(outline(cx, cz, w, d, 0), cx, cz);
-    const TOPB = N - 2; // the top two floors are a solid concrete band that carries the logo
-    for (let k0 = 2; k0 < TOPB; k0 += 12) {
-      const n = Math.min(10, TOPB - k0);
-      plate(b, cx, k0 * FH, cz, w - 0.3, d - 0.3, 0, 0, n * FH, '#24282c');
-      for (const s of S) grid(b, s, k0 * FH, n, { glass, frame, rnd });
-      if (k0 + n < TOPB) {
-        // an open mechanical double floor: the frame only, a dark core with a lit ring
-        const y = (k0 + n) * FH;
-        plate(b, cx, y, cz, w * 0.6, d * 0.6, 0, 0, 2 * FH, '#2e3236', 'concrete');
-        for (const s of S) {
-          b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-            const m = Math.max(1, Math.round(s.L / 3.2));
-            for (let i = 0; i <= m; i++) g.box([-s.L / 2 + (i * s.L) / m, y, 0.08], [0.8, 2 * FH, 0.3], frame, { mat: 'concrete' });
-            g.box([0, y + 2 * FH - 0.75, 0.08], [s.L + 0.02, 0.75, 0.3], frame, { mat: 'concrete' });
-          });
-        }
-      }
-    }
-    plate(b, cx, TOPB * FH, cz, w + 0.46, d + 0.46, 0, 0, 2 * FH, frame, 'concrete');
-    const ty = N * FH;
-    b.box([cx, ty, cz], [w + 0.1, 0.8, d + 0.1], frame, { mat: 'concrete' });
-    beacon(b, cx + w * 0.4, ty + 1.1, cz + d * 0.4, 0.25);
-    beacon(b, cx - w * 0.4, ty + 1.1, cz + d * 0.4, 0.25);
-    if (logos) {
-      for (const s of S) logos.push(logoOn(s, TOPB * FH + FH, cfg.logo, 0.29, 2 * FH - 1.6, 0.9));
-    }
-  },
-
-  /** New York Art Deco setback tower. */
-  deco(b, cfg, logos) {
-    const { x: cx, z: cz, w, d, h } = cfg;
-    const rnd = seeded(67);
-    const glass = cfg.glass || '#ffe2a8';
-    const stone = cfg.stone || P.limestone;
-    const spandrel = cfg.spandrel || '#4d4238';
-    const N = Math.round(h / FH);
-    const tiers = [[0, 0.6, 1, 1], [0.6, 0.8, 0.84, 0.8], [0.8, 0.94, 0.66, 0.6]];
-    let last = null;
-    for (const [a, z, sw, sd] of tiers) {
-      const k0 = Math.round(N * a);
-      const k1 = Math.round(N * z);
-      const tw = w * sw;
-      const td = d * sd;
-      const S = sides(outline(cx, cz, tw, td, 0), cx, cz);
-      plate(b, cx, k0 * FH, cz, tw - 0.3, td - 0.3, 0, 0, (k1 - k0) * FH, '#2a2622');
-      const g0 = k0 === 0 ? 2 : k0;
-      for (const s of S) piers(b, s, g0 * FH, k1 - g0, { stone, spandrel, glass, rnd });
-      // a setback terrace with a stone parapet
-      b.box([cx, k1 * FH, cz], [tw + 0.3, 1.0, td + 0.3], stone, { mat: 'stone' });
-      last = { k0, k1, tw, td, S };
-    }
-    // a bronze-and-stone entrance at the base
-    const S0 = sides(outline(cx, cz, w, d, 0), cx, cz);
-    for (const s of S0) {
-      b.group({ at: [s.mx, 0, s.mz], ry: s.ry }, (g) => {
-        g.box([0, 0, 0.05], [s.L, 2 * FH, 0.5], stone, { mat: 'stone' });
-        const n = Math.max(1, Math.round(s.L / 3));
-        for (let i = 0; i < n; i++) g.box([-s.L / 2 + (i + 0.5) * (s.L / n), 0.6, 0.32], [s.L / n - 1.2, 2 * FH - 2, 0.1], '#ffe2a8', { mat: 'win' });
+  // Shanghai World Financial Center (2008): a square base whose two opposite corners are swept
+  // away by arcs until the top is a thin slab along the diagonal, pierced by a trapezoid aperture;
+  // a low podium in front.
+  swfc: {
+    W: 58, D: 58, H: 492,
+    build(k, cfg, logos) {
+      const H = 492;
+      const cut = (t) => 46.7 * (1 - Math.sqrt(1 - Math.min(1, t) * Math.min(1, t)));
+      const plan = (t) => {
+        const c = cut(t);
+        return [[-29, 29], [29 - c, 29], [29, 29 - c], [29, -29], [-29 + c, -29], [-29, -29 + c]];
+      };
+      const yA = H * 0.86;
+      loft(k, (t) => plan((t * yA) / H), 0, yA, 16, GLOW, 'curtain');
+      // the top: the long (swept) faces open in a trapezoid aperture
+      const hole0 = H * 0.89;
+      const hole1 = H * 0.965;
+      const bandsTop = 6;
+      const F = [];
+      loft(k, (t) => plan((yA + t * (H - yA)) / H), yA, H, bandsTop, GLOW, 'curtain', {
+        pick: (i, j) => (j === 1 || j === 4 ? null : { color: GLOW, mat: 'curtain' }),
+        each: (f, i, j) => {
+          if (j !== 1 && j !== 4) return;
+          F.push(f);
+          const yb = yA + ((i + 0.5) * (H - yA)) / bandsTop;
+          const inHole = yb > hole0 && yb < hole1;
+          const hw = inHole ? 25 - 8 * ((yb - hole0) / (hole1 - hole0)) : 0;
+          if (!inHole) brace(k, f, -f.L / 2, 0, f.L / 2, 0, f.slant, 0.6, GLOW, 'curtain');
+          else {
+            brace(k, f, -f.L / 2, 0, -hw, 0, f.slant, 0.6, GLOW, 'curtain');
+            brace(k, f, hw, 0, f.L / 2, 0, f.slant, 0.6, GLOW, 'curtain');
+          }
+        },
       });
-    }
-    // crown: a lit lantern, a stepped cap and a mast
-    const ty = last.k1 * FH + 1;
-    b.box([cx, ty, cz], [last.tw * 0.62, 5, last.td * 0.62], glass, { mat: 'win' });
-    for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) b.box([cx + sx * last.tw * 0.31, ty, cz + sz * last.td * 0.31], [0.4, 5, 0.4], stone, { mat: 'stone' });
-    b.box([cx, ty + 5, cz], [last.tw * 0.7, 0.8, last.td * 0.7], stone, { mat: 'stone' });
-    b.box([cx, ty + 5.8, cz], [last.tw * 0.45, 1.6, last.td * 0.45], stone, { mat: 'stone' });
-    b.cyl([cx, ty + 7.4, cz], [0.3, 9, 0.3], P.steel, { seg: 8, mat: 'metal' });
-    beacon(b, cx, ty + 16.4, cz);
-    if (logos) for (const s of last.S) logos.push(logoOn(s, (last.k0 + last.k1) * FH * 0.5 + FH, cfg.logo, 0.5, Math.min(9, (last.k1 - last.k0) * FH - 3), 1.0));
+      cap(k, plan(1), H, 1, SILVER, 'metal', 6);
+      // the podium in front, wordmark over the entrance
+      if (cfg.podiumW) {
+        const pw = cfg.podiumW / k.s;
+        const pd = cfg.podiumD / k.s;
+        const pz = cfg.podiumZ / k.s;
+        const ph = 6.5 / k.s;
+        ring(k, rect(pw, pd, 0, pz), 0, ph, GLOW, 'win');
+        ring(k, rect(pw + 0.4, pd + 0.4, 0, pz), ph - 1.8 / k.s, 1.8 / k.s, SILVER, 'metal');
+        cap(k, rect(pw, pd, 0, pz), ph, 0.6, SILVER, 'metal', 4);
+        if (logos) for (const f of ring(k, rect(pw + 0.4, pd + 0.4, 0, pz), 0, ph, null)) if (f.nz > 0.9) logos.push(lg(k, f, ph - 0.9 / k.s, cfg.logoBase || cfg.logo, pw * 0.8, 1.4 / k.s, 0, 0.08));
+      }
+      // aperture walls
+      const tx = Math.SQRT1_2;
+      for (const sg of [-1, 1]) {
+        for (const yy of [hole0, hole1]) k.box([0, yy - 0.5, 0], [52, 1.2, 18], SILVER, { mat: 'metal', rot: [0, Math.PI / 4, 0] });
+        k.box([sg * 20 * tx, hole0, sg * -20 * tx], [1.2, hole1 - hole0, 18], SILVER, { mat: 'metal', rot: [0, Math.PI / 4, 0] });
+      }
+      if (logos) {
+        const y = H * 0.8;
+        const P = plan(y / H);
+        const f1 = ring(k, P, y - 10, 20, null).filter((f, i) => i === 1 || i === 4);
+        for (const f of f1) logos.push(lg(k, f, y, cfg.logo, Math.min(f.L - 10, 34), 24, 0, 0.2));
+      }
+    },
+  },
+
+  // Hearst Tower, New York (2006): the six-storey 1928 cast-stone base, hollowed out, with a
+  // glass tower above in a steel diagrid of four-storey triangles that notch in at the corners.
+  hearst: {
+    W: 61, D: 61, H: 182,
+    build(k, cfg, logos) {
+      const stone = '#d9cdb3';
+      bays(k, rect(61, 61), 0, 30, { stone, pitch: 2.6, frac: 0.42 });
+      ring(k, rect(62, 62), 28, 2.5, stone, 'stone');
+      cap(k, rect(61, 61), 30, 0.8, '#8d8a84');
+      const y0 = 31;
+      const y1 = 182;
+      ring(k, chamf(49, 37, 4.5), y0, y1 - y0, GLOW, 'curtain');
+      cap(k, chamf(49, 37, 4.5), y1, 1, SILVER, 'metal');
+      const F = ring(k, rect(49, 37), y0, y1 - y0, null);
+      const rows = 9;
+      const rh = (y1 - y0) / rows;
+      for (const f of F) {
+        const n = Math.max(2, Math.round(f.L / 18));
+        const mw = f.L / n;
+        for (let r = 0; r < rows; r++) {
+          const v0 = -f.slant / 2 + r * rh;
+          const v1 = v0 + rh;
+          for (let m = 0; m < n; m++) {
+            const u0 = -f.L / 2 + m * mw;
+            const [va, vb] = r % 2 ? [v1, v0] : [v0, v1];
+            brace(k, f, u0, va, u0 + mw / 2, vb, 1.3, 1.1, SILVER);
+            brace(k, f, u0 + mw / 2, vb, u0 + mw, va, 1.3, 1.1, SILVER);
+          }
+          brace(k, f, -f.L / 2, v0, f.L / 2, v0, 0.9, 1.0, SILVER);
+        }
+        brace(k, f, -f.L / 2, f.slant / 2, f.L / 2, f.slant / 2, 1.2, 1.1, SILVER);
+      }
+      if (logos) {
+        const base = ring(k, rect(61, 61), 0, 30, null);
+        for (const f of base) if (f.nz > 0.9) logos.push(lg(k, f, 24, cfg.logo, 40, 7, 0, 0.25));
+        for (const f of F) if (Math.abs(f.nx) > 0.9) logos.push(lg(k, f, y1 - 14, cfg.logoSide || cfg.logo, f.L - 8, 16, 0, 0.35));
+      }
+    },
+  },
+
+  // 432 Park Avenue, New York (2015): a 28.5 m square of white concrete, each face a grid of six
+  // 3 m square windows per floor, with five open double-height mechanical floors.
+  park432: {
+    W: 28.5, D: 28.5, H: 426,
+    build(k, cfg, logos) {
+      const cell = 1.2 / k.s; // one window, world 1.2 m
+      const P = rect(28.5, 28.5);
+      const segs = [['lobby', 2]];
+      for (let i = 0; i < 5; i++) segs.push(['glass', 12], ['mech', 2]);
+      segs.push(['glass', 14], ['band', 2], ['mech', 2]);
+      let y = 0;
+      let logoY = 0;
+      for (const [kind, n] of segs) {
+        const h = n * cell;
+        if (kind === 'glass' || kind === 'lobby') ring(k, P, y, h, GLOW, kind === 'lobby' ? 'win' : 'grid', { out: -0.25 / k.s });
+        else if (kind === 'mech') ring(k, rect(22, 22), y, h, '#16191c', 'metal');
+        else {
+          ring(k, rect(28.5, 28.5), y, h, '#e9e6df', 'concrete');
+          logoY = y + h / 2;
+        }
+        y += h;
+      }
+      // the concrete frame: columns and floor beams on the window grid
+      const top = y;
+      for (const f of ring(k, P, 0, top, null)) {
+        for (let i = 0; i <= 6; i++) brace(k, f, -f.L / 2 + (i * f.L) / 6, -top / 2, -f.L / 2 + (i * f.L) / 6, top / 2, 1.1, 0.5, '#e9e6df', 'concrete');
+      }
+      for (let yy = 2 * cell; yy <= top - 4 * cell + 1; yy += cell) ring(k, P, yy - 0.35, 0.7, '#e9e6df', 'concrete', { t: 0.5, out: 0.25 });
+      cap(k, P, top, 0.5, '#e9e6df');
+      if (logos) for (const f of ring(k, P, logoY - cell, 2 * cell, null)) logos.push(lg(k, f, logoY, cfg.logo, 26, 2 * cell - 1.4, 0, 0.12));
+    },
+  },
+
+  // Chrysler Building, New York (1930): white brick with dark window strips, setbacks with grey
+  // bands, winged radiator caps and eagle gargoyles at the corners, and the stainless-steel crown of
+  // seven terraced arches with triangular windows, under its spire.
+  chrysler: {
+    W: 61, D: 60, H: 319,
+    build(k, cfg, logos) {
+      const B = (pts, y, h, o = {}) => bays(k, pts, y, h, { stone: BRICK, pitch: 1.6, frac: 0.45, ...o });
+      const step = (w, d, y, h) => {
+        B(rect(w, d), y, h);
+        ring(k, rect(w + 0.6, d + 0.6), y + h - 2, 2, GREY_BRICK, 'stone');
+        cap(k, rect(w, d), y + h, 0.6, '#8d8a84');
+      };
+      step(61, 60, 0, 65);
+      step(50, 50, 65, 30);
+      step(40, 40, 95, 25);
+      // winged radiator caps at the 31st floor corners
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box([sx * 20, 118, sz * 20], [6, 2, 1.5], STAINLESS, { mat: 'shiny', rot: [0, (sx * sz * Math.PI) / 4, 0] });
+      step(30, 30, 120, 120);
+      // eagles at the 61st floor
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box([sx * 16, 236, sz * 16], [2, 2, 7], STAINLESS, { mat: 'shiny', rot: [0, Math.atan2(sx, sz), 0] });
+      // the crown
+      let y = 240;
+      for (let i = 0; i < 7; i++) {
+        const w = 28 - i * 3.4;
+        const th = 6;
+        const F = ring(k, rect(w, w), y, th, STAINLESS, 'shiny');
+        cap(k, rect(w, w), y + th, 0.3, STAINLESS, 'shiny', 3);
+        for (const f of F) {
+          k.arch([f.mx + f.nx * 0.5, y + th * 0.15, f.mz + f.nz * 0.5], [w * 1.05, w * 0.75, 1.2], STAINLESS, { mat: 'shiny', rot: [0, f.ry, 0] });
+          for (let j = 0; j < 5; j++) {
+            const an = 0.35 + (j / 4) * (Math.PI - 0.7);
+            const r = w * 0.3;
+            k.box([f.mx + f.ux * Math.cos(an) * r + f.nx * 0.6, y + th * 0.15 + Math.sin(an) * r * 0.72, f.mz + f.uz * Math.cos(an) * r + f.nz * 0.6], [1.4, 1.4, 0.4], '#efe7cf', { mat: 'lit', center: true, rot: [0, f.ry, Math.PI / 4] });
+          }
+        }
+        y += th;
+      }
+      k.cone([0, y, 0], [5, 319 - y, 5], STAINLESS, { seg: 8, mat: 'shiny' });
+      if (logos) for (const f of ring(k, rect(30, 30), 190, 40, null)) if (f.nz > 0.9) logos.push(lg(k, f, 210, cfg.logo, 24, 36, 0, 0.3));
+    },
   },
 };
 
+function run(b, cfg, logos) {
+  const T = TYPES[cfg.type];
+  const sc = Math.min(cfg.w / T.W, (cfg.d || cfg.w) / T.D, cfg.h / T.H);
+  const local = logos ? [] : null;
+  b.group({ at: [cfg.x || 0, 0, cfg.z || 0] }, (g) => T.build(scaled(g, sc), cfg, local));
+  if (logos) for (const f of local) logos.push({ ...f, x: f.x + (cfg.x || 0), z: f.z + (cfg.z || 0) });
+}
+
 export function skyscraper(b, cfg) {
-  TYPES[cfg.type](b, cfg, null);
+  run(b, cfg, null);
 }
 
 // a builder that records nothing, so towerSign can run the same geometry code for logo positions
@@ -439,7 +290,7 @@ const NULL = new Proxy({}, { get: (_, k) => (k === 'group' ? (o, fn) => fn(NULL)
 /** Where the tower's logos go (model space). y = the bottom of the highest logo (labels hang below it). */
 export function towerSign(cfg) {
   const faces = [];
-  TYPES[cfg.type](NULL, cfg, faces);
+  run(NULL, cfg, faces);
   return { faces, y: Math.max(...faces.map((f) => f.y - f.h / 2)), logo: cfg.logo };
 }
 
