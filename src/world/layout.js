@@ -291,7 +291,7 @@ export const FOOT = {
 // travel (towards the island edge on the front/back passes), 'in' = left of travel (towards the
 // middle). gap: extra setback from the sidewalk.
 const SLOTS = {
-  jenna: { s: 24, side: 'in', gap: 0.5 },
+  stripe: { s: 24, side: 'in', gap: 0.5 }, // swapped with Jenna AI (Ruben, 2026-12-28)
   shopify: { s: 46, side: 'out', gap: 0.2 },
   sevino: { s: 64, side: 'in', gap: 1 },
   studio: { s: 88, side: 'in', gap: 0.5 },
@@ -299,8 +299,8 @@ const SLOTS = {
   studio3d: { s: 124, side: 'in', gap: 0.4 },
   blog: { s: 141, side: 'in', gap: 0.2 },
   contact: { s: 136, side: 'out', gap: 1.5 },
-  stripe: { s: 163, side: 'in', gap: 0.6 },
-  robinhood: { s: 178, side: 'out', gap: -0.4 }, // clear of Stripe's tower in the title overview
+  jenna: { s: 163, side: 'in', gap: 0.6 },
+  robinhood: { s: 178, side: 'out', gap: -0.4 }, // clear of the tower beside it in the title overview
 };
 
 // Hand-placed landmarks (start of the road).
