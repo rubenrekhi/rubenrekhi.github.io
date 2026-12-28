@@ -10,7 +10,6 @@
 //     missions(): optional, returns the current mission list; the "Missions" button opens it.
 //     onMissions(): optional alternative: the button calls it (answer with hud.openMissions(list)).
 //          With neither, the button opens the list last given to setMissions / openMissions.
-//     onList(open): optional, the mission list opened or closed
 //     onSound(on): optional, the sound toggle was pressed
 //     touch: optional boolean to force the touch layout (default: (pointer: coarse), or the first touch)
 //
@@ -79,17 +78,15 @@ const I = {
 };
 
 const FOOT_KEYS = [
-  [['Mouse'], 'Look around'],
   [['W', 'A', 'S', 'D'], 'Move (or arrows)'],
-  [['Left click'], 'Punch'],
   [['Shift'], 'Surge'],
   [['Space'], 'Jump'],
   [['E'], 'Use · get in a car'],
+  [['J'], 'Punch'],
   [['H'], 'Horn'],
   [['M'], 'Missions'],
-  [['T'], 'Skip to mission'],
   [['V'], 'Sound on / off'],
-  [['Esc'], 'Free cursor · exit'],
+  [['Esc'], 'Exit game'],
 ];
 const CAR_KEYS = [
   [['W', 'S'], 'Throttle · brake'],
@@ -109,7 +106,7 @@ const TEMPLATE = `
   <section class="hud-tracker card" aria-label="Current mission">
     <span class="hud-kicker hud-m-kind">Free roam</span>
     <div class="hud-actions">
-      <button type="button" class="hud-skip" hidden title="Skip to destination">${I.skip}<span>Skip</span><kbd>T</kbd></button>
+      <button type="button" class="hud-skip" hidden title="Skip to destination">${I.skip}<span>Skip</span></button>
       <button type="button" class="hud-ib hud-missions-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Missions" title="Missions (M)">${I.list}<kbd>M</kbd></button>
       <button type="button" class="hud-ib hud-sound" aria-pressed="true" aria-label="Sound" title="Sound on (V)"><span class="i-on">${I.soundOn}</span><span class="i-off">${I.soundOff}</span><kbd>V</kbd></button>
       <button type="button" class="hud-ib hud-exit" aria-label="Exit game" title="Exit game (Esc)">${I.exit}<kbd>Esc</kbd></button>
@@ -339,7 +336,7 @@ export function createHud(root, opts = {}) {
         ui.dir.hidden = here;
       }
     }
-    const skipTip = t ? `Skip to ${t} (T)` : 'Skip to destination (T)';
+    const skipTip = t ? `Skip to ${t}` : 'Skip to destination';
     if (ui.skip.title !== skipTip) ui.skip.title = skipTip;
   }
   setMission(null);
@@ -575,7 +572,6 @@ export function createHud(root, opts = {}) {
     returnFocus = document.activeElement;
     ui.dialog.hidden = false;
     ui.missionsBtn.setAttribute('aria-expanded', 'true');
-    opts.onList?.(true);
     const first = ui.mlist.querySelector('.hud-mrow.active') || ui.mlist.querySelector('.hud-mrow:not(.done)') || ui.mlist.querySelector('.hud-mrow');
     first?.focus({ preventScroll: true });
     first?.scrollIntoView({ block: 'nearest' });
@@ -588,7 +584,6 @@ export function createHud(root, opts = {}) {
     if (returnFocus && el.contains(returnFocus) && !returnFocus.closest('.hud-missions')) returnFocus.focus({ preventScroll: true });
     else if (document.activeElement && ui.dialog.contains(document.activeElement)) document.activeElement.blur();
     returnFocus = null;
-    opts.onList?.(false);
   }
   on(ui.mclose, 'click', closeMissions);
   on(ui.mlist, 'click', (e) => {

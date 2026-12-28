@@ -5,7 +5,7 @@ My personal site. It is an open-world 3D city that you explore as me. Each job, 
 You can also:
 
 - Surge (Shift) to sprint at speed and smash through lamps, benches and other street props.
-- Punch the townsfolk (left click) to knock skill words out of them.
+- Punch the townsfolk (J) to knock skill words out of them.
 - Get into a car (E) and drive around the city.
 
 The city opens at night and moves on every two minutes: night, day, dusk, and round again. Press N to skip ahead.
@@ -19,17 +19,16 @@ The city opens at night and moves on every two minutes: night, day, dusk, and ro
 
 | On foot | | In a car | |
 |---|---|---|---|
-| Mouse | Look around | | |
-| WASD or arrows | Move, relative to where you look | W / S | Throttle, brake |
+| WASD or arrows | Move | W / S | Throttle, brake |
 | Shift | Surge | A / D | Steer |
 | Space | Jump | Shift | Boost |
-| Left click | Punch | Space | Handbrake |
+| J | Punch | Space | Handbrake |
 | E | Use, read, get in a car | E | Get out |
-| M | Missions list | R | Recover the car |
+| M | Missions | R | Recover the car |
 | H | Horn | H | Horn |
 | V | Sound on or off | V | Sound on or off |
 
-T skips to the current mission. The game captures the mouse while you are on foot and gives it back when a story or the missions list opens or you get in a car, where the camera follows the car. Esc frees the cursor, and Esc again leaves the game. C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
+Esc leaves the game, C recentres the camera and N changes the time of day. On phones and tablets, a joystick in the left half of the screen moves you and buttons on the right do the rest.
 
 ## Editing the content
 
