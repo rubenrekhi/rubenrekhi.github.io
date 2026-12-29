@@ -275,12 +275,12 @@ export function nearestStreet(x, z) {
 export const FOOT = {
   waterloo: [18, 13, 16],
   graduation: [10, 5, 9],
-  jenna: [12, 10, 132],
+  jenna: [14, 12, 80],
   sevino: [12, 9, 50],
   prime: [18.5, 12, 100],
   studio3d: [5, 5, 4],
   studio: [10, 9, 9],
-  stripe: [14, 12, 80],
+  stripe: [12, 10, 132],
   robinhood: [14, 12, 102],
   contact: [6, 6, 22],
   blog: [6, 5, 5],
@@ -291,7 +291,7 @@ export const FOOT = {
 // travel (towards the island edge on the front/back passes), 'in' = left of travel (towards the
 // middle). gap: extra setback from the sidewalk.
 const SLOTS = {
-  stripe: { s: 24, side: 'in', gap: 0.5 }, // swapped with Jenna AI (Ruben, 2026-12-28)
+  stripe: { s: 24, side: 'in', gap: 0.5 },
   shopify: { s: 46, side: 'out', gap: 0.2 },
   sevino: { s: 64, side: 'in', gap: 1 },
   studio: { s: 88, side: 'in', gap: 0.5 },
