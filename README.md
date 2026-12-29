@@ -23,7 +23,7 @@ The city opens at night and moves on every two minutes: night, day, dusk, and ro
 | Shift | Surge | A / D | Steer |
 | Space | Jump | Shift | Boost |
 | J | Punch | Space | Handbrake |
-| E | Use, read, get in a car | E | Get out |
+| E | Open or close a story, get in a car | E | Get out |
 | M | Missions | R | Recover the car |
 | H | Horn | H | Horn |
 | V | Sound on or off | V | Sound on or off |

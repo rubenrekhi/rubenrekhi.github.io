@@ -151,6 +151,11 @@ function boot() {
       else if (el.panel.classList.contains('open')) openSheet(false);
       return;
     }
+    if (!game?.active && selected && !e.repeat && e.code === 'KeyE') {
+      e.preventDefault();
+      select(null);
+      return;
+    }
     if (!game?.active && !selected && !e.repeat && (tag === 'body' || e.target === el.canvas) && /^(Key[WASD]|Space|Enter|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
       e.preventDefault();
       startGame();
