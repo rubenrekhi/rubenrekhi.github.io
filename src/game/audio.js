@@ -112,6 +112,65 @@ export function createAudio() {
     return { g, f };
   }
 
+  // The surge bed. Every layer is filtered noise (no pitched hum), and all the movement comes from
+  // slow LFOs on the audio clock, so it stays smooth whatever the frame rate.
+  function makeSurge() {
+    // longer than the shared noise, so the loop can't be heard repeating
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const loop = (offset) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.start(0, offset);
+      return src;
+    };
+    const lfo = (freq) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = freq;
+      o.start();
+      return o;
+    };
+    const gain = (v = 0) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    };
+    const lowpass = (freq) => {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = freq;
+      f.Q.value = 0.3;
+      return f;
+    };
+
+    // air: a separate stream for each ear, each swelling at its own slow pace
+    const air = gain();
+    air.connect(master);
+    const airF = [-0.75, 0.75].map((side, i) => {
+      const f = lowpass(320);
+      const swell = gain(0.8);
+      lfo(i ? 0.43 : 0.31).connect(gain(0.2)).connect(swell.gain);
+      const out = loop(i * 2).connect(f).connect(swell);
+      if (ctx.createStereoPanner) {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = side;
+        out.connect(pan).connect(air);
+      } else out.connect(air);
+      return f;
+    });
+
+    // rumble: its level flutters at the pace of his feet
+    const rumble = gain();
+    const flutter = gain();
+    const feet = lfo(7);
+    feet.connect(flutter).connect(rumble.gain);
+    loop(1).connect(lowpass(130)).connect(rumble).connect(master);
+    return { air, airF, rumble, flutter, feet, last: 0 };
+  }
+
   return {
     unlock,
     get muted() {
@@ -219,46 +278,29 @@ export function createAudio() {
       engine.lp.frequency.setTargetAtTime(300 + rpm * 1400 + Math.abs(throttle) * 400, t, 0.08);
       engine.out.gain.setTargetAtTime(on && !muted ? 0.06 + Math.abs(throttle) * 0.05 : 0, t, on ? 0.1 : 0.2);
     },
-    /** The surge kicking in: a low boom and a rising rush. */
-    boom() {
-      tone({ freq: 95, to: 38, type: 'sine', peak: 0.22, dur: 0.45 });
-      noiseHit({ freq: 300, q: 0.7, peak: 0.12, dur: 0.5, a: 0.03, sweep: 9 });
-      noiseHit({ freq: 5200, q: 6, peak: 0.05, dur: 0.06, at: 0.05 });
+    /** The surge kicking in: a soft push of air that swells and passes, over a gentle low thud. */
+    surgeStart() {
+      tone({ freq: 78, to: 42, type: 'sine', peak: 0.16, dur: 0.4, a: 0.03 });
+      noiseHit({ freq: 260, q: 0.6, peak: 0.2, dur: 0.75, a: 0.2, sweep: 4 });
     },
-    /** Continuous surge: an electric hum with crackles, 0..1. */
+    /** Continuous surge, 0..1: air rushing past both ears over a low rumble that flutters with his feet. */
     surge(level = 0) {
       if (!ctx || ctx.state !== 'running') return;
+      const on = !muted && level > 0.02;
       if (!surgeBed) {
-        const src = ctx.createBufferSource();
-        src.buffer = noise;
-        src.loop = true;
-        const f = ctx.createBiquadFilter();
-        f.type = 'bandpass';
-        f.frequency.value = 2400;
-        f.Q.value = 2.5;
-        const g = ctx.createGain();
-        g.gain.value = 0;
-        const hum = ctx.createOscillator();
-        hum.type = 'sawtooth';
-        hum.frequency.value = 110;
-        const hg = ctx.createGain();
-        hg.gain.value = 0;
-        const hl = ctx.createBiquadFilter();
-        hl.type = 'lowpass';
-        hl.frequency.value = 700;
-        src.connect(f).connect(g).connect(master);
-        hum.connect(hl).connect(hg).connect(master);
-        src.start();
-        hum.start();
-        surgeBed = { g, f, hum, hg };
+        if (!on) return;
+        surgeBed = makeSurge();
       }
       const t = ctx.currentTime;
-      const on = !muted && level > 0.02;
-      surgeBed.g.gain.setTargetAtTime(on ? 0.03 + level * 0.07 : 0, t, 0.08);
-      surgeBed.f.frequency.setTargetAtTime(1800 + level * 2600, t, 0.1);
-      surgeBed.hg.gain.setTargetAtTime(on ? level * 0.025 : 0, t, 0.08);
-      surgeBed.hum.frequency.setTargetAtTime(90 + level * 60 + Math.random() * 12, t, 0.03);
-      if (on && Math.random() < level * 0.22) noiseHit({ freq: 3500 + Math.random() * 3000, q: 9, peak: 0.04 + level * 0.05, dur: 0.025 + Math.random() * 0.03 });
+      const k = on ? level : 0;
+      // quick to build, slower to let go, so stopping sounds like the air settling
+      const tc = k >= surgeBed.last ? 0.1 : 0.22;
+      surgeBed.last = k;
+      surgeBed.air.gain.setTargetAtTime(k * 0.22, t, tc);
+      for (const f of surgeBed.airF) f.frequency.setTargetAtTime(320 + k * 480, t, tc);
+      surgeBed.rumble.gain.setTargetAtTime(k * 0.2, t, tc);
+      surgeBed.flutter.gain.setTargetAtTime(k * 0.12, t, tc);
+      surgeBed.feet.frequency.setTargetAtTime(7 + k * 6, t, 0.15);
     },
     /** Wind bed, 0..1 (louder when running or driving fast). */
     wind(level = 0) {

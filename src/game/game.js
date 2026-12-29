@@ -494,7 +494,7 @@ export function createGame(world, opts) {
     const wasPower = P.surge;
     P.surge = surging ? Math.min(1, P.surge + dt / SURGE_RAMP) : Math.max(0, P.surge - dt / 0.5);
     if (P.surge > 0 && wasPower === 0) {
-      sfx.boom();
+      sfx.surgeStart();
       cam.shake = Math.max(cam.shake, 0.35);
     }
     const cur = Math.hypot(P.vx, P.vz);
