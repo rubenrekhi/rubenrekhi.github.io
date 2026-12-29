@@ -764,6 +764,11 @@ export function createGame(world, opts) {
       if (p) placePlayer(p.x, p.z, p.ry ?? P.facing);
       return;
     }
+    // the key that opens a story closes it too
+    if (reading) {
+      opts.onCloseRead?.();
+      return;
+    }
     const lm = nearLandmark();
     if (lm) {
       arrive(lm.id, true);
@@ -1122,9 +1127,10 @@ export function createGame(world, opts) {
       if (m) hud.setMission({ id: m.id, index: m.index, total: storyIds.length, title: m.title, subtitle: m.subtitle, kindLabel: kindLabel(m), distance: dm, accent: m.accent });
       let pr = null;
       const key = coarse ? 'Use' : 'E';
-      if (P.mode === 'foot') {
+      // (with a story open, E closes it: the panel's close button says so)
+      if (P.mode === 'foot' && !reading) {
         const lm = nearLandmark();
-        if (lm && reading !== lm.id) pr = `${key} · Read about ${lm.title}`;
+        if (lm) pr = `${key} · Read about ${lm.title}`;
         else if (!lm && vehicles.nearest(P.x, P.z, 3.8)) pr = `${key} · Get in`;
       }
       if (pr !== promptText) hud.prompt((promptText = pr));

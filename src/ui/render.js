@@ -57,7 +57,7 @@ export function renderPanel() {
   return `<aside id="panel" class="card" aria-label="Story">
   <div class="panel-head">
     <span class="panel-title">Story</span>
-    <button class="close" type="button" aria-label="Close story"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <button class="close" type="button" aria-label="Close story" title="Close story (E)"><kbd aria-hidden="true">E</kbd><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
   </div>
   <div class="panel-body"><div class="pane pane-detail" data-pane="detail" hidden></div></div>
 </aside>`;

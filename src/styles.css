@@ -364,16 +364,30 @@ html.lowfx .card {
 }
 .close {
   margin-left: auto;
-  width: 30px;
+  min-width: 30px;
   height: 30px;
+  padding: 0 7px;
   border-radius: 8px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   color: var(--muted);
 }
 .close svg {
   width: 15px;
   height: 15px;
+}
+.close kbd {
+  padding: 3px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: 500 10px/1 var(--mono);
+}
+@media (pointer: coarse) {
+  .close kbd {
+    display: none;
+  }
 }
 .panel-body {
   flex: 1;

@@ -159,6 +159,15 @@ for (const [name, ctxOpts] of [
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   ok(!(await page.$eval('#app', (a) => a.classList.contains('reading'))), 'Escape closes the story');
+  // E opens the story of the landmark you stand at, and closes it again
+  const story = (open) => page.waitForFunction((o) => document.getElementById('app').classList.contains('reading') === o && !!window.__game.reading === o, open, { timeout: 30000 }).then(() => true, () => false);
+  await page.keyboard.press('KeyE');
+  ok(await story(true), 'E opens the story');
+  await page.keyboard.press('KeyE');
+  ok(await story(false), 'E closes the story');
+  await page.keyboard.press('KeyE');
+  ok(await story(true), 'E opens it again');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/story-e.png` });
   ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await ctx.close();
 }

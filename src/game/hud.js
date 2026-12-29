@@ -81,7 +81,7 @@ const FOOT_KEYS = [
   [['W', 'A', 'S', 'D'], 'Move (or arrows)'],
   [['Shift'], 'Surge'],
   [['Space'], 'Jump'],
-  [['E'], 'Use · get in a car'],
+  [['E'], 'Read · close · get in a car'],
   [['J'], 'Punch'],
   [['H'], 'Horn'],
   [['M'], 'Missions'],
