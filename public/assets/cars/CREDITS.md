@@ -12,7 +12,8 @@ Source: https://kenney.nl/assets/car-kit. The identical zip (`kenney_car-kit_3.1
 | van.glb | Van | van | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 |
 | truck.glb | Truck (pickup) | pickup | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 |
 | delivery.glb | Delivery truck | bus (the kit has no bus) | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 |
-| sedan-sports.glb | Sedan (sports) | sports (the hidden car) | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 |
 | Textures/colormap.png | Shared palette texture | all of the above | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 |
 
 The files are unmodified. At load time, src/world/car-models.js reads the palette to bake paint, glass, light and trim masks. It then applies clearcoat paint (random colours for traffic) and drives the separate wheel nodes.
+
+The hidden sports car is not from the kit: it is built in code by `sports()` in src/world/car-models.js.

@@ -44,7 +44,9 @@ import {
   BufferAttribute,
   CanvasTexture,
   Matrix4,
+  Vector2,
   Vector3,
+  LatheGeometry,
   Quaternion,
   Euler,
   Color,
@@ -123,12 +125,13 @@ const WB_DYN = 2.9;
 /** Rigid-body constants for one car type, from its wheel layout and box. */
 function physOf(def) {
   const W = def.wheels;
-  const av = W[0].z; // CoM → front axle
-  const bv = -W[2].z; // CoM → rear axle
+  const box = def.handling || def; // a body may keep other proportions for its handling than it shows
+  const av = box.axle ?? W[0].z; // CoM → front axle
+  const bv = box.axle ?? -W[2].z; // CoM → rear axle
   const f = Math.max(1, WB_DYN / (av + bv));
   const a = av * f;
   const b = bv * f;
-  const L = def.len * f;
+  const L = box.len * f;
   return {
     a,
     b,
@@ -136,10 +139,10 @@ function physOf(def) {
     av,
     bv,
     wbv: av + bv,
-    tx: W[0].x,
-    k2: (L * L + def.wid * def.wid) / 12, // yaw radius of gyration²
-    kp2: (def.len * def.len + def.hgt * def.hgt) / 12,
-    kr2: (def.wid * def.wid + def.hgt * def.hgt) / 12,
+    tx: box.track ?? W[0].x,
+    k2: (L * L + box.wid * box.wid) / 12, // yaw radius of gyration²
+    kp2: (box.len * box.len + box.hgt * box.hgt) / 12,
+    kr2: (box.wid * box.wid + box.hgt * box.hgt) / 12,
     nf: (G * b) / (a + b), // static axle loads
     nr: (G * a) / (a + b),
   };
@@ -238,7 +241,7 @@ function carMaterial() {
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3( 1.0, 0.93, 0.8 ) * vLight.x * isM( 2.0 );
         totalEmissiveRadiance += vec3( 1.0, 0.07, 0.04 ) * vLight.y * isM( 3.0 );
-        totalEmissiveRadiance += vec3( 0.62, 0.9, 0.0 ) * vLight.w * isM( 4.0 );
+        totalEmissiveRadiance += vec3( 0.42, 0.07, 1.0 ) * vLight.w * isM( 4.0 );
         totalEmissiveRadiance += vec3( 1.0, 0.78, 0.45 ) * vLight.z * isM( 5.0 );
         totalEmissiveRadiance += vec3( 1.0, 0.7, 0.36 ) * vLight.z * 0.6 * isM( 9.0 );
         totalEmissiveRadiance += vec3( 1.0 ) * vRev * isM( 10.0 );`,
@@ -289,6 +292,61 @@ function puffMaterial(additive) {
     transparent: true,
     depthWrite: false,
     blending: additive ? AdditiveBlending : NormalBlending,
+  });
+}
+
+/** A flame along −z, 1 m long, from a round pipe mouth: swells, then tapers to a point. uv.y runs nozzle to tip. */
+function jetGeometry() {
+  const prof = Array.from({ length: 15 }, (_, i) => {
+    const t = i / 14;
+    return new Vector2(0.09 * (1 - t) + 0.2 * Math.sin(Math.PI * Math.pow(t, 0.62)) * (1 - t * 0.35) + 0.001, t);
+  });
+  return new LatheGeometry(prof, 14).rotateX(-Math.PI / 2);
+}
+
+/** Boost fire: blue-white at the pipe, yellow, then torn orange-red tongues. */
+function jetMaterial() {
+  return new ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying float vT;
+      varying float vA;
+      varying float vFace;
+      varying float vSeed;
+      void main() {
+        vec3 p = position;
+        vT = uv.y;
+        vA = uv.x * 6.2832;
+        vSeed = float( gl_InstanceID ) * 2.7;
+        // the tail whips about, the root stays on the pipe
+        p.x += sin( uTime * 31.0 + vT * 7.0 + vSeed ) * 0.09 * vT * vT;
+        p.y += ( sin( uTime * 26.0 + vT * 6.0 + vSeed * 2.0 ) * 0.07 + 0.12 ) * vT * vT;
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4( p, 1.0 );
+        vec3 n = normalize( mat3( modelViewMatrix ) * mat3( instanceMatrix ) * vec3( normal.xy, 0.0 ) );
+        vFace = abs( dot( n, normalize( mv.xyz ) ) );
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying float vT;
+      varying float vA;
+      varying float vFace;
+      varying float vSeed;
+      void main() {
+        float n = sin( vA * 3.0 + vT * 9.0 - uTime * 42.0 + vSeed ) * 0.5 + sin( vA * 5.0 - vT * 17.0 + uTime * 57.0 ) * 0.3 + sin( vA * 2.0 + vT * 31.0 - uTime * 73.0 ) * 0.2;
+        float a = smoothstep( 1.0, 0.45, vT + n * 0.28 * vT );
+        a *= mix( 0.35, 1.0, smoothstep( 0.0, 0.7, vFace ) );
+        if ( a < 0.01 ) discard;
+        vec3 c = mix( vec3( 0.35, 0.6, 2.6 ), vec3( 1.7, 0.75, 0.12 ), smoothstep( 0.04, 0.22, vT ) );
+        c = mix( c, vec3( 1.35, 0.27, 0.015 ), smoothstep( 0.2, 0.5, vT + n * 0.1 ) );
+        c = mix( c, vec3( 0.75, 0.05, 0.005 ), smoothstep( 0.55, 1.0, vT ) );
+        gl_FragColor = vec4( c, a * 0.8 );
+        ${OUT_CHUNKS}
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
   });
 }
 
@@ -371,15 +429,19 @@ const poolTexture = () =>
     return [c, c, c, 255];
   });
 
-// round glow (sports car underglow)
-const glowTexture = () =>
-  canvasTex(32, 64, (u, v) => {
-    const dx = (u - 0.5) * 2;
-    const dy = (v - 0.5) * 2;
-    const d = Math.min(1, Math.hypot(dx * 1.05, dy));
-    const c = Math.round(255 * Math.pow(1 - d, 2));
+// neon underglow: at its brightest from under the sills out, then fading over GLOW_PAD metres of road
+const GLOW_PAD = 2.1;
+const glowTexture = (wid, len) => {
+  const W = wid / 2 + GLOW_PAD;
+  const H = len / 2 + GLOW_PAD;
+  return canvasTex(64, 96, (u, v) => {
+    const dx = Math.max(0, Math.abs(u - 0.5) * 2 * W - (wid / 2 - 0.35));
+    const dy = Math.max(0, Math.abs(v - 0.5) * 2 * H - (len / 2 - 0.35));
+    const d = Math.min(1, Math.hypot(dx, dy) / (GLOW_PAD + 0.3));
+    const c = Math.round(255 * Math.pow(1 - d, 1.7));
     return [c, c, c, 255];
   });
+};
 
 // ---------------------------------------------------------------- audio (WebAudio, no files)
 
@@ -772,6 +834,7 @@ const FX = {
   spray: { size0: 0.4, size1: 1.6, life: 0.7, alpha: 0.42, color: new Color('#e6f2fa'), drag: 1.0, grav: 9 },
   exhaust: { size0: 0.22, size1: 0.9, life: 0.7, alpha: 0.2, color: new Color('#7d8088'), drag: 2.5, rise: 0.6 },
   boost: { size0: 0.3, size1: 1.2, life: 0.35, alpha: 0.5, color: new Color('#b6c4d4'), drag: 3, rise: 0.2 },
+  ember: { size0: 0.12, size1: 0.05, life: 0.6, alpha: 1, color: new Color(6, 2.4, 0.5), drag: 1.5, rise: 2 },
   spark: { size0: 0.16, size1: 0.06, life: 0.38, alpha: 1, color: new Color(3.2, 1.6, 0.45), drag: 0.6, grav: 12, stretch: 0.06 },
 };
 
@@ -982,12 +1045,15 @@ export class Vehicles {
 
   /** Static pose for a car standing still: body height, pitch and roll from the ground under its wheels. */
   _settle(car) {
-    const W = car.def.wheels;
     const ph = car.def.phys;
     const sh = Math.sin(car.heading);
     const ch = Math.cos(car.heading);
     const g = [0, 0, 0, 0];
-    for (let i = 0; i < 4; i++) g[i] = this._ground(car.x + sh * W[i].z + ch * W[i].x, car.z + ch * W[i].z - sh * W[i].x);
+    for (let i = 0; i < 4; i++) {
+      const wx = i % 2 ? -ph.tx : ph.tx;
+      const wz = i < 2 ? ph.av : -ph.bv;
+      g[i] = this._ground(car.x + sh * wz + ch * wx, car.z + ch * wz - sh * wx);
+    }
     car.y = (g[0] + g[1] + g[2] + g[3]) / 4;
     car.pitch = clamp((g[2] + g[3] - g[0] - g[1]) / (2 * ph.wbv), -0.3, 0.3);
     car.roll = clamp((g[0] + g[2] - g[1] - g[3]) / (4 * ph.tx), -0.3, 0.3);
@@ -1430,7 +1496,7 @@ export class Vehicles {
     this.group.add(this.pools);
 
     const glowMat = poolMat.clone();
-    glowMat.map = glowTexture();
+    glowMat.map = glowTexture(this.types.sports.def.wid, this.types.sports.def.len);
     this.glow = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowMat, 1);
     this.glow.frustumCulled = false;
     this.glow.renderOrder = 3;
@@ -1453,6 +1519,15 @@ export class Vehicles {
     this.skids = new Skids(this.group, this.small ? 360 : 900);
     this.puffs = new Puffs(this.group, this.small ? 140 : 280, false);
     this.sparks = new Puffs(this.group, this.small ? 50 : 100, true);
+    // the hidden car's boost fire: one jet per tailpipe
+    this.jets = new InstancedMesh(jetGeometry(), jetMaterial(), 2);
+    this.jets.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.jets.frustumCulled = false;
+    this.jets.renderOrder = 6;
+    this.jets.setMatrixAt(0, ZERO);
+    this.jets.setMatrixAt(1, ZERO);
+    this.group.add(this.jets);
+    this._jet = 0; // 0 out .. 1 full
   }
 
   // ---------------------------------------------------------------- per-frame
@@ -1497,6 +1572,9 @@ export class Vehicles {
     this.puffs.mat.uniforms.uLight.value = 1 - 0.72 * night;
     this.puffs.update(dt);
     this.sparks.update(dt);
+    const jet = this.secret?.boosting && this.secret.state === 'driven' ? 1 : 0;
+    this._jet += (jet - this._jet) * damp(jet ? 16 : 9, dt);
+    this.jets.material.uniforms.uTime.value = time;
     this.skids.update(this.time);
 
     if (this.driven && this.engineSound) {
@@ -2068,10 +2146,11 @@ export class Vehicles {
     let cf = 0;
     let cr = 0;
     for (let i = 0; i < 4; i++) {
-      const w = W[i];
-      const gy = this._ground(car.x + sh * w.z + ch * w.x, car.z + ch * w.z - sh * w.x);
+      const wx = i % 2 ? -ph.tx : ph.tx;
+      const wz = i < 2 ? ph.av : -ph.bv;
+      const gy = this._ground(car.x + sh * wz + ch * wx, car.z + ch * wz - sh * wx);
       g[i] = gy;
-      const x = gy + X_EQ - (car.y - w.z * sinP + w.x * sinR); // spring compression
+      const x = gy + X_EQ - (car.y - wz * sinP + wx * sinR); // spring compression
       const xd = clamp((x - car.cmp[i]) / dt, -3, 3);
       car.cmp[i] = x;
       let F = 0;
@@ -2085,8 +2164,8 @@ export class Vehicles {
       car.load[i] = F;
       car.wy[i] = clamp(x - X_EQ, -0.24, 0.1);
       Fsum += F;
-      Mp -= w.z * F;
-      Mr += w.x * F;
+      Mp -= wz * F;
+      Mr += wx * F;
       if (i < 2) Nf += F;
       else Nr += F;
     }
@@ -2624,11 +2703,34 @@ export class Vehicles {
     if (car === this.driven) this.audio.skid(squeal);
   }
 
+  /** Embers thrown out of the hidden car's tailpipes while it boosts (the fire itself is the jets, see _write). */
+  _embers(car, dt) {
+    const [ex, ey, ez] = car.def.exhaust;
+    const sh = Math.sin(car.heading);
+    const ch = Math.cos(car.heading);
+    this._exhaustT += dt * 45;
+    while (this._exhaustT >= 1) {
+      this._exhaustT -= 1;
+      const s = Math.random() < 0.5 ? 1 : -1;
+      const back = 6 + Math.random() * 9;
+      this.sparks.emit(
+        car.x + sh * (ez - 0.6) + ch * ex * s,
+        car.y + ey,
+        car.z + ch * (ez - 0.6) - sh * ex * s,
+        car.vx - sh * back + (Math.random() - 0.5) * 4,
+        Math.random() * 3,
+        car.vz - ch * back + (Math.random() - 0.5) * 4,
+        FX.ember,
+      );
+    }
+  }
+
   /** Exhaust puffs from the driven car: a trickle at idle, more on throttle, a burst on blips and boost. */
   _exhaust(car, dt, input) {
     const thr = input.throttle;
     const blip = thr > 0.3 && this._lastThrottle <= 0.3;
     this._lastThrottle = thr;
+    if (car.secret && car.boosting) return this._embers(car, dt);
     const rate = car.boosting ? 34 : 2.5 + Math.max(0, thr) * 9 * (1 - Math.min(1, Math.abs(car.speed) / 25));
     this._exhaustT += rate * dt + (blip ? 3 : 0);
     if (this._exhaustT < 1) return;
@@ -2766,7 +2868,7 @@ export class Vehicles {
     const head = lit ? 0.25 + n * 2.6 : 0;
     const tail = car.braking && (lit || car.state === 'free') ? 2.6 : lit ? 0.15 + n * 0.9 : 0;
     const glow = lit ? n * 1.15 : 0;
-    const neon = car.kind === 'sports' ? (0.45 + n * 0.9) * (car.boosting ? 2.2 : 1) : 0;
+    const neon = car.kind === 'sports' ? (1.5 + n * 1.3) * (car.boosting ? 1.8 : 1) : 0;
     T.light.setXYZW(car.slot, head, tail, glow, neon);
     T.paint.setW(car.slot, car.rev ? 1.6 : 0);
 
@@ -2813,12 +2915,21 @@ export class Vehicles {
       this.pools.setColorAt(car.id, _c.setRGB(1.0, 0.82, 0.55).multiplyScalar(0.34 * n));
     } else this.pools.setMatrixAt(car.id, ZERO);
     if (car.kind === 'sports' && car.secret) {
+      const [ex, ey, ez] = car.def.exhaust;
+      const L = this._jet * (2.3 + 0.35 * Math.sin(this.time * 47) + 0.25 * Math.sin(this.time * 83));
+      for (let i = 0; i < 2; i++) {
+        if (hidden || this._jet < 0.03) this.jets.setMatrixAt(i, ZERO);
+        else {
+          _m.makeScale(0.5 + 0.5 * this._jet, 0.5 + 0.5 * this._jet, L * (i ? 1 : 0.92)).setPosition(i ? -ex : ex, ey, ez + 0.02);
+          this.jets.setMatrixAt(i, _m2.multiplyMatrices(g.matrix, _m));
+        }
+      }
       if (air || car.y - gyL > 0.6) this.glow.setMatrixAt(0, ZERO);
       else {
         _q.setFromAxisAngle(_t.set(0, 1, 0), car.heading);
-        _m.compose(_v.set(car.x, gyL + 0.07, car.z), _q, _s.set(car.def.wid + 2.2, 1, car.def.len + 2.6));
+        _m.compose(_v.set(car.x, gyL + 0.07, car.z), _q, _s.set(car.def.wid + GLOW_PAD * 2, 1, car.def.len + GLOW_PAD * 2));
         this.glow.setMatrixAt(0, _m);
-        this.glow.setColorAt(0, _c.setRGB(0.55, 0.85, 0.0).multiplyScalar(0.12 + 0.55 * n * (car.boosting ? 1.6 : 1)));
+        this.glow.setColorAt(0, _c.setRGB(0.4, 0.05, 1.0).multiplyScalar((1.1 + 0.7 * n) * (car.boosting ? 1.5 : 1)));
       }
     }
   }
@@ -2835,6 +2946,7 @@ export class Vehicles {
     this.shadows.instanceMatrix.needsUpdate = true;
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
+    this.jets.instanceMatrix.needsUpdate = true;
     this.glow.instanceMatrix.needsUpdate = true;
     if (this.glow.instanceColor) this.glow.instanceColor.needsUpdate = true;
   }

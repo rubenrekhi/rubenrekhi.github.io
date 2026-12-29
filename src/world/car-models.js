@@ -10,7 +10,7 @@
 //   6 glass    7 chrome    8 tyre rubber    9 bus window glass (lit at night)    10 reversing light
 //   11 alloy (per-instance rim colour, metallic)
 // Local frame: +z is the front, +y up, ground at y = 0. The car's left side is +x (right = −x).
-import { Shape, ExtrudeGeometry, LatheGeometry, CylinderGeometry, TorusGeometry, BoxGeometry, Vector2, Vector3, Matrix4, Float32BufferAttribute, Color, SRGBColorSpace } from 'three';
+import { BufferGeometry, Shape, ExtrudeGeometry, LatheGeometry, CylinderGeometry, TorusGeometry, BoxGeometry, Vector2, Vector3, Matrix4, Float32BufferAttribute, Color, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { P } from './models/palette.js';
@@ -26,7 +26,7 @@ const C = {
   head: '#f6f3ea',
   tail: '#b3241d',
   rev: '#f2f2f2',
-  neon: '#ccff00',
+  neon: '#8a2bff',
   sign: '#ffe7a3',
   plate: '#f2efe6',
   white: '#ffffff',
@@ -138,11 +138,53 @@ class Kit {
     return this.add(g, color, mark, crease);
   }
 
+  /**
+   * Faceted hull through mirrored cross-sections. stations: [[z, [x, y], ...]], front to back, each half
+   * outline running from the belly to the centreline (x = 0); the belly and both ends are closed.
+   */
+  loft(stations, color, mark) {
+    const rings = stations.map(([z, ...half]) => {
+      const left = half.map(([x, y]) => [x, y, z]);
+      const right = half.slice(0, -1).reverse().map(([x, y]) => [-x, y, z]);
+      return [...left, ...right]; // belly left, up over the top, down to belly right
+    });
+    const pos = [];
+    const tri = (a, b, c) => pos.push(...a, ...b, ...c);
+    const n = rings[0].length;
+    for (let i = 0; i < rings.length - 1; i++) {
+      const a = rings[i];
+      const b = rings[i + 1];
+      for (let q = 0; q < n; q++) {
+        const r = (q + 1) % n;
+        tri(a[q], b[q], b[r]);
+        tri(a[q], b[r], a[r]);
+      }
+    }
+    const f = rings[0];
+    const e = rings[rings.length - 1];
+    for (let q = 1; q < n - 1; q++) {
+      tri(f[0], f[q], f[q + 1]);
+      tri(e[0], e[q + 1], e[q]);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    return this.add(g, color, mark, 0.35);
+  }
+
+  /** Straight bar from a to b ([x, y, z]), `w` wide and `h` high across its length. */
+  bar(a, b, w, h, color, mark) {
+    const d = new Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const g = new BoxGeometry(w, h, d.length());
+    g.applyMatrix4(new Matrix4().lookAt(d, new Vector3(), new Vector3(0, 1, 0)));
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    return this.add(g, color, mark, 0.3);
+  }
+
   /** Flat (unbevelled) profile slab across the car: side windows, stripes, seams (both sides at once). */
-  flat(pts, width, color, mark = MARK.trim) {
+  flat(pts, width, color, mark = MARK.trim, x = 0) {
     const g = new ExtrudeGeometry(new Shape(pts.map(([z, y]) => new Vector2(z, y))), { depth: width, bevelEnabled: false, curveSegments: 1 });
     g.rotateY(-Math.PI / 2);
-    g.translate(width / 2, 0, 0);
+    g.translate(x + width / 2, 0, 0);
     return this.add(g, color, mark, 0.3);
   }
 
@@ -162,7 +204,7 @@ class Kit {
   }
 
   /** Dark liners in the wheel arches (so you can't see through the car above the wheels). */
-  wells(arches, by, width, size) {
+  wells(arches, by, width, size, x = 0) {
     for (const ar of arches) {
       const R = ar.r - size - 0.015;
       const dy = by - ar.y;
@@ -172,7 +214,7 @@ class Kit {
       s.absarc(ar.z, ar.y, R, Math.atan2(dy, dx), Math.atan2(dy, -dx), false);
       const g = new ExtrudeGeometry(s, { depth: width, bevelEnabled: false, curveSegments: 8 });
       g.rotateY(-Math.PI / 2);
-      g.translate(width / 2, 0, 0);
+      g.translate(x + width / 2, 0, 0);
       this.add(g, C.well, MARK.trim, 0.6);
     }
   }
@@ -527,56 +569,157 @@ function bus() {
   return { len: 11.0, wid: W, hgt: 3.6, wheels: wheelSet(3.6, -3.4, 1.14, 0.72, 0.6), head: [1.0, 1.15, 5.56], exhaust: [-0.9, 0.5, -5.56], geometry: k.geometry() };
 }
 
+/**
+ * The hidden car: a low, wedge-nosed hypercar in violet with carbon trim and neon light lines.
+ * Four wide arches (side-profile extrusions) stand around a narrower lofted hull and a teardrop canopy.
+ */
 function sports() {
   const k = new Kit();
-  const W = 2.7;
-  const S = 0.14;
-  const ar = [
-    { z: 1.82, y: 0.48, r: 0.78 },
-    { z: -1.8, y: 0.48, r: 0.78 },
+  const ZF = 1.66;
+  const ZR = -1.66;
+  const TX = 1.01;
+  const RF = 0.54;
+  const RR = 0.6;
+  const NEON = [C.neon, MARK.neon];
+
+  // ---- hull: nose, hood, waist and tail in one faceted loft
+  // each station: z, then the half outline from the belly up to the centreline
+  k.loft(
+    [
+      [2.86, [0.5, 0.3], [0.62, 0.36], [0.5, 0.44], [0, 0.47]],
+      [2.5, [0.7, 0.24], [0.82, 0.42], [0.62, 0.58], [0, 0.62]],
+      [1.66, [0.74, 0.24], [0.8, 0.6], [0.6, 0.78], [0, 0.8]],
+      [0.95, [0.9, 0.24], [0.96, 0.66], [0.8, 0.92], [0, 0.96]],
+      [0.1, [1.0, 0.24], [1.1, 0.72], [0.92, 0.98], [0, 1.0]],
+      [-0.75, [0.98, 0.24], [1.12, 0.78], [0.94, 1.06], [0, 1.08]],
+      [-1.66, [0.74, 0.26], [0.86, 0.8], [0.8, 1.1], [0, 1.14]],
+      [-2.5, [0.8, 0.4], [1.0, 0.74], [0.86, 1.08], [0, 1.12]],
+      [-2.7, [0.76, 0.52], [0.94, 0.76], [0.82, 1.0], [0, 1.03]],
+    ],
+    C.white,
+    MARK.paint,
+  );
+
+  // ---- arches
+  const front = [{ z: ZF, y: RF, r: 0.7 }];
+  const rear = [{ z: ZR, y: RR, r: 0.77 }];
+  k.pair(1.0, (x) => {
+    k.side(
+      [
+        [0.78, 0.26, 0.04],
+        [2.68, 0.26, 0.05],
+        [2.8, 0.44, 0.08],
+        [2.2, 0.98, 0.3],
+        [1.62, 1.2, 0.3],
+        [0.62, 0.92, 0.1],
+      ],
+      { width: 0.58, bevel: 0.1, size: 0.06, segs: 2, arches: front, x },
+    );
+    k.side(
+      [
+        [-2.6, 0.42, 0.06],
+        [-0.86, 0.26, 0.04],
+        [-0.5, 0.86, 0.1],
+        [-1.4, 1.36, 0.36],
+        [-2.1, 1.38, 0.3],
+        [-2.76, 1.06, 0.06],
+      ],
+      { width: 0.66, bevel: 0.12, size: 0.06, segs: 2, arches: rear, x },
+    );
+  });
+  k.pair(0.98, (x) => {
+    k.wells(front, 0.3, 0.44, 0.03, x);
+    k.wells(rear, 0.34, 0.5, 0.03, x);
+  });
+
+  // ---- canopy: a glass teardrop with a carbon spine
+  const dome = [
+    [1.12, [0.5, 0.9], [0.4, 0.92], [0, 0.94]],
+    [0.55, [0.76, 0.94], [0.6, 1.2], [0, 1.26]],
+    [-0.05, [0.82, 0.98], [0.6, 1.46], [0, 1.52]],
+    [-0.6, [0.8, 1.02], [0.56, 1.5], [0, 1.57]],
+    [-1.3, [0.66, 1.06], [0.44, 1.38], [0, 1.44]],
+    [-2.2, [0.4, 1.08], [0.22, 1.14], [0, 1.16]],
   ];
-  k.side(
-    [
-      [-2.86, 0.34, 0.1],
-      [2.86, 0.34, 0.1],
-      [3.0, 0.66, 0.24],
-      [2.66, 1.24, 0.4],
-      [0.86, 1.44, 0.24],
-      [-1.66, 1.44, 0.24],
-      [-2.9, 1.3, 0.22],
-      [-3.0, 0.62, 0.22],
+  k.loft(dome, C.glass, MARK.glass);
+  // painted roof rails over the glass, front to back
+  for (let i = 0; i < dome.length - 1; i++) {
+    const [z0, , a] = dome[i];
+    const [z1, , b] = dome[i + 1];
+    k.bar([a[0], a[1], z0], [b[0], b[1], z1], 0.1, 0.05, C.white, MARK.paint);
+    k.bar([-a[0], a[1], z0], [-b[0], b[1], z1], 0.1, 0.05, C.white, MARK.paint);
+  }
+  // roof scoop running into a shark fin
+  k.rbox(0, 1.6, -0.62, 0.34, 0.12, 0.62, 0.04, C.trim);
+  k.rbox(0, 1.6, -0.3, 0.24, 0.06, 0.03, 0, C.under);
+  k.flat([[-0.9, 1.5], [-2.5, 1.12], [-2.62, 1.56], [-2.3, 1.58]], 0.05, C.trim);
+  k.bar([0, 1.655, -0.9], [0, 1.6, -2.3], 0.04, 0.03, ...NEON);
+
+  // ---- nose: blade lights, light line, splitter
+  k.pair(1, (s) => {
+    k.bar([0.6 * s, 0.6, 2.66], [1.2 * s, 0.76, 2.46], 0.07, 0.12, C.head, MARK.head);
+    k.bar([0.52 * s, 0.5, 2.82], [1.24 * s, 0.5, 2.76], 0.04, 0.08, ...NEON);
+    k.bar([1.24 * s, 0.5, 2.76], [1.26 * s, 0.86, 2.44], 0.04, 0.05, ...NEON);
+    k.rbox(0.92 * s, 0.35, 2.76, 0.6, 0.17, 0.14, 0.03, C.under); // intakes
+    k.bar([0.16 * s, 0.655, 2.44], [0.44 * s, 0.93, 1.16], 0.05, 0.035, ...NEON); // hood lines
+  });
+  k.rbox(0, 0.2, 2.72, 2.5, 0.05, 0.62, 0.02, C.trim);
+  k.rbox(0, 0.2, 3.03, 2.44, 0.035, 0.03, 0, ...NEON);
+
+  // ---- flanks: carbon sill, side intake, light line
+  k.pair(1, (s) => {
+    k.rbox(1.12 * s, 0.24, 0, 0.3, 0.1, 1.9, 0.03, C.trim);
+    k.rbox(1.275 * s, 0.25, 0, 0.03, 0.045, 1.86, 0, ...NEON);
+    k.bar([1.07 * s, 0.6, -0.12], [1.16 * s, 0.8, -0.72], 0.08, 0.34, C.under, MARK.trim);
+    k.bar([1.05 * s, 0.9, 0.62], [1.12 * s, 0.86, -0.6], 0.035, 0.035, ...NEON);
+    k.bar([0.8 * s, 1.0, 0.52], [1.2 * s, 1.16, 0.44], 0.05, 0.05, C.trim, MARK.trim); // mirrors
+    k.rbox(1.24 * s, 1.2, 0.44, 0.26, 0.13, 0.2, 0.04, C.white, MARK.paint);
+  });
+
+  // ---- engine deck: louvres with light between them
+  k.pair(0.42, (x) => {
+    for (let i = 0; i < 4; i++) {
+      k.rbox(x, 1.17 - i * 0.012, -1.62 - i * 0.24, 0.5, 0.035, 0.16, 0.012, C.trim, MARK.trim, { rx: 0.22 });
+      if (i < 3) k.rbox(x, 1.13, -1.74 - i * 0.24, 0.44, 0.04, 0.03, 0, ...NEON);
+    }
+  });
+
+  // ---- tail: full-width lamps, neon frame, diffuser, exhausts
+  k.rbox(0, 0.8, -2.72, 2.2, 0.36, 0.12, 0.04, C.under);
+  k.rbox(0, 0.9, -2.8, 2.36, 0.07, 0.06, 0.02, C.tail, MARK.tail);
+  k.pair(1, (s) => {
+    k.bar([1.16 * s, 0.9, -2.8], [0.86 * s, 0.68, -2.8], 0.06, 0.07, C.tail, MARK.tail);
+    k.rbox(0.62 * s, 0.7, -2.79, 0.22, 0.06, 0.04, 0.01, C.rev, MARK.rev);
+    k.cylZ(0.17 * s, 0.68, -2.78, 0.12, 0.2, C.chrome, MARK.chrome);
+    k.cylZ(0.17 * s, 0.68, -2.8, 0.085, 0.2, ...NEON);
+  });
+  k.rbox(0, 0.36, -2.6, 2.3, 0.1, 0.5, 0.03, C.trim);
+  for (const x of [-0.9, -0.54, -0.18, 0.18, 0.54, 0.9]) k.rbox(x, 0.32, -2.76, 0.04, 0.26, 0.44, 0, C.trim);
+  k.rbox(0, 0.44, -2.86, 2.24, 0.035, 0.03, 0, ...NEON);
+
+  // ---- wing on swan-neck struts
+  k.pair(0.62, (x) => k.flat([[-2.1, 1.1], [-2.34, 1.1], [-2.86, 1.72], [-2.6, 1.72]], 0.06, C.trim, MARK.trim, x));
+  k.rbox(0, 1.72, -2.76, 2.62, 0.05, 0.5, 0.02, C.trim, MARK.trim, { rx: 0.1 });
+  k.rbox(0, 1.755, -3.02, 2.6, 0.045, 0.04, 0, ...NEON);
+  k.pair(1.32, (x) => k.rbox(x, 1.68, -2.78, 0.05, 0.32, 0.62, 0.02, C.white, MARK.paint));
+
+  return {
+    len: 5.9,
+    wid: 2.64,
+    hgt: 1.8,
+    wheels: [
+      { x: TX, y: RF, z: ZF, r: RF, w: 0.46, front: true },
+      { x: -TX, y: RF, z: ZF, r: RF, w: 0.46, front: true },
+      { x: TX, y: RR, z: ZR, r: RR, w: 0.56, front: false },
+      { x: -TX, y: RR, z: ZR, r: RR, w: 0.56, front: false },
     ],
-    { width: W, bevel: 0.26, size: S, arches: ar },
-  );
-  k.wells(ar, 0.34, 2.02, S);
-  cabin(
-    k,
-    [
-      [-2.0, 1.36, 0],
-      [1.0, 1.36, 0],
-      [-0.08, 1.98, 0.24],
-      [-1.08, 1.98, 0.28],
-    ],
-    { width: 2.06, roofT: 0.1, aW: 0.14, cW: 0.26, bevel: 0.12 },
-  );
-  k.rbox(0, 2.1, -0.58, 0.34, 0.02, 1.1, 0.008, C.neon, MARK.neon);
-  k.slope(2.66, 1.24, 0.86, 1.44, { w: 0.34, t: 0.03, inset: 0.4, out: S + 0.005, r: 0.01, color: C.neon, mark: MARK.neon });
-  k.pair(1.3, (x) => k.rbox(x, 0.52, 0, 0.07, 0.1, 1.9, 0.025, C.neon, MARK.neon));
-  k.rbox(0, 0.36, 2.98, 2.5, 0.06, 0.42, 0.025, C.neon, MARK.neon);
-  // wing
-  k.pair(0.75, (x) => k.rbox(x, 1.6, -2.7, 0.1, 0.36, 0.2, 0.03, C.trim));
-  k.rbox(0, 1.82, -2.78, 2.56, 0.08, 0.5, 0.035, C.white, MARK.paint);
-  k.rbox(0, 1.84, -3.03, 2.5, 0.05, 0.05, 0.02, C.neon, MARK.neon);
-  // lights
-  k.pair(0.9, (x) => k.rbox(x, 0.92, 2.9, 0.62, 0.09, 0.3, 0.035, C.head, MARK.head));
-  k.rbox(0, 1.04, -3.08, 2.3, 0.08, 0.14, 0.03, C.tail, MARK.tail);
-  k.pair(0.42, (x) => k.rbox(x, 0.84, -3.1, 0.2, 0.08, 0.1, 0.03, C.rev, MARK.rev));
-  k.rbox(0, 0.44, -2.98, 2.2, 0.14, 0.34, 0.05, C.trim);
-  k.pair(0.45, (x) => k.cylZ(x, 0.5, -3.02, 0.09, 0.3, C.chrome, MARK.chrome));
-  k.pair(1.33, (x) => k.rbox(x, 1.0, -0.72, 0.05, 0.26, 0.6, 0.02, C.under));
-  mirrors(k, 1.24, 1.56, 0.62);
-  seams(k, W, [[-0.26, 0.6, 1.4]]);
-  return { len: 6.2, wid: W, hgt: 2.0, wheels: wheelSet(1.82, -1.8, 1.04, 0.56, 0.62), head: [0.9, 0.92, 3.06], exhaust: [0, 0.5, -3.2], geometry: k.geometry() };
+    head: [0.9, 0.68, 2.62],
+    exhaust: [0.17, 0.68, -2.92],
+    // Ruben likes how this car drives, so its handling keeps the compact proportions it was tuned with,
+    // whatever the body looks like (see physOf in vehicles.js)
+    handling: { len: 4.68, wid: 2.34, hgt: 1.98, axle: 1.188, track: 0.765 },
+    geometry: k.geometry(),
+  };
 }
 
 const BUILDERS = {
@@ -599,7 +742,7 @@ export const PAINTS = {
   van: [P.white, P.cream, P.paper],
   pickup: [P.leafDark, P.woodDark, P.roofSlate, P.brick, '#3f6f9e', '#c9572f'],
   bus: [P.copper, P.terracotta],
-  sports: [P.ink],
+  sports: ['#6a1bc4'],
 };
 
 /** Rim colour per kind (alloy mark). */
@@ -610,7 +753,7 @@ export const RIMS = {
   van: '#e4e2dc',
   pickup: '#3a3d44',
   bus: '#c3c6cc',
-  sports: '#24272d',
+  sports: '#c3a6ff',
 };
 
 /**
@@ -665,6 +808,7 @@ export function wheelGeometry() {
  * Returns { types: { kind: def }, wheel: BufferGeometry }; each def has the same fields as buildCarType().
  */
 const KIT_BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/cars/`;
+// (the hidden sports car is not a kit model: sports() above builds it)
 const KIT_FILES = {
   sedan: 'sedan',
   hatchback: 'hatchback-sports',
@@ -672,7 +816,6 @@ const KIT_FILES = {
   van: 'van',
   pickup: 'truck',
   bus: 'delivery', // the kit has no bus: the big ring-road vehicle is a box truck
-  sports: 'sedan-sports',
 };
 /** World units per kit unit: the city is ~1.5× human scale, so a kit sedan comes out ≈ 4.6 × 2.7 × 2.3 m. */
 const KIT_SCALE = 1.8;
@@ -794,7 +937,7 @@ function kitCar(kind, scene, pal) {
   // ---- body: car space, non-indexed, one face list for classification
   const parts = bodies.map((o) => {
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(new Matrix4().multiplyMatrices(S, o.matrixWorld));
-    return { g, faces: faceInfo(g, pal), name: (o.name || '').toLowerCase() };
+    return { g, faces: faceInfo(g, pal) };
   });
   let zMin = Infinity;
   let zMax = -Infinity;
@@ -819,12 +962,11 @@ function kitCar(kind, scene, pal) {
   let roofY = 0;
   for (const p of parts) for (const f of p.faces) if (f.key === paintKey) roofY = Math.max(roofY, f.y);
   const headPts = [];
-  const geos = parts.map(({ g, faces, name }) =>
+  const geos = parts.map(({ g, faces }) =>
     bake(g, faces, (f) => {
       const [r, gg, b] = f.rgb;
       const L = lum(f.rgb);
       if (f.key === paintKey) {
-        if (kind === 'sports' && name.includes('spoiler')) return [MARK.neon, [204, 255, 0]];
         return [MARK.paint, f.rgb, Math.min(1.15, Math.max(0.55, L / ref))];
       }
       if (r > 200 && gg > 140 && b < 130 && f.nz > 0.3 && f.z > front) {
