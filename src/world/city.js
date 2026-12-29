@@ -847,9 +847,9 @@ function specFor(district, pass, r, size = 0) {
 }
 
 /** Clear ground (m) every lot keeps between itself and the next one, by kind. */
-const AIR = { tower: 8, midrise: 4.5, shop: 4, house: 3, hall: 6, warehouse: 5, silos: 4, containers: 4, cafe: 4 };
+const AIR = { tower: 9.5, midrise: 5.5, shop: 5, house: 4, hall: 7.5, warehouse: 6.5, silos: 5, containers: 5, cafe: 5 };
 /** Lots in the pockets behind the street rows stand further off still, so blocks keep an open middle. */
-const FILL_AIR = 4;
+const FILL_AIR = 6;
 
 const LOT_BLOCK = OCC.STREET_CLEAR | OCC.NEAR_WATER | OCC.LANDMARK_CLEAR | OCC.BUILDING | OCC.YARD | OCC.PATH | OCC.FURN | OCC.EDGE;
 

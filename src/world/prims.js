@@ -100,10 +100,10 @@ export class Builder {
   }
 
   /** Run fn with an extra local transform (translate + y-rotation) applied to everything inside. */
-  group({ at = [0, 0, 0], ry = 0 }, fn) {
+  group({ at = [0, 0, 0], ry = 0, scale = 1 }, fn) {
     const prev = this.xform.clone();
     _q.setFromEuler(_e.set(0, ry, 0));
-    this.xform.multiply(_m.compose(_v.set(at[0], at[1], at[2]), _q, _s.set(1, 1, 1)));
+    this.xform.multiply(_m.compose(_v.set(at[0], at[1], at[2]), _q, _s.set(scale, scale, scale)));
     fn(this);
     this.xform.copy(prev);
   }

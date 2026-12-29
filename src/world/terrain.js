@@ -26,7 +26,7 @@ import {
   CatmullRomCurve3,
 } from 'three';
 import { U, makeWater } from './materials.js';
-import { ISLAND, ROAD_W, SIDEWALK, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, SPREAD, road, rng } from './layout.js';
+import { ISLAND, ROAD_W, SIDEWALK, LANE_KERB, STREETS, CREEK, CREEK2, CREEK_W, POND, PLACES, SPREAD, road, rng } from './layout.js';
 
 const HW = ISLAND.w / 2;
 const HD = ISLAND.d / 2;
@@ -233,6 +233,8 @@ function buildWaterfall(x, width) {
 
 // ---------------------------------------------------------------- streets
 
+/** A park path ending this close to the timeline road's centreline crosses it on a zebra. */
+export const PATH_REACH = ROAD_W / 2 + SIDEWALK + 1.4;
 export const ROAD_Y = 0.07; // ring + timeline asphalt
 const CONN_Y = 0.05; // connector asphalt sits a hair lower, so the main road wins where they overlap
 export const CURB_H = 0.16; // sidewalk top
@@ -805,7 +807,7 @@ function shaded(m, { attrs, uniforms, frag, key }) {
 function roadMaterial() {
   const m = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   return shaded(m, {
-    key: 'streets-asphalt-2',
+    key: 'streets-asphalt-3',
     attrs: { arc: 1, lat: 1, halfw: 1, kind: 1, mute: 2 },
     uniforms: { uSnow: U.uSnow, uSnowColor: U.uSnowColor },
     frag: /* glsl */ `
@@ -819,7 +821,7 @@ function roadMaterial() {
       float sp = tHash(floor(vWPos.xz * 28.0));
       vec3 c = vec3(0.35, 0.35, 0.355) * (0.93 + 0.08 * n1 + 0.04 * n2);
       c *= 1.0 + (sp - 0.5) * 0.12 * fine;
-      float lane = abs(aLat - v_halfw * 0.5);
+      float lane = abs(aLat - (v_halfw - ${LANE_KERB.toFixed(2)}));
       c *= 1.0 + 0.05 * (1.0 - smoothstep(0.3, 0.75, abs(lane - 0.85))) * step(v_kind, 2.5);
       vec2 pid = vec2(floor(v_arc / 5.5), sign(v_lat));
       float repair = step(0.9, tHash(pid + 11.0)) * step(0.35, aLat) * step(aLat, v_halfw - 0.45) * step(v_kind, 2.5);
@@ -854,7 +856,7 @@ function roadMaterial() {
       c = mix(c, mix(vec3(0.12), vec3(0.2), slot * fine), grate);
       // manhole covers in the lane centres every 37 m
       float ma = mod(v_arc + 17.0 * step(v_lat, 0.0), 37.0) - 18.5;
-      float md = length(vec2(ma, aLat - v_halfw * 0.5 + 0.2));
+      float md = length(vec2(ma, aLat - v_halfw + ${(LANE_KERB + 0.2).toFixed(2)}));
       float hole = 1.0 - smoothstep(0.34 - aa, 0.34 + aa, md);
       float ringC = smoothstep(0.28 - aa, 0.28 + aa, md);
       float hatch = step(0.5, fract((ma + v_lat) * 6.0)) * fine;
@@ -1007,7 +1009,7 @@ function buildStreets() {
     if (p.closed) continue;
     for (const [x, z] of [p.pts[0], p.pts[p.pts.length - 1]]) {
       const pr = TL.path.project(x, z);
-      if (pr.dist > 6.5) continue;
+      if (pr.dist > PATH_REACH) continue;
       if (JUNCTIONS.some((j) => j.main === TL && Math.abs(j.sj - pr.s) < mouthHalf(j) + 4)) continue;
       zebra(marks, TL, pr.s, ROAD_Y + 0.006, Math.max(2.2, p.w + 0.4));
     }

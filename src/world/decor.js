@@ -10,7 +10,7 @@
 import { P } from './models/palette.js';
 import { placeTree, placeLamp, placeModel, WORLD, BENCH } from './city-assets.js';
 import { road, ROAD_W, SIDEWALK, ISLAND, HW, HD, PLACES, STREETS, rng, POND, SPREAD, RING_BOX, RING2_BOX } from './layout.js';
-import { heightAt, waterDist, JUNCTIONS, mouthHalf, PARK_PATHS, PARK_PLAZAS, CURB_H, PARKING_BAYS, kerbBump, BAY_TAPER } from './terrain.js';
+import { heightAt, waterDist, JUNCTIONS, mouthHalf, PARK_PATHS, PARK_PLAZAS, CURB_H, PARKING_BAYS, kerbBump, BAY_TAPER, PATH_REACH } from './terrain.js';
 import { colliders } from './colliders.js';
 import { materials, makeStd } from './materials.js';
 
@@ -326,7 +326,7 @@ function nearJunction(st, s, extra) {
     }
     if (j.conn === st) {
       const d = j.end ? L - s : s;
-      if (d < extra + 2) return true;
+      if (d < j.main.width / 2 + extra + 1) return true;
     }
   }
   return false;
@@ -339,7 +339,7 @@ const PATH_CROSSINGS = (() => {
     if (p.closed) continue;
     for (const [x, z] of [p.pts[0], p.pts[p.pts.length - 1]]) {
       const pr = road.project(x, z);
-      if (pr.dist < 6.5) out.push(pr.s);
+      if (pr.dist < PATH_REACH) out.push(pr.s);
     }
   }
   return out;
