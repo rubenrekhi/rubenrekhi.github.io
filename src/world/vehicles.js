@@ -89,6 +89,8 @@ const CS = 1.9; // damper per wheel (≈ 0.33 of critical: a little bouncy)
 const TRAVEL = 0.2; // compression past static before the bump stop
 const H_PITCH = 1.0; // exaggerated centre-of-mass heights for pitch / roll (arcade)
 const H_ROLL = 0.5;
+const REAR_DRIVE = 1.28; // engine push the tyres can take, × the grip on the rear axle (sets how hard a launch is)
+const LIFT_MAX = 0.4; // most of the front axle's static load that power can take off it (keeps the nose down and steering)
 const KA_F = 0.15; // tyre slip (tan of slip angle) at ~76 % of peak grip, front / rear
 const KA_R = 0.12;
 const EPS = 0.55; // low-speed lateral smoothing (m/s)
@@ -2111,7 +2113,7 @@ export class Vehicles {
           car.vx += sh * 2.4;
           car.vz += ch * 2.4;
         }
-        car.pitchV -= 1.1;
+        car.pitchV -= 0.35;
         if (car === this.driven) this._emit(events, 'boost', car, Math.abs(vF));
       }
       car.boosting = boost && (car.boosting || car.boost > 0.25);
@@ -2135,6 +2137,7 @@ export class Vehicles {
     } else car.boosting = false;
     const cap = mu * (NfU + NrU); // the tyres can only push so hard
     Fx = clamp(Fx, -cap, cap);
+    if (drive > 0) Fx = drive = Math.min(drive, mu * NrU * REAR_DRIVE); // the launch comes from the back wheels
     drive = clamp(drive, -cap, cap);
     car.lockAll = braking && Math.abs(Fx) > cap * 0.92 && Math.abs(vF) > 5;
     car.spinning = drive > mu * NrU * 1.25 && Math.abs(vF) < 6 && thr > 0.85;
@@ -2222,7 +2225,10 @@ export class Vehicles {
     // body: heave, pitch (nose dips under braking, lifts under power), roll (leans out of corners)
     car.vy += (Fsum - G) * dt;
     car.y += car.vy * dt;
-    car.pitchV += ((Mp - FX * H_PITCH * (contact ? 1 : 0)) / ph.kp2) * dt;
+    // power squats the car but never wheelies it: the lift levels off well before the front wheels go light
+    const liftMax = LIFT_MAX * ph.nf * ph.wbv;
+    const lift = FX > 0 ? liftMax * Math.tanh((FX * H_PITCH) / liftMax) : FX * H_PITCH;
+    car.pitchV += ((Mp - lift * (contact ? 1 : 0)) / ph.kp2) * dt;
     car.rollV += ((Mr + FY * H_ROLL * (contact ? 1 : 0)) / ph.kr2) * dt;
     const ad = Math.exp(-(contact ? 2.2 : 0.8) * dt); // a touch of extra body damping
     car.pitchV *= ad;
