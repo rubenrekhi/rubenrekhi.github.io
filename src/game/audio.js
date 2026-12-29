@@ -7,6 +7,7 @@ export function createAudio() {
   let master = null;
   let noise = null;
   let engine = null;
+  let supercar = null;
   let wind = null;
   let surgeBed = null;
   let muted = false;
@@ -96,6 +97,52 @@ export function createAudio() {
     });
     lp.connect(out).connect(master);
     return { out, lp, oscs };
+  }
+
+  /** The hidden car's voice: a V10-ish stack of harmonics through soft clipping, exhaust rasp, turbo whine, fire. */
+  function makeSupercar() {
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(master);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 500;
+    lp.Q.value = 1.2;
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 2.6));
+    shaper.connect(lp).connect(out);
+    const osc = (type, ratio, level, detune, dest) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.detune.value = detune;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g).connect(dest);
+      o.start();
+      return { o, g, ratio };
+    };
+    const oscs = [
+      osc('sawtooth', 1, 0.4, 0, shaper),
+      osc('sawtooth', 1, 0.28, 11, shaper),
+      osc('square', 0.5, 0.3, -6, shaper), // the low burble
+      osc('triangle', 1.5, 0.2, 4, shaper),
+    ];
+    const whine = osc('sine', 9, 0, 0, out); // turbo
+    const loop = (type, freq, q) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(out);
+      src.start();
+      return { f, g };
+    };
+    return { out, lp, oscs, whine, rasp: loop('bandpass', 700, 0.8), fire: loop('lowpass', 420, 0.6), on: false, rpm: 0.15, gear: 0, thr: 0, last: 0 };
   }
 
   function makeWind() {
@@ -277,6 +324,53 @@ export function createAudio() {
       for (const o of engine.oscs) o.frequency.setTargetAtTime(f, t, 0.06);
       engine.lp.frequency.setTargetAtTime(300 + rpm * 1400 + Math.abs(throttle) * 400, t, 0.08);
       engine.out.gain.setTargetAtTime(on && !muted ? 0.06 + Math.abs(throttle) * 0.05 : 0, t, on ? 0.1 : 0.2);
+    },
+    /**
+     * The hidden car's engine: on, speed 0..1+ (of its top speed), throttle -1..1, boosting. Revs climb through
+     * six gears with a dip on each shift, load opens the exhaust up, and lifting off at high revs pops and crackles.
+     */
+    supercar(on, speed = 0, throttle = 0, boost = false) {
+      if (!ctx || ctx.state !== 'running' || (!on && !supercar?.on)) return;
+      const e = (supercar ??= makeSupercar());
+      const t = ctx.currentTime;
+      if (!on) {
+        e.on = false;
+        e.out.gain.setTargetAtTime(0, t, 0.12);
+        return;
+      }
+      if (!e.on) {
+        // starting up: a bark of revs that settles to idle
+        e.on = true;
+        e.rpm = 0.75;
+        e.gear = 0;
+        e.last = t;
+      }
+      const dt = Math.min(0.1, t - e.last);
+      e.last = t;
+      const load = Math.abs(throttle);
+      const GEARS = [0, 0.14, 0.3, 0.48, 0.68, 0.9, 1.4]; // speed each gear starts at
+      const up = e.gear < 5 && speed > GEARS[e.gear + 1];
+      const down = e.gear > 0 && speed < GEARS[e.gear] - 0.04;
+      if (up || down) {
+        e.gear += up ? 1 : -1;
+        if (up && load > 0.3) noiseHit({ freq: 240, type: 'lowpass', peak: 0.1, dur: 0.12 }); // shift thump
+      }
+      const lo = GEARS[e.gear];
+      const within = Math.min(1, Math.max(0, (speed - lo) / (GEARS[e.gear + 1] - lo)));
+      const target = (e.gear ? 0.45 + 0.5 * within : 0.15 + 0.8 * within) + load * (e.gear ? 0.05 : 0.18) + (boost ? 0.1 : 0);
+      e.rpm += (target - e.rpm) * (1 - Math.exp(-dt * (target > e.rpm ? 9 : 14)));
+      const f = 48 + e.rpm * 190; // firing note, Hz
+      for (const { o, ratio } of [...e.oscs, e.whine]) o.frequency.setTargetAtTime(f * ratio, t, 0.025);
+      e.lp.frequency.setTargetAtTime(320 + e.rpm * 1500 + load * 1300 + (boost ? 1400 : 0), t, 0.05);
+      e.rasp.f.frequency.setTargetAtTime(400 + e.rpm * 1500, t, 0.05);
+      e.rasp.g.gain.setTargetAtTime(0.1 + load * 0.35 * e.rpm, t, 0.05);
+      e.whine.g.gain.setTargetAtTime((boost ? 0.07 : 0.025 * load) * e.rpm, t, 0.12);
+      e.fire.g.gain.setTargetAtTime(boost ? 1.5 : 0, t, boost ? 0.04 : 0.15);
+      e.out.gain.setTargetAtTime(0.045 + load * 0.075 + (boost ? 0.04 : 0), t, 0.06);
+      if (e.thr > 0.5 && load < 0.2 && e.rpm > 0.5) {
+        for (let k = 0; k < 5; k++) noiseHit({ freq: 500 + Math.random() * 900, q: 1.5, peak: 0.1 + Math.random() * 0.1, dur: 0.05, a: 0.001, at: 0.05 + k * 0.07 + Math.random() * 0.05 });
+      }
+      e.thr = load;
     },
     /** The surge kicking in: a soft push of air that swells and passes, over a gentle low thud. */
     surgeStart() {

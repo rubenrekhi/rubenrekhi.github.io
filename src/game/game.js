@@ -307,9 +307,10 @@ export function createGame(world, opts) {
   // ---- surge smashing: breakable props (lamps, trees, benches, bins, hydrants) explode instead of stopping you
   const smashed = []; // { o, handle, t } waiting to respawn
   const DEBRIS = { bollard: ['#3a3f45', '#ffffff'], lamp: ['#ffd98a', '#4a5057'], bench: ['#a8794a', '#6b4a2b'], bin: ['#4f7a5a', '#cfd6dc'], hydrant: ['#d23a2c', '#f2c94c'], tree: ['#5fa24a', '#8a5a34', '#9bd06a'] };
-  function smashThrough(x, z) {
-    for (const o of colliders.query(x, z, R)) {
-      if (!o.breakable || o.h <= P.y + STEP || !colliders.overlaps(o, x, z, R)) continue;
+  /** body: what is doing the smashing (the runner, or the boosting car); it keeps most of its speed. */
+  function smashThrough(x, z, body = P, r0 = R) {
+    for (const o of colliders.query(x, z, r0)) {
+      if (!o.breakable || o.h <= P.y + STEP || !colliders.overlaps(o, x, z, r0)) continue;
       let handle = smashProps(o.x, o.z, o.type === 'box' ? 0.6 : Math.max(0.6, o.R + 0.3));
       if (!handle.count && (o.kind === 'bollard' || o.kind === 'lamp')) handle = smashPrims(o.x, o.z, 0.45); // prim-built (bollards, globe lamps)
       if (!handle.count) continue; // not an instanced model (or not loaded yet): stays solid
@@ -317,11 +318,11 @@ export function createGame(world, opts) {
       smashed.push({ o, handle, t: 0 });
       // barely slow down (that's the point), but hit just as hard as a wall: freeze-frame, big
       // shake, a punch of the lens and a full explosion
-      const sp0 = Math.hypot(P.vx, P.vz) || 1;
-      const dirx = P.vx / sp0;
-      const dirz = P.vz / sp0;
-      P.vx *= 0.93;
-      P.vz *= 0.93;
+      const sp0 = Math.hypot(body.vx, body.vz) || 1;
+      const dirx = body.vx / sp0;
+      const dirz = body.vz / sp0;
+      body.vx *= 0.93;
+      body.vz *= 0.93;
       impact(clamp(sp0 / 30, 0.75, 1), { blast: true, dirx, dirz });
       const cols = DEBRIS[o.kind] || DEBRIS.lamp;
       const size = o.kind === 'tree' ? 1.6 : o.kind === 'bench' ? 1.2 : Math.max(0.5, o.R || 0.5);
@@ -341,14 +342,14 @@ export function createGame(world, opts) {
     }
   }
   // cars too: surge into one and it goes up in a fireball
-  function wreckCars(x, z) {
-    const hits = vehicles.wreck?.(x, z, R) || [];
+  function wreckCars(x, z, body = P, r0 = R) {
+    const hits = vehicles.wreck?.(x, z, r0) || [];
     for (const c of hits) {
-      const sp0 = Math.hypot(P.vx, P.vz) || 1;
-      const dirx = P.vx / sp0;
-      const dirz = P.vz / sp0;
-      P.vx *= 0.88;
-      P.vz *= 0.88;
+      const sp0 = Math.hypot(body.vx, body.vz) || 1;
+      const dirx = body.vx / sp0;
+      const dirz = body.vz / sp0;
+      body.vx *= 0.88;
+      body.vz *= 0.88;
       impact(1, { blast: true });
       cam.shake = 1;
       const cols = [c.paint, c.paint, c.paint, '#2b2f36', '#9fc4dc', '#c9ced4'];
@@ -743,7 +744,23 @@ export function createGame(world, opts) {
       return;
     }
     const { ix, iz, run, brake } = input();
+    // the hidden car smashes through things while it boosts, like the surge does on foot. Cleared just ahead of
+    // the bumper and along the body before the move, so nothing is left there to stop it.
+    if (car.secret && car.boosting && car.state === 'driven') {
+      const sh = Math.sin(car.heading);
+      const ch = Math.cos(car.heading);
+      const reach = car.hw + 0.15;
+      const ahead = Math.max(0, car.speed) * dt;
+      const steps = Math.max(1, Math.ceil(ahead / reach));
+      const clear = (o) => {
+        smashThrough(car.x + sh * o, car.z + ch * o, car, reach);
+        wreckCars(car.x + sh * o, car.z + ch * o, car, reach);
+      };
+      for (const c of car.def.circles) clear(c.o);
+      for (let i = 1; i <= steps; i++) clear(car.hl - car.hw + 0.2 + (ahead * i) / steps);
+    }
     vehicles.drive({ throttle: iz, steer: ix, brake, boost: run }, dt);
+    if (car.secret) sfx.supercar(car.state === 'driven', Math.abs(car.speed) / car.spec.vmax, iz, car.boosting);
     P.x = car.x;
     P.z = car.z;
     P.y = 0;
@@ -1071,7 +1088,10 @@ export function createGame(world, opts) {
     squares.update(dt, time);
     if (!active) return;
     if (P.mode === 'car') updateCar(dt);
-    else updateFoot(dt);
+    else {
+      sfx.supercar(false);
+      updateFoot(dt);
+    }
 
     for (const e of events || []) {
       if (e.type === 'splash') {
@@ -1320,6 +1340,7 @@ export function createGame(world, opts) {
     P.mode = 'foot';
     keys.clear();
     sfx.engine(false);
+    sfx.supercar(false);
     sfx.surge(0);
     sfx.suspend();
     P.surge = 0;
