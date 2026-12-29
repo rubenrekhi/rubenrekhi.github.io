@@ -1,13 +1,13 @@
 // Stripe — incoming internship, 2027 (the future).
-// A Salesforce Tower-type office tower (San Francisco): a rounded-corner square shaft in pale glass
-// behind pearl-white sunshade fins, tapering in its upper third into an open lattice crown that
-// glows at night. The Stripe wordmark sits on all four faces just under the crown.
+// A 432 Park Avenue-type tower (New York), the tallest in the city: a slender white concrete grid of
+// square windows with an open mechanical double floor every twelve storeys. The Stripe wordmark is
+// near the top.
 import { plaza, skyscraper, towerSign } from '../skyscraper.js';
 
-const TOWER = { type: 'salesforce', x: 0, z: 0, w: 12, d: 12, h: 100, logo: 'stripe' };
-export const meta = { footprint: [12, 12], height: 16, title: 'Stripe (2027)', sign: towerSign(TOWER) };
+const TOWER = { type: 'park432', x: 0, z: -0.5, w: 8.4, d: 8.4, h: 130, logo: 'stripe' };
+export const meta = { footprint: [10, 10], height: 18, title: 'Stripe (2027)', sign: towerSign(TOWER) };
 
 export function build(b) {
-  plaza(b, 12, 12);
+  plaza(b, 10, 10);
   skyscraper(b, TOWER);
 }
