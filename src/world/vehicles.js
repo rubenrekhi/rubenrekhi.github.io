@@ -66,7 +66,7 @@ import { HW, HD, SPREAD, rng, clampPlay } from './layout.js';
 const KMH = 3.6 / 1.5;
 
 // Driving feel per kind. vmax in world m/s (29 ≈ 70 km/h-equivalent). mu: tyre grip (× gravity).
-// boost: every car has a short boost; the sports car's is the big one.
+// boost: every car has a short boost; the sports car's is the big one, and never runs out.
 const SPECS = {
   sedan: { vmax: 29, accel: 14.4, brake: 20, rev: 9, steer: 0.62, mu: 1.55, mass: 1, cruise: 10.5 },
   hatchback: { vmax: 27, accel: 15, brake: 20, rev: 9, steer: 0.64, mu: 1.6, mass: 0.85, cruise: 10 },
@@ -74,7 +74,7 @@ const SPECS = {
   van: { vmax: 24, accel: 10.4, brake: 16, rev: 8, steer: 0.56, mu: 1.35, mass: 1.5, cruise: 9 },
   pickup: { vmax: 27, accel: 12.8, brake: 17, rev: 8, steer: 0.58, mu: 1.45, mass: 1.3, cruise: 10 },
   bus: { vmax: 17, accel: 5.4, brake: 10, rev: 5, steer: 0.5, mu: 1.2, mass: 4, cruise: 7.5 },
-  sports: { vmax: 38, accel: 22, brake: 26, rev: 11, steer: 0.64, mu: 1.75, mass: 0.9, cruise: 12, boostVmax: 50, boostAccel: 34, boostTime: 3.2, boostRecharge: 7 },
+  sports: { vmax: 38, accel: 22, brake: 26, rev: 11, steer: 0.64, mu: 1.75, mass: 0.9, cruise: 12, boostVmax: 50, boostAccel: 34, boostTime: Infinity },
 };
 for (const s of Object.values(SPECS)) {
   s.boostVmax ??= s.vmax * 1.22;
@@ -304,7 +304,7 @@ function jetGeometry() {
   return new LatheGeometry(prof, 14).rotateX(-Math.PI / 2);
 }
 
-/** Boost fire: blue-white at the pipe, yellow, then torn orange-red tongues. */
+/** Boost fire: violet-white at the pipe, bright purple, then torn deep violet tongues. */
 function jetMaterial() {
   return new ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
@@ -338,9 +338,9 @@ function jetMaterial() {
         float a = smoothstep( 1.0, 0.45, vT + n * 0.28 * vT );
         a *= mix( 0.35, 1.0, smoothstep( 0.0, 0.7, vFace ) );
         if ( a < 0.01 ) discard;
-        vec3 c = mix( vec3( 0.35, 0.6, 2.6 ), vec3( 1.7, 0.75, 0.12 ), smoothstep( 0.04, 0.22, vT ) );
-        c = mix( c, vec3( 1.35, 0.27, 0.015 ), smoothstep( 0.2, 0.5, vT + n * 0.1 ) );
-        c = mix( c, vec3( 0.75, 0.05, 0.005 ), smoothstep( 0.55, 1.0, vT ) );
+        vec3 c = mix( vec3( 0.6, 0.5, 2.4 ), vec3( 0.55, 0.16, 1.8 ), smoothstep( 0.04, 0.22, vT ) );
+        c = mix( c, vec3( 0.27, 0.03, 1.4 ), smoothstep( 0.2, 0.5, vT + n * 0.1 ) );
+        c = mix( c, vec3( 0.12, 0.005, 0.8 ), smoothstep( 0.55, 1.0, vT ) );
         gl_FragColor = vec4( c, a * 0.8 );
         ${OUT_CHUNKS}
       }`,
@@ -834,7 +834,7 @@ const FX = {
   spray: { size0: 0.4, size1: 1.6, life: 0.7, alpha: 0.42, color: new Color('#e6f2fa'), drag: 1.0, grav: 9 },
   exhaust: { size0: 0.22, size1: 0.9, life: 0.7, alpha: 0.2, color: new Color('#7d8088'), drag: 2.5, rise: 0.6 },
   boost: { size0: 0.3, size1: 1.2, life: 0.35, alpha: 0.5, color: new Color('#b6c4d4'), drag: 3, rise: 0.2 },
-  ember: { size0: 0.12, size1: 0.05, life: 0.6, alpha: 1, color: new Color(6, 2.4, 0.5), drag: 1.5, rise: 2 },
+  ember: { size0: 0.12, size1: 0.05, life: 0.6, alpha: 1, color: new Color(1.8, 0.4, 6), drag: 1.5, rise: 2 },
   spark: { size0: 0.16, size1: 0.06, life: 0.38, alpha: 1, color: new Color(3.2, 1.6, 0.45), drag: 0.6, grav: 12, stretch: 0.06 },
 };
 
