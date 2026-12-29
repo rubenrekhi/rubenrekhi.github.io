@@ -361,10 +361,10 @@ export function createAudio() {
       e.rpm += (target - e.rpm) * (1 - Math.exp(-dt * (target > e.rpm ? 9 : 14)));
       const f = 48 + e.rpm * 190; // firing note, Hz
       for (const { o, ratio } of [...e.oscs, e.whine]) o.frequency.setTargetAtTime(f * ratio, t, 0.025);
-      e.lp.frequency.setTargetAtTime(320 + e.rpm * 1500 + load * 1300 + (boost ? 1400 : 0), t, 0.05);
-      e.rasp.f.frequency.setTargetAtTime(400 + e.rpm * 1500, t, 0.05);
+      e.lp.frequency.setTargetAtTime(240 + e.rpm * 800 + load * 500 + (boost ? 450 : 0), t, 0.05);
+      e.rasp.f.frequency.setTargetAtTime(260 + e.rpm * 700, t, 0.05);
       e.rasp.g.gain.setTargetAtTime(0.1 + load * 0.35 * e.rpm, t, 0.05);
-      e.whine.g.gain.setTargetAtTime((boost ? 0.07 : 0.025 * load) * e.rpm, t, 0.12);
+      e.whine.g.gain.setTargetAtTime((boost ? 0.03 : 0.01 * load) * e.rpm, t, 0.12);
       e.fire.g.gain.setTargetAtTime(boost ? 1.5 : 0, t, boost ? 0.04 : 0.15);
       e.out.gain.setTargetAtTime(0.045 + load * 0.075 + (boost ? 0.04 : 0), t, 0.06);
       if (e.thr > 0.5 && load < 0.2 && e.rpm > 0.5) {
