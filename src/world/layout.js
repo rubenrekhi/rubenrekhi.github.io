@@ -5,7 +5,7 @@
 // the ring and the timeline road, and districts of procedural buildings (see city.js).
 //
 // Shared contract (other modules rely on these exports):
-//   SPREAD, K, ISLAND, HW, HD, ROAD_W, SIDEWALK, RING_W, STREET_W
+//   SPREAD, K, ISLAND, HW, HD, ROAD_W, SIDEWALK, RING_W, STREET_W, laneOffset
 //   road              the timeline road path (pointAt / tangentAt / project / length / pts)
 //   RING              the ring boulevard path (closed loop)
 //   STREETS           [{ id, path, width, kind: 'timeline' | 'ring' | 'street', closed }]
@@ -19,18 +19,25 @@ import { CatmullRomCurve3, Vector3 } from 'three';
  * hand-placed on the 300 × 220 plan (streets, park paths, districts) is multiplied by this, so it is
  * the one number to change for more or less room between things.
  */
-export const SPREAD = 1.35;
+export const SPREAD = 1.6;
 /** Core scale: the original 100 × 74 maquette's road, creek and pond are spread out by this much. */
 export const K = 1.6 * SPREAD;
-export const ISLAND = { w: 404, d: 296 }; // x ±202, z ±148 (300 × 220 times SPREAD, on whole metres)
+export const ISLAND = { w: 480, d: 352 }; // x ±240, z ±176 (300 × 220 times SPREAD, on whole metres)
 export const HW = ISLAND.w / 2;
 export const HD = ISLAND.d / 2;
-export const ROAD_W = 6.6; // timeline road: two lanes
+// Two lanes each, wide enough to drive fast in and to pass the traffic (cars are 2–3 m wide).
+export const ROAD_W = 12; // timeline road
 export const SIDEWALK = 1.8; // each side of every road
-export const RING_W = 7.2;
-export const STREET_W = 6.6;
+export const RING_W = 13;
+export const STREET_W = 12;
+/**
+ * How far from the centreline traffic drives. Nearer the kerb than the middle of the lane, which
+ * leaves a gap down the middle of the road for the player to pass through.
+ */
+export const laneOffset = (width) => width / 2 - LANE_KERB;
+export const LANE_KERB = 2.5;
 
-/** The playable area: a few metres outside the outer ring road (RING2's kerb is 8 m from the island edge). */
+/** The playable area: a few metres outside the outer ring road (RING2's kerb is 8.4 m from the island edge). */
 export const PLAY_X = HW - 5.5;
 export const PLAY_Z = HD - 5.5;
 /**
@@ -160,7 +167,7 @@ export const road = (() => {
 
 /** Centreline half-sizes and corner radii of the two ring boulevards (rounded rectangles). */
 export const RING_BOX = { ax: 84 * SPREAD, az: 61 * SPREAD, r: 20 * SPREAD };
-export const RING2_BOX = { ax: HW - 12, az: HD - 12, r: 24 * SPREAD };
+export const RING2_BOX = { ax: HW - RING_W / 2 - 8.4, az: HD - RING_W / 2 - 8.4, r: 24 * SPREAD };
 
 /** Ring boulevard: round the core of the city. */
 export const RING = (() => {
@@ -184,7 +191,7 @@ export const RING = (() => {
   return pathFromSamples(polyline(loop, 0.75, true), true);
 })();
 
-/** Outer ring boulevard: a bigger rounded rectangle 12 m inside the island edge. */
+/** Outer ring boulevard: a bigger rounded rectangle just inside the island edge, with room for the harbour quay. */
 export const RING2 = (() => {
   const { ax, az, r } = RING2_BOX;
   const corner = (cx, cz, from, to) => {
@@ -274,7 +281,7 @@ export function nearestStreet(x, z) {
 // company towers w is the tower's width, which is wider than the podium site it rises from.
 export const FOOT = {
   waterloo: [18, 13, 16],
-  graduation: [10, 5, 9],
+  graduation: [17, 8.5, 15.3],
   jenna: [14, 12, 80],
   sevino: [12, 9, 50],
   prime: [18.5, 12, 100],

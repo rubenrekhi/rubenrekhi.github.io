@@ -4,9 +4,14 @@
 // tassel hanging off the front corner, stand on top.
 import { P } from './palette.js';
 
-export const meta = { footprint: [10, 5], height: 9, title: 'Graduation (Dec 2027)' };
+const SCALE = 1.7; // drawn at 10 m wide, then scaled to span the road
+export const meta = { footprint: [17, 8.5], height: 15.3, title: 'Graduation (Dec 2027)' };
 
 export function build(b) {
+  b.group({ scale: SCALE }, gate);
+}
+
+function gate(b) {
   const PX = 3.25; // pillar centre (x)
   const FT = 0.55; // top of the footings
 
