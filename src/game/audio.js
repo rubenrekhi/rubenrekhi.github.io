@@ -159,66 +159,60 @@ export function createAudio() {
     return { g, f };
   }
 
-  // The surge: a blur of footfalls (one baked loop, played faster as he speeds up) with whips of air
-  // going past on either side. It has to have a beat: a steady rush of noise vanishes into the wind bed.
-  const SURGE_STEPS = 16;
-  const SURGE_STEP_RATE = 11; // footfalls a second at playback rate 1
+  const SURGE_CHORD = 0.42;
+  const SURGE_AIR = 0.5;
+  // The surge: one smooth glide. A warm open chord (soft sines, no buzz) slides up as he speeds up and
+  // back down as he slows, inside a stream of air. Nothing in it is struck or repeated, so it has no beat;
+  // the chord is what keeps it from vanishing into the wind bed.
   function makeSurge() {
-    const sr = ctx.sampleRate;
-    const gap = Math.floor(sr / SURGE_STEP_RATE);
-    const len = gap * SURGE_STEPS;
-    const buf = ctx.createBuffer(2, len, sr);
-    const L = buf.getChannelData(0);
-    const R = buf.getChannelData(1);
-    for (let n = 0; n < SURGE_STEPS; n++) {
-      const left = n % 2 === 0;
-      const amp = (left ? 1 : 0.82) * (0.88 + Math.random() * 0.24);
-      const knock = (left ? 330 : 390) * (0.96 + Math.random() * 0.08);
-      const soft = 1 - Math.exp((-2 * Math.PI * 2600) / sr); // one-pole lowpass on the scuff
-      let lp = 0;
-      for (let i = 0; i < gap * 1.5; i++) {
-        const t = i / sr;
-        const attack = Math.min(1, t / 0.002);
-        lp += (Math.random() * 2 - 1 - lp) * soft;
-        // a scuff of sole on asphalt over a knock that drops in pitch
-        const v = amp * attack * (lp * 0.9 * Math.exp(-t / 0.016) + 0.6 * Math.sin(2 * Math.PI * knock * (t - 2.2 * t * t)) * Math.exp(-t / 0.022));
-        const at = (n * gap + i) % len;
-        L[at] += v * (left ? 1 : 0.45);
-        R[at] += v * (left ? 0.45 : 1);
-      }
-    }
-    const feet = ctx.createBufferSource();
-    feet.buffer = buf;
-    feet.loop = true;
-    const feetG = ctx.createGain();
-    feetG.gain.value = 0;
-    feet.connect(feetG).connect(master);
-    feet.start();
-    return { feet, feetG, nextWhip: 0, side: 1, armed: false };
-  }
-
-  /** One whip of air passing on one side: swells up in pitch, then drops away behind. */
-  function whip(side, peak, dur) {
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 1.6;
-    const top = 1300 + Math.random() * 500;
-    f.frequency.setValueAtTime(top * 0.5, t);
-    f.frequency.exponentialRampToValueAtTime(top, t + dur * 0.4);
-    f.frequency.exponentialRampToValueAtTime(top * 0.3, t + dur);
-    const g = ctx.createGain();
-    env(g, t, dur * 0.4, peak, dur);
-    src.connect(f).connect(g);
-    if (ctx.createStereoPanner) {
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(master);
+    const panned = (side) => {
+      if (!ctx.createStereoPanner) return out;
       const pan = ctx.createStereoPanner();
-      pan.pan.setValueAtTime(side * 0.3, t);
-      pan.pan.linearRampToValueAtTime(side * 0.9, t + dur);
-      g.connect(pan).connect(master);
-    } else g.connect(master);
-    src.start(t, Math.random() * 0.4, dur + 0.05);
+      pan.pan.value = side;
+      pan.connect(out);
+      return pan;
+    };
+    const sides = [panned(-0.5), panned(0.5)];
+
+    // root, fifth, octave and a faint twelfth; each ear a few cents apart for a slow shimmer
+    const voices = [];
+    for (const [ratio, level] of [[1, 0.3], [1.5, 0.22], [2, 0.16], [3, 0.05]]) {
+      sides.forEach((dest, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = 130 * ratio;
+        o.detune.value = i ? 2 : -2;
+        const g = ctx.createGain();
+        g.gain.value = level * SURGE_CHORD;
+        o.connect(g).connect(dest);
+        o.start();
+        voices.push({ o, ratio });
+      });
+    }
+
+    // air: long enough that the loop can't be heard coming round
+    const len = ctx.sampleRate * 5;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const airF = sides.map((dest, i) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 0.8;
+      f.frequency.value = 400;
+      const g = ctx.createGain();
+      g.gain.value = SURGE_AIR;
+      src.connect(f).connect(g).connect(dest);
+      src.start(0, i * 2.5);
+      return f;
+    });
+    return { out, voices, airF, last: 0 };
   }
 
   return {
@@ -375,14 +369,7 @@ export function createAudio() {
       }
       e.thr = load;
     },
-    /** The surge kicking in: a snap, then a zoom up as he takes off. */
-    surgeStart() {
-      noiseHit({ freq: 1500, q: 0.7, peak: 0.4, dur: 0.07, a: 0.002 });
-      tone({ freq: 170, to: 60, peak: 0.35, dur: 0.22, a: 0.004 });
-      tone({ freq: 190, to: 760, type: 'triangle', peak: 0.26, dur: 0.5, a: 0.12 });
-      noiseHit({ freq: 420, q: 1.2, peak: 0.95, dur: 0.6, a: 0.22, sweep: 5 });
-    },
-    /** Continuous surge, 0..1: racing footfalls and air whipping past; easing off plays the zoom back down. */
+    /** Continuous surge, 0..1: a smooth glide that rises with his speed and sinks away as he slows. */
     surge(level = 0) {
       if (!ctx || ctx.state !== 'running') return;
       const k = !muted && level > 0.02 ? level : 0;
@@ -391,22 +378,11 @@ export function createAudio() {
         surgeBed = makeSurge();
       }
       const t = ctx.currentTime;
-      surgeBed.feetG.gain.setTargetAtTime(k * 0.8, t, 0.06);
-      if (k) surgeBed.feet.playbackRate.setTargetAtTime(0.75 + k * 0.45, t, 0.08);
-      if (k > 0.4 && t >= surgeBed.nextWhip) {
-        whip(surgeBed.side, 0.75 * k * (0.8 + Math.random() * 0.4), 0.26 + Math.random() * 0.1);
-        surgeBed.side *= -1;
-        surgeBed.nextWhip = t + 0.3 + Math.random() * 0.22;
-      }
-      if (k > 0.7) surgeBed.armed = true;
-      else if (surgeBed.armed && k < 0.5) {
-        surgeBed.armed = false;
-        // a dead stop (a wall, leaving the game) has its own sound or none
-        if (k) {
-          tone({ freq: 620, to: 130, type: 'triangle', peak: 0.22, dur: 0.42, a: 0.02 });
-          noiseHit({ freq: 1700, q: 1.1, peak: 0.75, dur: 0.45, a: 0.03, sweep: 0.2 });
-        }
-      }
+      const tc = k >= surgeBed.last ? 0.16 : 0.28; // swell in, settle out
+      surgeBed.last = k;
+      surgeBed.out.gain.setTargetAtTime(k * 0.55, t, tc);
+      for (const { o, ratio } of surgeBed.voices) o.frequency.setTargetAtTime((130 + k * 130) * ratio, t, tc * 1.4);
+      for (const f of surgeBed.airF) f.frequency.setTargetAtTime(400 + k * 600, t, tc * 1.4);
     },
     /** Wind bed, 0..1 (louder when running or driving fast). */
     wind(level = 0) {
